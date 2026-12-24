@@ -8,7 +8,6 @@ Auditoria da falência (design/25 §25.5-25.7). Só LÊ. Invariantes (numeraçã
 """
 from __future__ import annotations
 
-from collections import defaultdict
 
 from django.db.models import Q
 
@@ -24,7 +23,9 @@ from properties.models import LotTitle, TitleEvent
 
 from . import params
 from .constants import REFERENCE_KIND, AssetKind, BankruptcyStatus, LotStatus
-from .models import Bankruptcy, CreditorLoss, LiquidationLot, PublicStockItem, PublicStockMovement
+from procurement.models import PublicStockMovement
+
+from .models import Bankruptcy, CreditorLoss, LiquidationLot
 
 
 def audit_insolvency() -> AuditReport:
@@ -38,13 +39,6 @@ def audit_insolvency() -> AuditReport:
             report.add(1, "COMPANY_STATUS_MISMATCH", company=company.pk, status=company.status, expected=expected.value)
     for b in rows.values():
         _one(report, b)
-    totals = defaultdict(int)
-    for m in PublicStockMovement.objects.order_by("id").iterator():
-        totals[m.product_id] += m.delta
-        if totals[m.product_id] != m.quantity_after:
-            report.add(4, "PUBLIC_STOCK_CHAIN_BROKEN", movement=m.pk)
-    if {p.product_id: p.quantity for p in PublicStockItem.objects.all() if p.quantity} != {k: v for k, v in totals.items() if v}:
-        report.add(4, "PUBLIC_STOCK_MISMATCH")
     report.stats.update({"bankruptcies": len(rows), "lots": LiquidationLot.objects.count()})
     return report
 

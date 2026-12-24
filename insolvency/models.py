@@ -111,23 +111,3 @@ class CreditorLoss(_Immutable):
     class Meta:
         ordering = ["id"]
         constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name="creditorloss_positive")]
-
-
-class PublicStockItem(models.Model):
-    """Estoque institucional da União (F3). Sem limite de capacidade; o uso e o leilão posterior são decisões do poder público (09, 19)."""
-
-    product = models.OneToOneField("catalog.Product", on_delete=models.PROTECT, related_name="public_stock")
-    quantity = models.PositiveBigIntegerField(default=0)
-    quality = models.DecimalField(max_digits=14, decimal_places=6, null=True, blank=True)
-
-
-class PublicStockMovement(_Immutable):
-    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="public_stock_movements")
-    delta = models.BigIntegerField()
-    quantity_after = models.BigIntegerField()
-    key = models.CharField(max_length=120, unique=True)
-    origin = models.CharField(max_length=60)
-    at = models.BigIntegerField()
-
-    class Meta:
-        ordering = ["id"]

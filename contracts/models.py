@@ -141,7 +141,7 @@ class ContractEvent(_Immutable):
     kind = models.CharField(max_length=20, choices=_choices(EventKind))
     at = models.BigIntegerField()
     competence_day = models.IntegerField()
-    actor_kind = models.CharField(max_length=8, blank=True, default="")      # "" = o sistema
+    actor_kind = models.CharField(max_length=10, blank=True, default="")      # "" = o sistema
     actor_id = models.BigIntegerField(null=True, blank=True)
     ref = models.CharField(max_length=60, blank=True, default="")
     ledger_key = models.CharField(max_length=200, blank=True, default="")

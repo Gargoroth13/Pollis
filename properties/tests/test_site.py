@@ -148,12 +148,12 @@ class CompletionTests(SiteBase):
         self.assertEqual(Building.objects.get().builder_company_id, self.build)
 
     def test_the_building_types_follow_the_design_table_and_the_construction_projects(self):
-        self.assertEqual({k: (b.units, b.qol_bonus, b.min_stars) for k, b in params.BUILDING_TYPES.items()},
+        self.assertEqual({k: (b.units, b.qol_bonus, b.min_stars) for k, b in params.BUILDING_TYPES.items() if not k.startswith("public_")},            # os prédios públicos: `works`
                          {"low_density_simple": (1, D("0"), 1), "low_density_luxury": (1, D("0.3"), 3),
                           "high_density_simple": (20, D("0.1"), 2), "high_density_luxury": (20, D("0.4"), 4),
                           # G5 (GD 2026-10-29): comercial nível 1–5 (Construtora ≥ nível) e industrial único sem nível (Construtora ≥ 2★); sem unidades
                           **{f"commercial_{n}": (0, D("0"), max(1, n - 1)) for n in range(1, 6)}, "industrial": (0, D("0"), 2)})
-        self.assertEqual({k: (b.family.value, b.level) for k, b in params.BUILDING_TYPES.items() if b.family.value != "residential"},
+        self.assertEqual({k: (b.family.value, b.level) for k, b in params.BUILDING_TYPES.items() if b.family.value not in ("residential", "institutional")},
                          {**{f"commercial_{n}": ("commercial", n) for n in range(1, 6)}, "industrial": ("industrial", None)})
         self.assertEqual({k: p.work_units for k, p in company_params.CONSTRUCTION_PROJECTS.items() if k.startswith("commercial_") or k == "industrial"},
                          {"commercial_1": 50, "commercial_2": 100, "commercial_3": 200, "commercial_4": 400, "commercial_5": 800, "industrial": 200})
@@ -166,7 +166,7 @@ class CompletionTests(SiteBase):
         put_stars(self.build, 5)
         used = {}
         for key, kind in params.BUILDING_TYPES.items():
-            if key in ("commercial_2", "commercial_4"):
+            if key in ("commercial_2", "commercial_4") or key.startswith("public_"):
                 continue                                           # o mundo pequeno só tem 3 lotes comerciais: níveis 1, 3 e 5 (a tabela de todos está no teste acima)
             category = params.FAMILY_USE[kind.family].value
             used[category] = used.get(category, 0) + 1
