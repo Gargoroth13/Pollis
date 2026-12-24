@@ -46,6 +46,12 @@ def account_of(level: Level, ident: int) -> Account:
     return ledger.get_or_create_account(_KIND[level], 0 if level is Level.UNION else ident)
 
 
+def gov_of(account_id: Any) -> Optional[Tuple[Level, int]]:
+    """(nível, território) da conta de um governo, ou None se a conta não é de um governo."""
+    row = Account.objects.filter(pk=account_id, kind__in=[k.value for k in _KIND.values()]).values_list("kind", "owner_id").first()
+    return None if row is None else ({k.value: level for level, k in _KIND.items()}[row[0]], row[1])
+
+
 def state_of_city(city_id: int) -> Optional[int]:
     return City.objects.filter(pk=city_id).values_list("state_id", flat=True).first()
 

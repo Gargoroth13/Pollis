@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from django.db import IntegrityError, transaction
 from django.db.models import Max
 
+from budget.authority import authority_refusal as office_refusal
+from budget.govs import gov_of
 from companies import services as company_services
 from companies.models import Company
 from core import clock as game_clock
@@ -64,11 +66,16 @@ def parse_party(value: Any) -> Union[Tuple[PartyKind, int], ActionResult]:
 
 
 def party_exists(kind: PartyKind, entity_id: int) -> bool:
+    if kind is PartyKind.GOVERNMENT:
+        return gov_of(entity_id) is not None
     return (Player.objects.filter(pk=entity_id).exists() if kind is PartyKind.PLAYER else Company.objects.filter(pk=entity_id).exists())
 
 
 def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int) -> Optional[ActionResult]:
-    """O jogador age por si; por uma empresa, só o Dono (02 §16)."""
+    """O jogador age por si; por uma empresa, só o Dono (02 §16); por um governo, só quem ocupa o cargo executivo dele (09 §3)."""
+    if kind is PartyKind.GOVERNMENT:
+        gov = gov_of(entity_id)
+        return refuse("GOVERNMENT_NOT_FOUND", account=entity_id) if gov is None else office_refusal(actor_id, *gov)
     if kind is PartyKind.PLAYER:
         return None if entity_id == actor_id else refuse("NOT_PARTY_REPRESENTATIVE", party=[kind.value, entity_id])
     if not Company.objects.filter(pk=entity_id).exists():

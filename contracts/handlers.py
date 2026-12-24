@@ -182,10 +182,25 @@ class SupplyHandler(Handler):
         n = schedule.count_until(starts_on, freq, ends_on)
         if n is None:
             return refuse("TOO_MANY_OCCURRENCES", max=MAX_OCCURRENCES)
-        refusal = trade.purchase_refusal(b[1], product)
+        refusal = self.buyer_refusal(b, product)
         if refusal is not None:
             return refusal
         return Prepared({"product": product, "quantity": qty, "unit_price_cents": price}, starts_on, ends_on, n, qty * price * n)
+
+    # O que muda conforme quem compra (o fornecimento ao governo, `procurement`, herda o resto).
+    def buyer_refusal(self, buyer: tuple, product: str) -> Optional[ActionResult]:
+        return trade.purchase_refusal(buyer[1], product)
+
+    def spendable(self, contract, account_id: int) -> int:
+        return ledger.available_of(account_id)
+
+    def payment_options(self, contract, gross: int) -> Dict[str, Any]:
+        """Argumentos a mais do pagamento (reserva que ele consome, área do orçamento)."""
+        return {}
+
+    def receive(self, contract, product: str, qty: int, *, key: str, quality, at: int, explained: Dict[str, Any]) -> ActionResult:
+        return company_stock.credit_stock(contract.party_b_id, product, qty, operation=StockOperation.PURCHASE, origin=f"company:{contract.party_a_id}", key=key,
+                                          reference_kind=REFERENCE_KIND, reference_id=contract.pk, quality=quality, at=at, explained=explained)
 
     def acceptance_refusal(self, contract, today):
         if contract.starts_on <= today:
@@ -221,31 +236,31 @@ class SupplyHandler(Handler):
                 item = StockItem.objects.filter(company_id=contract.party_a_id, product__key=product).first()
                 if item is None or item.quantity < qty:
                     return fail("INSUFFICIENT_STOCK", Responsible.A, have=0 if item is None else item.quantity, required=qty)
-                if ledger.available_of(buyer_acc) < gross:
-                    return fail("INSUFFICIENT_FUNDS", Responsible.B, required=gross, available=ledger.available_of(buyer_acc))
+                spendable = self.spendable(contract, buyer_acc)
+                if spendable < gross:
+                    return fail("INSUFFICIENT_FUNDS", Responsible.B, required=gross, available=spendable)
                 # Qualidade ENTREGUE (GD 2026-10-24, decisão 6): a das unidades efetivamente entregues, congelada na entrega. O estoque
                 # guarda UMA qualidade média por produto, então o lote entregue tem exatamente essa qualidade (não há dado mais fino);
                 # no comprador ela se mistura por média ponderada pela quantidade (`companies.stock._blend`).
                 quality = item.quality
                 frozen = {"contract": contract.pk, "sequence": sequence, "delivered_quality": None if quality is None else str(quality)}
                 out = company_stock.debit_stock(contract.party_a_id, product, qty, operation=StockOperation.SALE,
-                                                destination=f"company:{contract.party_b_id}", key=f"{key}:out",
+                                                destination=f"{contract.party_b_kind}:{contract.party_b_id}", key=f"{key}:out",
                                                 reference_kind=REFERENCE_KIND, reference_id=contract.pk, at=at, explained=frozen)
                 if not out.ok:
                     raise _Step(out.code, Responsible.A, out.detail)
-                inc = company_stock.credit_stock(contract.party_b_id, product, qty, operation=StockOperation.PURCHASE,
-                                                 origin=f"company:{contract.party_a_id}", key=f"{key}:in",
-                                                 reference_kind=REFERENCE_KIND, reference_id=contract.pk, quality=quality, at=at, explained=frozen)
+                inc = self.receive(contract, product, qty, key=f"{key}:in", quality=quality, at=at, explained=frozen)
                 if not inc.ok:
                     raise _Step(inc.code, Responsible.B, inc.detail)
                 pay = ledger.post_taxed_payment(
                     buyer_acc, seller_acc, gross, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
                     reference_kind=REFERENCE_KIND, reference_id=f"{contract.pk}:{sequence}", at=at, competence_day=due_day,
-                    operation="contract_supply", explained_extra={"contract": contract.pk, "sequence": sequence})
+                    operation="contract_supply", explained_extra={"contract": contract.pk, "sequence": sequence},
+                    **self.payment_options(contract, gross))
                 if not pay.ok:
                     raise _Step(pay.code, Responsible.B, pay.detail)
                 rec = market_recording.record_sale(
-                    product_key=product, quantity=qty, unit_price_cents=price, buyer_kind="company", buyer_id=contract.party_b_id,
+                    product_key=product, quantity=qty, unit_price_cents=price, buyer_kind=contract.party_b_kind, buyer_id=contract.party_b_id,
                     seller_kind="company", seller_id=contract.party_a_id, channel="contract", ledger_key=key)
                 if not rec.ok:
                     raise _Step("RECORDING_" + rec.code, Responsible.SYSTEM, rec.detail)

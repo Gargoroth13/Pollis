@@ -5,7 +5,7 @@ from typing import Dict
 
 SYSTEM_OF: Dict[str, str] = {
     "work": "career", "study": "education", "leisure": "daily", "consume": "inventory", "auto_consumption": "inventory", "send_item": "inventory",
-    "travel": "travel", "change_school": "education", "enroll_course": "education", "leave_course": "education", "set_school_allowance": "education", "appoint_director": "education", "open_teacher_position": "education", "apply_teacher": "education", "hire_teacher": "education", "dismiss_school_staff": "education", "resign_school": "education",
+    "travel": "travel", "change_school": "education", "supply_school": "education", "enroll_course": "education", "leave_course": "education", "set_school_allowance": "education", "appoint_director": "education", "open_teacher_position": "education", "apply_teacher": "education", "hire_teacher": "education", "dismiss_school_staff": "education", "resign_school": "education",
     "apply_position": "career", "withdraw_application": "career", "resign": "career",
     "found_company": "companies", "fund_company": "companies", "distribute_profit": "companies", "upgrade_company": "companies", "renounce_owner_pay": "companies", "open_position": "companies", "close_position": "companies",
     "approve_application": "companies", "reject_application": "companies", "dismiss_employee": "companies", "set_production": "companies",

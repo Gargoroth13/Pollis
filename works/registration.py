@@ -28,7 +28,7 @@ def register() -> None:
             ("cancel_public_work", "Cancelar obra pública", services.cancel_refusal, services.cancel_work,
              ("INVALID_PARAMS", "WORK_NOT_ACTIVE", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER", "CONTRACT_IN_FORCE"), "public_work_cancelled", None),
             ("take_public_work", "Assumir obra pública", services.take_refusal, services.take_work,
-             ("INVALID_PARAMS", "WORK_NOT_OPEN", "NOT_OWNER", "COMPANY_TYPE_CANNOT_BUILD", "STARS_TOO_LOW", "CONSTRUCTION_ACTIVE"), "construction_started", None)):
+             ("INVALID_PARAMS", "WORK_NOT_OPEN", "NOT_OWNER", "CONFLICT_OF_INTEREST", "COMPANY_TYPE_CANNOT_BUILD", "STARS_TOO_LOW", "CONSTRUCTION_ACTIVE"), "construction_started", None)):
         register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=(effect,)),
                         check=lambda player, now, bal, target, fn=refusal: None if target is None else fn(player.pk, target, now), execute=execute,
                         preview=preview or (lambda player, now, bal, target: {}))

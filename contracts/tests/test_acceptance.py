@@ -104,7 +104,6 @@ class ProposalValidationTests(ContractBase):
         self.assertRefused(services.propose(self.boss.pk, {"type": "supply"}), "INVALID_PARAMS")
         self.assertRefused(services.propose(10 ** 9, self.supply_proposal()), "PLAYER_NOT_FOUND")
         self.refused("INVALID_PARAMS", extra=1)
-        self.refused("TYPE_NOT_AVAILABLE", type="government")
         self.refused("TYPE_NOT_AVAILABLE", type="military")                   # sem handler registrado (P1.17)
         self.refused("TYPE_NOT_AVAILABLE", type="nope")
         self.refused("INVALID_ROLE", role="lender")

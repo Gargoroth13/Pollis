@@ -42,6 +42,10 @@ from politics.constants import Office
 from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
 from schools import staff as school_staff, university
+from procurement import services as procurement
+from procurement.params import BUYS
+from procurement.services import stock_of
+from schools.materials import max_materials
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 from works import services as works
@@ -392,12 +396,41 @@ def _propose_contract(v):
                 out.append({"type": "supply", "role": "buyer", "proposer": {"kind": "company", "id": c.pk}, "counterparty": {"kind": "company", "id": maker},
                             "terms": {"product": need.key, "quantity": v.rng.choice((5, 10, 20)), "unit_price_cents": price}, "frequency": "daily",
                             "starts_on": v.day + 1, "ends_on": v.day + 7})
+    return out + _public_purchases(v)
+
+
+def _government_party(v) -> List[Dict[str, Any]]:
+    gov = _own_government(v)
+    return [] if gov is None else [{"kind": "government", "id": account_of(*gov).pk}]
+
+
+def _public_purchases(v):
+    """O governo do Bot propõe comprar o que tem uso para ele (Materiais escolares, equipamento do Exército) de quem produz, até o teto."""
+    out = []
+    for party in _government_party(v):
+        for product in BUYS[_own_government(v)[0]]:
+            makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
+            for maker in v.pick(makers, 2):
+                price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
+                out.append({"type": "government", "role": "buyer", "proposer": party, "counterparty": {"kind": "company", "id": maker},
+                            "terms": {"product": product, "quantity": v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
+    return out
+
+
+@_for("supply_school")
+def _supply_school(v):
+    job = school_staff.job_of(v.player_id)
+    schools_ = _city_schools(v) + ([job.school] if job is not None and job.kind == "director" else [])
+    out = []
+    for s in schools_:
+        n = min(stock_of(account_of(Level.MUNICIPALITY, s.neighborhood.city_id).pk, "school_supplies"), max_materials(s.stars) - s.materials)
+        out += [{"school": s.pk, "quantity": n}] if n > 0 else []
     return out
 
 
 def _my_contracts(v, *statuses) -> List[Dict[str, Any]]:
     out = []
-    for p in v.parties():
+    for p in v.parties() + _government_party(v):
         for side in ("party_a", "party_b"):
             rows = Contract.objects.filter(**{f"{side}_kind": p["kind"], f"{side}_id": p["id"]}, status__in=statuses)
             out += [{"contract": c, "party": p} for c in rows.values_list("pk", flat=True)]

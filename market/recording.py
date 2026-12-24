@@ -57,6 +57,8 @@ def find_payment(ledger_key: str, buyer_acc: int, seller_acc: int, total: int, *
         rows = [e for e in rows if e.pk not in reversed_ids]
     sale = [e for e in rows if e.nature == Nature.SALE.value and e.from_account_id == buyer_acc and e.to_account_id == seller_acc]
     tax = sum(e.amount for e in rows if e.nature == Nature.TAX_SALES.value and e.from_account_id == buyer_acc)
+    if len(sale) == 1 and (sale[0].explained or {}).get("self_compensated"):         # a União comprando: o imposto seria pago a ela mesma e não vira lançamento (24, R2)
+        tax += sale[0].explained["tax"]
     if len(sale) != 1 or sale[0].amount + tax != total:
         return None
     return sale[0]

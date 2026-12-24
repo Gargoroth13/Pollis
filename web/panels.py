@@ -31,6 +31,7 @@ from politics.constants import Office
 from properties import public_land
 from rankings.live import net_worth_of
 from schools.quality import quality_of
+from procurement import services as procurement
 from schools import staff as school_staff, university
 from schools.services import current_enrollment
 from skills.services import get_skill_snapshot
@@ -209,6 +210,7 @@ def government(p: int) -> Dict[str, Any]:
             "Obras públicas": [{"obra": w["name"], "objetivo": w["goal"], "governo": GOVERNMENT_NAMES[w["level"]], "cidade": w["city"], "preço": reais(w["price_cents"]), "estrelas exigidas": w["min_stars"],
                                 "situação": WORK_STATUS[w["status"]], "Construtora": w["company"] or "—", "ligada ao governante": {None: "—", True: "sim", False: "não"}[w["related_to_ruler"]]}
                                for w in works.listing(limit=50)],
+            "Estoque público": [{"governo": GOVERNMENT_NAMES[h["level"]], "produto": h["product"], "quantidade": h["quantity"]} for h in procurement.holdings()],
             "Leilões de terreno público": [{"cidade": a["city"], "lote": a["lot"], "aberto por": a["opened_by"], "avaliação": reais(a["valuation_cents"]), "maior lance": reais(a["top_bid_cents"]) if a["top_bid_cents"] else "—",
                                              "vencedor ligado ao governante": {None: "—", True: "sim", False: "não"}[a["winner_linked"]]} for a in public_land.listing(50)]}
 

@@ -1,0 +1,7 @@
+import enum
+
+
+class PublicStockOperation(str, enum.Enum):
+    CONTRACT = "contract"          # entra: entrega de um contrato governamental
+    SCENARIO = "scenario"          # entra: dotação explícita do cenário (19 §19.6, §19.46)
+    TO_SCHOOL = "to_school"        # sai: Materiais escolares levados a uma escola pública (03 §8)
