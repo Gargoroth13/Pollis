@@ -21,6 +21,9 @@ Decisões: ver "DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)", abaixo.
 - **D-09 (03 §10-12, §17-23):** cursos de Medicina, Engenharia e Direito com progresso preservado e diploma permanente (sem cobrança: P-08); Diretor nomeado pelo Prefeito, professores contratados pelo Diretor, bônus de qualidade só no dia seguinte, tudo **desligado** até haver modelo de orçamento da escola (P-10).
 - **Interface:** páginas de empresa, produto, governo, contrato, jogador, falências e extrato; busca; gráficos com tabela; texto para todos os motivos de recusa. Informação privada só para quem pode ver, e página proibida responde como inexistente.
 - **Propostas com simulação, fora do jogo (`simulations/`):** `design/19a` (militar), `06a` (política), `09b` (títulos), `10b` (materiais). Nenhum app importa o pacote; há teste.
+- **Agente dos Bots (#58):** horizonte, sobrevivência, heurísticas auxiliares de fome e de negócio, produto do anúncio visível ao modelo; lista de achados e correções em `design/21a` §4. Nenhuma regra do jogo mudou.
+- **Mercado:** a pesquisa informa quem **vende agora** (loja sem Vendedor trabalhando não atende, `02` §11.2), para humanos, Bots e hospital.
+- **P1.13 (#59):** a interface mostra a conta por trás dos números da empresa e das skills e o que cada ação mudou; nenhum código interno na tela, com teste.
 - **Naturezas monetárias novas:** `COMPANY_UPGRADE` (empresa → União) e `PRODUCTION_CHANGE_FEE` (sem destino).
 
 ---
