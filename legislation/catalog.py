@@ -26,11 +26,14 @@ class ParamSpec:
     minimum: Value
     maximum: Value
     default: Value
+    nullable: bool = False       # None é um valor válido e distinto de zero (ex.: teto salarial "sem teto", 11 §11.1)
 
     def __post_init__(self):
         if self.kind not in ("int", "decimal"):
             raise ValueError(f"kind inválido: {self.kind}")
         lo, hi, df = (to_decimal(v) for v in (self.minimum, self.maximum, self.default))
+        if self.nullable and self.default is None and None not in (lo, hi) and lo <= hi:
+            return
         if None in (lo, hi, df) or not lo <= df <= hi:
             raise ValueError(f"Parâmetro {self.name}: mínimo ≤ padrão ≤ máximo é obrigatório")
 
@@ -54,7 +57,7 @@ class LawSpec:
         return next((p for p in self.params if p.name == name), None)
 
     def defaults(self) -> Dict[str, Value]:
-        return {p.name: normalize(p.default, p.kind) for p in self.params}
+        return {p.name: None if p.default is None else normalize(p.default, p.kind) for p in self.params}
 
 
 @dataclass

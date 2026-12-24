@@ -136,7 +136,7 @@ class WorkWageTests(WageBase):
         self.set_skill(self.boss, "intelligence", 20)
         self.assertEqual(payroll.limits_for(self.boss.pk, Nature.OWNER_SALARY, T0)[1], 3_000)
         with self.assertRaises(ValueError):
-            payroll.limits_for(self.boss.pk, Nature.POLITICAL_SALARY, T0)       # natureza de outro sistema: sem valor inventado
+            payroll.limits_for(self.boss.pk, Nature.MILITARY_PAY, T0)       # natureza de outro sistema: sem valor inventado
         with self.assertRaises(ValueError):
             payroll.limits_for(self.third.pk, Nature.WAGE, T0)
 

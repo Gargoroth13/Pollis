@@ -15,7 +15,7 @@ Nada aqui move dinheiro. Salário: `payroll.py`.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from django.db import transaction
 
@@ -284,6 +284,9 @@ def approve_refusal(player_id: int, application_id: Any) -> Optional[ActionResul
     job = current_job(application.applicant_id)
     if job is not None:
         return _refuse("ALREADY_EMPLOYED", applicant=application.applicant_id, position=job.pk, company=job.company_id)
+    guarded = _hire_guard_refusal(application.applicant_id)
+    if guarded is not None:
+        return guarded
     check = _check_requirements(application.applicant_id, position.requirements)
     if not check.met:
         return _refuse("REQUIREMENTS_NOT_MET", position=position.pk, requirements=check.to_dict())
@@ -391,6 +394,39 @@ def resign(player_id: int) -> ActionResult:
         position = current_job(player_id)
         _leave(position, EventKind.RESIGNED, game_clock.now(), player_id, player_id)
         return ActionResult(True, "OK", {"position": position.pk, "company": position.company_id})
+
+
+def leave_for_office(player_id: int, now: int) -> Optional[int]:
+    """Assumir cargo político encerra o emprego contratado (06 §06.23). Quem chama já travou o jogador. Devolve a vaga encerrada, ou None."""
+    position = current_job(player_id)
+    if position is None:
+        return None
+    Company.objects.select_for_update().filter(pk=position.company_id).first()
+    _leave(position, EventKind.RESIGNED, now, None, player_id)
+    return position.pk
+
+
+HireGuard = Callable[[int], Optional[ActionResult]]
+_hire_guards: Dict[str, HireGuard] = {}
+
+
+def register_hire_guard(name: str, fn: HireGuard) -> None:
+    """`fn(jogador)` → recusa para ser contratado por outro sistema (cargo político: 06 §06.23; militar: 19), ou None."""
+    if name in _hire_guards:
+        raise ValueError(f"guarda de contratação duplicada: {name}")
+    _hire_guards[name] = fn
+
+
+def unregister_hire_guard(name: str) -> None:        # para testes
+    _hire_guards.pop(name, None)
+
+
+def _hire_guard_refusal(player_id: int) -> Optional[ActionResult]:
+    for name in sorted(_hire_guards):
+        refusal = _hire_guards[name](player_id)
+        if refusal is not None:
+            return refusal
+    return None
 
 
 def dismiss_refusal(player_id: int, position_id: Any) -> Optional[ActionResult]:

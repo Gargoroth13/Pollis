@@ -164,7 +164,7 @@ def check_active_time_record(streak) -> RecordOutcome:
 def record_presidential_result(president_player_id: int, election_ref: str, votes: int, total_votes: int,
                                election_date: int) -> RecordOutcome:
     """
-    INTERFACE para a integração futura com a Política (P1.11): nenhum sistema a chama ainda e nenhuma eleição é inventada.
+    Chamada pela Política (`politics.services`) ao concluir uma eleição presidencial COM votação (candidatura única não tem percentual).
     O percentual é `votes / total_votes` (resultado efetivamente registrado); substitui o recorde só se for estritamente maior
     (comparação exata por fração). Guarda presidente, eleição, votos, total, percentual e data da eleição (14.4.4).
     """

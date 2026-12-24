@@ -67,6 +67,17 @@ def election_concluded(office: Office, election_id: Any, winner_name: str, votes
     return result
 
 
+def election_unopposed(office: Office, election_id: Any, winner_name: str, at: int, jurisdiction: Optional[str] = None) -> Published:
+    """Candidatura única: eleito sem votação (06.6), então não há porcentagem de votos a noticiar."""
+    where = f" em {jurisdiction}" if jurisdiction else ""
+    result = publish("politics.election_unopposed", {"office": texts.OFFICE_NAME[office.value], "winner": winner_name, "where": where},
+                     category=Category.POLITICS, priority=Priority.ELECTION, at=at, ref=(RefKind.OFFICE, f"{office.value}:{election_id}"),
+                     dedupe_key=f"election:{office.value}:{election_id}",
+                     structured={"office": office.value, "election": str(election_id), "winner": winner_name, "jurisdiction": jurisdiction})
+    _first_election(office, election_id, at)
+    return result
+
+
 def chamber_elected(election_id: Any, seats: int, at: int) -> Published:
     seats = _positive_int(seats, "seats")
     result = publish("politics.chamber_elected", {"seats": seats}, category=Category.POLITICS, priority=Priority.ELECTION, at=at,

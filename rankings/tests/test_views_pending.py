@@ -1,7 +1,7 @@
 """Página pública (14.8), categorias pendentes sem dados inventados, escopo do Bot Test e auditoria (14.9)."""
 import json
 
-from rankings import audit, live, records
+from rankings import audit, institutions, live, records
 from rankings.constants import CATEGORIES, HISTORICAL, LIVE, Cat, Status
 from rankings.models import ActivityStreak, RankingHistorico
 
@@ -32,9 +32,9 @@ class PendingCategoriesTests(RankingsTestCase):
 
     def test_historical_pending_shows_no_record_until_one_exists(self):
         self.assertIsNone(live.historical_ranking(Cat.COMPANY_RECORD)["record"])
-        self.assertFalse(live.historical_ranking(Cat.COMPANY_RECORD)["available"])
+        self.assertTrue(live.historical_ranking(Cat.COMPANY_RECORD)["available"])                # a fonte existe; ainda não há recorde
         r = live.historical_ranking(Cat.PRESIDENT_VOTE_RECORD)
-        self.assertEqual((r["record"], r["available"]), (None, False))
+        self.assertEqual((r["record"], r["available"]), (None, True))
         records.record_presidential_result(self.player.pk, "E1", 7_000, 10_000, T0)
         r = live.historical_ranking(Cat.PRESIDENT_VOTE_RECORD)
         self.assertEqual((r["record"]["display"], r["record"]["name"]), ("70,0000%", "p1"))
@@ -42,6 +42,7 @@ class PendingCategoriesTests(RankingsTestCase):
     def test_company_names_come_from_a_registered_namer(self):
         live.register_entity_namer("company", lambda i: f"Acme {i}")
         self.assertEqual(live.entity_name("company", 4), "Acme 4")
+        self.addCleanup(institutions.register_namers)
         live.clear_entity_namers()
         self.assertEqual(live.entity_name("company", 4), "company #4")
 

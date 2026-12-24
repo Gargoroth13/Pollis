@@ -27,11 +27,10 @@ from django.db import transaction
 from django.db.models import Q
 
 from catalog import services as catalog
-from companies import construction, finance, jobs, stock, trade
+from companies import construction, finance, jobs, legal, stock, trade
 from companies import services as company_services
 from companies.constants import CompanyStatus, PositionKind, PositionStatus, StockOperation
 from companies.models import Company, Position, StockItem
-from contracts import params as contract_params
 from contracts import services as contracts
 from contracts.models import Contract
 from core import clock as game_clock
@@ -256,7 +255,7 @@ def _sell(lot: LiquidationLot, company_id: int, now: int) -> str:
             raise _SaleFailed(paid.code)
         properties.transfer_liquidated(lot.land_id, (kind, buyer), price, key, lot.pk, now)
         return key
-    paid = ledger.post_taxed_payment(payer, seller, price, nature=Nature.SALE, tax_rate=contract_params.SALES_TAX_RATE, **common)
+    paid = ledger.post_taxed_payment(payer, seller, price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), **common)
     if not paid.ok:
         raise _SaleFailed(paid.code)
     item = StockItem.objects.get(company_id=company_id, product=lot.product)

@@ -95,6 +95,10 @@ register("politics.election_winner", [
     ("Novo {office} eleito{where}", "{winner} venceu a eleição com {pct}% dos votos."),
     ("{winner} é eleito {office}{where}", "Com {pct}% dos votos, {winner} venceu a disputa."),
 ])
+register("politics.election_unopposed", [
+    ("Novo {office} eleito{where}", "{winner} assume o cargo: foi a única candidatura da eleição."),
+    ("{winner} é eleito {office}{where}", "Sem concorrentes, {winner} vence a eleição sem votação."),
+])
 register("politics.chamber_elected", [
     ("Nova Câmara eleita", "A eleição da Câmara foi concluída e {seats} Deputados tomam posse."),
 ])

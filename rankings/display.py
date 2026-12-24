@@ -35,4 +35,12 @@ def fmt(unit: str, value) -> str:
         return fmt_qol(value)
     if unit == "percentual":
         return fmt_ppm(value)
+    if unit == "empresa":
+        return f"{value[0]}★, {value[1]} funcionários"
+    if unit == "funcionarios":
+        return f"{value} funcionários"
+    if unit == "estrelas":
+        return f"{value}★"
+    if unit == "pontos":
+        return f"{value:.2f}".replace(".", ",")
     return str(value)

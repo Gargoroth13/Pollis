@@ -320,13 +320,17 @@ Implementar `09`.
 
 Implementar `07`.
 
-## [ ] P1.11 — Política
+## [x] P1.11 — Política  *(implementada em 2026-12-24)*
+
+> **Situação (2026-12-24):** falta o que depende de decisão ou de outro sistema: D-09 (diploma), D-13, D-15.
 
 **Depende de P0.07** (salários). Depois da consolidação de `06` e `11`, implementar cargos, eleições, Câmara, administração e sucessão.
 
 Ações, validações e telas pendentes registradas pela consolidação P0.01 (sem implementação ainda): indicar/alterar substituto com histórico; eleição extraordinária por substituto inelegível/indisponível; vacância até a posse com prazos suspensos; sorteio auditável por semente; dois contadores (mandatos consecutivos x concluídos); crédito de serviço anterior por cenário; exceção de posse por deposição. Risco R-BT-01: o cenário inicial não pode deixar territórios inoperantes (contas reais de bots com residências; sem NPC e sem exceção de elegibilidade).
 
-## [ ] P1.12 — Leis paramétricas
+## [~] P1.12 — Leis paramétricas  *(P1.12a implementada em 2026-12-24)*
+
+> **Situação (2026-12-24):** faltam as leis de sistemas inexistentes (D-14).
 
 Depois de `11` FINAL, implementar o motor de parâmetros legais.
 
@@ -342,7 +346,9 @@ Implementar o padrão arquitetural de `20` para fórmulas compostas.
 
 Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empilhado sobre a P1.18a; `design/12a`; `CHANGELOG_DEV.md`, 2026-11-01). **Resta:** ligar falência (quando existir), eleições e mudança de governo (P1.11) e conflitos (`19`) às funções de `history.news`; resolvedores de referência com a UI (P1.16).
 
-## [~] P1.15 — Rankings
+## [~] P1.15 — Rankings  *(P1.15a e P1.15b implementadas)*
+
+> **Situação (2026-12-24):** falta apenas o ranking 9 (organizações), que entra com a P1.17a.
 
 Implementar `14`. Fatia 1 (P1.15a) implementada e **integrada na `main`** (PR #32, 2026-11-27); as fatias 2–5 continuam pendentes. Restam: fatia 2 (empresa/empregador/produção/recorde de empresa, após #15–#17), 3 (escola, #21), 4 (organização, P1.17), 5 (recorde presidencial, P1.11) A sequência de atividade usa outbox durável (implementada e integrada, PR #32; eventos processados mantidos sem poda durante o Bot Test — decisão do GD; reavaliar após as medições, preservando a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`). QoL: implementada por snapshots (PR #32, integrada).
 

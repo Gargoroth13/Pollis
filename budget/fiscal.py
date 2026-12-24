@@ -128,7 +128,7 @@ def deficit_check(level: Level, ident: int, schedule: Sequence[Tuple[int, int]] 
     at = game_clock.now() if at is None else at
     today = competence_day_of(at)
     account = account_of(level, ident)
-    pct = params.DEFICIT_CEILING_PCT if ceiling_pct is None else Decimal(ceiling_pct)
+    pct = params.deficit_ceiling_pct() if ceiling_pct is None else Decimal(ceiling_pct)
     n = window_days(account, today)
     c360 = commitment_360(schedule, today)
     if n <= 0:

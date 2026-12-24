@@ -77,7 +77,11 @@ def founding_refusal(player_id: int, company_type: Any, name: Any, owner_salary:
         return _refuse("INVALID_NAME", max_length=MAX_NAME_LENGTH)
     if not _is_int(owner_salary) or not 0 <= owner_salary <= MAX_SALARY_CENTS:
         return _refuse("INVALID_SALARY", owner_salary=repr(owner_salary)[:40], max=MAX_SALARY_CENTS)
-    from . import finance
+    from . import finance, legal
+    cap = legal.max_companies_of_type()
+    same = Position.objects.filter(kind=PositionKind.OWNER.value, holder_id=player_id, company__type=company_type, company__status=CompanyStatus.OPERATING.value).count()
+    if same >= cap:                                                # regulação antitruste (11 §11.1)
+        return _refuse("ANTITRUST_LIMIT", type=company_type, limit=cap, have=same)
     insolvent = finance.founder_refusal(player_id)                # Dono de empresa insolvente não funda outra (25 §25.6)
     if insolvent is not None:
         return insolvent
@@ -92,8 +96,8 @@ def found_company(player_id: int, company_type: Any, name: Any, owner_salary: An
     """
     Funda uma empresa: cobra o custo do tipo (02 §17) do fundador para o caixa federal, cria a empresa com a estrela inicial
     `[PROV]`, a conta `COMPANY` e o cargo Dono (02 §16) ocupado pelo fundador com o salário que ele definiu (centavos). Atômico.
-    Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, INVALID_COMPANY_TYPE, INVALID_NAME, INVALID_SALARY, OWNER_COMPANY_INSOLVENT, INSUFFICIENT_FUNDS.
-    O fundador pode fundar quantas empresas o dinheiro permitir (o design não limita) e continua livre para ter um emprego.
+    Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, INVALID_COMPANY_TYPE, INVALID_NAME, INVALID_SALARY, ANTITRUST_LIMIT, OWNER_COMPANY_INSOLVENT, INSUFFICIENT_FUNDS.
+    O fundador pode fundar quantas empresas o dinheiro e a lei antitruste (11 §11.1: por tipo) permitirem e continua livre para ter um emprego.
     """
     if not Player.objects.filter(pk=player_id).exists():
         return _refuse("PLAYER_NOT_FOUND", player=player_id)
