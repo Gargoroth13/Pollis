@@ -278,13 +278,17 @@ Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na
 - **[ ] P1.06c — Universidade e diplomas** (`03` §17-§23): cursos, requisitos, matrícula única, estudo, abandono, diploma. Decisões 9–11 da `03a`.
 - **[ ] P1.06d — Ligações**: capacidade ← Imóveis (P1.07), financiamento público ← Orçamento (P1.09), compra de materiais ← Mercado (P1.05b), construção de escolas.
 
-## [ ] P1.07 — Imóveis e zonas
+## [~] P1.07 — Imóveis e zonas
 
 > **Herdado do P0.06/P0.06.1:** a localização do jogador (lote atual) e a viagem já existem (`travel`). Este bloco precisa do vínculo de **residência/moradia** (`05` "Residência ativa"), distinto da localização, de que dependem moradia/QoL estrutural. Ver `CHANGELOG_DEV.md` (2026-10-06).
 
 > **Pendência herdada do P1.01 — conferida em 2026-11-27:** `GAP_FINISHINGS_UNDEFINED` foi resolvida na P0.02 (Q7: não existe produto Acabamentos; a Construtora usa Tábuas e Vidro diretamente).
 
-Implementar `10`.
+Implementar `10`, em etapas (lacunas em `design/10a`):
+
+- **[x] P1.07a — Propriedade, leilões, venda e obra com lote** (branch `dev/p1.07a-propriedade-leiloes`, PR empilhado sobre o #22; `CHANGELOG_DEV.md`, 2026-10-25).
+- **[ ] P1.07b — Unidades, residência ativa, Aluguel e QoL**: ocupação por unidade, residência ativa (`05`), Aluguel como handler `RENT` do motor de contratos (P1.08b), venda de imóvel alugado mantendo o contrato, QoL estrutural, moradia inicial (decisão G9 da `10a`).
+- **[ ] P1.07c — Empresas e Matriz**: localização de empresas, tipos comercial/industrial (G5), terreno da Matriz (`production.register_site_provider`), mudança de uso (G6).
 
 ## [~] P1.08 — Contratos
 
