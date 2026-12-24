@@ -1,8 +1,8 @@
 """
 Mercado: ofertas de preço fixo das empresas (P1.05b).
 
-ATENÇÃO: o MECANISMO segue a proposta registrada em `CHANGELOG_DEV.md` (2026-11-27), ainda NÃO aprovada (D-02): imposto retido do vendedor, anúncio pelo Dono, reserva
-dura do estoque anunciado, recusa de quantidade indisponível, estorno só administrativo. Preço é decisão do Dono; a alíquota é a da lei em vigor. Nenhum valor aqui é novo.
+Mecanismo aprovado pelo GD em 2026-12-24 (D-02): imposto retido do vendedor, reserva dura do estoque anunciado, recusa de quantidade indisponível (sem entrega parcial),
+estorno só administrativo. Preço é decisão do Dono; a alíquota é a da lei em vigor. Anúncio por funcionário espera regra de autorização. A pesquisa fica em `search.py`.
 
 Uma compra é UM ato: pagamento com imposto, saída do estoque, entrada no destino e registro no histórico; ou nada acontece.
 Travas: jogador(es) → empresa(s) em ordem crescente → oferta → estoque → contas.
@@ -204,18 +204,7 @@ def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], n
                                      "seller_received_cents": paid.detail["net"], "remaining": offer.remaining})
 
 
-# --- leitura pública e integração ---------------------------------------------------------------------------------------------------------------------------
-
-def shelf(product_key: Optional[str] = None, *, retail_only: Optional[bool] = None, limit: int = 100) -> List[Dict[str, Any]]:
-    """Ofertas abertas, da mais barata para a mais cara: a mesma lista para qualquer jogador."""
-    rows = Offer.objects.filter(status=OfferStatus.OPEN.value, company__status=CompanyStatus.OPERATING.value).select_related("company", "product")
-    if product_key is not None:
-        rows = rows.filter(product__key=product_key)
-    if retail_only is not None:
-        rows = rows.filter(company__type=CompanyType.RETAIL.value) if retail_only else rows.exclude(company__type=CompanyType.RETAIL.value)
-    return [{"offer": o.pk, "company": o.company_id, "company_name": o.company.name, "product": o.product.key, "unit_price_cents": o.unit_price_cents, "remaining": o.remaining}
-            for o in rows.order_by("unit_price_cents", "pk")[:limit]]
-
+# --- integração ---------------------------------------------------------------------------------------------------------------------------
 
 def _release(company_id: int, now: int) -> None:
     Offer.objects.filter(company_id=company_id, status=OfferStatus.OPEN.value).update(status=OfferStatus.RELEASED.value, closed_at=now)

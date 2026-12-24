@@ -10,6 +10,7 @@
 {% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
 {% for a in state.alerts %}<p class="msg error">{{ a }}</p>{% endfor %}
 <h1>{{ current.title }}</h1>
+{% if market %}{% include "web/market.html" %}{% endif %}
 {% if cards %}<h2>O que você pode fazer</h2><div class="cards">
 {% for c in cards %}<section class="card"><h3>{{ c.name }}</h3>
 <form method="post" action="{% url 'web:act' current.slug c.id %}">{% csrf_token %}

@@ -8,7 +8,7 @@ gerador do Bot (reproduzível), não uma busca do melhor alvo; quem valida é o 
 from __future__ import annotations
 
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, List
 
@@ -16,6 +16,8 @@ from budget import bonds, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
 from catalog import services as catalog
+from catalog.constants import Channel
+from catalog.models import Product
 from companies import jobs, params as company_params, production, profit, services as companies, stock
 from companies.constants import ApplicationStatus, CompanyStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, ProductionLine, StockItem
@@ -29,7 +31,7 @@ from ledger import services as ledger
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import offers
+from market import search
 from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
@@ -167,7 +169,9 @@ def _dismiss(v):
 
 @_for("apply_position")
 def _apply(v):
-    return [{"position": r["position"]} for r in v.pick(jobs.mural(v.player_id)) if r["requirements_met"] and not r["applied"]]
+    """As vagas que ele atende: as de maior salário e uma amostra das outras."""
+    rows = jobs.mural(v.player_id, open_to_me=True, by_salary=True)
+    return [{"position": r["position"]} for r in rows[:3] + v.pick(rows[3:], 3)]
 
 
 @_for("withdraw_application")
@@ -234,20 +238,32 @@ def _cancel_offer(v):
 
 @_for("buy_offer")
 def _buy_offer(v):
-    """Comida e bens do Varejo para si; insumos da receita (ou mercadoria do Varejo) para as próprias empresas."""
-    me = {"kind": "player", "id": v.player_id}
-    goods = [r for r in offers.shelf(retail_only=True) if r["unit_price_cents"] <= v.money]
-    food = [r for r in goods if (catalog.get_product(r["product"]) or r) and catalog.get_product(r["product"]).is_consumable]
-    out = [{"offer": r["offer"], "quantity": min(q, r["remaining"]), "buyer": me} for r in v.pick(food, 3) for q in (1, 5)] + [
-        {"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
+    """
+    Comida e bens do Varejo para si; insumos da receita (ou mercadoria do Varejo) para as próprias empresas. A mesma pesquisa do jogador humano: compara a oferta mais
+    barata de CADA produto entre todas as ofertas, com o filtro de preço e finalidade antes do limite.
+    """
+    out = []
+    if v.money > 0:
+        me = {"kind": "player", "id": v.player_id}
+        for r in v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money)), 3):
+            out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money), 10)
+        out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
-        cash, wanted = v.cash(c), None
-        if c.type != CompanyType.RETAIL.value:
+        cash = v.cash(c)
+        if cash <= 0:
+            continue
+        query = search.Query(audience="company", max_price=cash, exclude_companies=tuple(x.pk for x in v.companies))
+        if c.type == CompanyType.RETAIL.value:
+            sold = frozenset(p.key for p in Product.objects.all() if Channel.RETAIL_SALE.value in p.commercial_channels)
+            rows = v.pick(search.cheapest_per_product(replace(query, products=sold)), 3)
+        else:
             line = production.line_of(c.pk)
             recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
-            wanted = {i.key for i in recipe.inputs} if recipe is not None else set()
-        rows = [r for r in offers.shelf(retail_only=False) if r["company"] != c.pk and r["unit_price_cents"] <= cash and (wanted is None or r["product"] in wanted)]
-        out += [{"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), 50)), "buyer": {"kind": "company", "id": c.pk}} for r in v.pick(rows, 3)]
+            if recipe is None or not recipe.inputs:
+                continue
+            rows = search.cheapest_per_product(replace(query, products=frozenset(i.key for i in recipe.inputs)))
+        out += [{"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), 50)), "buyer": {"kind": "company", "id": c.pk}} for r in rows]
     return out
 
 

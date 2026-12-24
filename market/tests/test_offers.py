@@ -7,7 +7,7 @@ from companies.models import StockItem
 from inventory import services as inventory
 from ledger import services as ledger
 from ledger.models import Entry
-from market import offers, rollup
+from market import offers, rollup, search
 from market.models import MarketTransaction, Offer
 from players import registry
 
@@ -131,4 +131,4 @@ class OfferTests(OfferBase):
         self.offer(self.shop, "bread", 4, 700)
         self.offer(self.shop, "bread", 3, 600)
         self.assertEqual(list(rollup.supply_now().values()), [7])
-        self.assertEqual([r["unit_price_cents"] for r in offers.shelf("bread")], [600, 700])
+        self.assertEqual([r["unit_price_cents"] for r in search.search(search.Query(product="bread"))["offers"]], [600, 700])

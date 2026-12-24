@@ -19,7 +19,7 @@ from inventory import services as inventory
 from ledger import services as ledger
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal
-from market import offers, stats
+from market import stats
 from military import services as military
 from military.models import Militia
 from players import services as players
@@ -145,8 +145,7 @@ def firms(p: int) -> Dict[str, Any]:
 
 
 def market(p: int) -> Dict[str, Any]:
-    view = stats.market_overview(game_clock.now())
-    return {"Ofertas": [{"produto": r["product"], "empresa": r["company_name"], "preço": reais(r["unit_price_cents"]), "disponível": r["remaining"]} for r in offers.shelf()], "Visão geral": view}
+    return {"Visão geral": stats.market_overview(game_clock.now())}
 
 
 def estate(p: int) -> Dict[str, Any]:

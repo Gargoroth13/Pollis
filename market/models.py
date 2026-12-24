@@ -130,4 +130,6 @@ class Offer(models.Model):
             models.CheckConstraint(condition=Q(quantity__gt=0, unit_price_cents__gt=0, remaining__gte=0, remaining__lte=F("quantity")), name="offer_values_valid"),
             models.CheckConstraint(condition=Q(status="open", remaining__gt=0, closed_at__isnull=True) | (~Q(status="open") & Q(closed_at__isnull=False)), name="offer_open_has_units"),
         ]
-        indexes = [models.Index(fields=["product", "status", "unit_price_cents"], name="offer_shelf"), models.Index(fields=["company", "product", "status"], name="offer_reserved")]
+        indexes = [models.Index(fields=["product", "status", "unit_price_cents"], name="offer_shelf"), models.Index(fields=["status", "unit_price_cents"], name="offer_by_price"),
+                   models.Index(fields=["status", "created_at"], name="offer_by_date"), models.Index(fields=["status", "remaining"], name="offer_by_quantity"),
+                    models.Index(fields=["company", "product", "status"], name="offer_reserved")]

@@ -17,7 +17,7 @@ from players import registry
 from players.models import Player
 from players.services import create_player
 
-from . import fields, nav, panels
+from . import fields, market, nav, panels
 from .texts import reason
 
 
@@ -75,7 +75,8 @@ def section(request, player_id, slug):
     available = {a.action_id: a for a in registry.available_actions(player_id)} if current.actions else {}
     cards = [_card(player_id, f, available) for f in current.actions]
     return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
-                                                "cards": [c for c in cards if c["available"]], "blocked": [c for c in cards if not c["available"]]})
+                                                "cards": [c for c in cards if c["available"]], "blocked": [c for c in cards if not c["available"]],
+                                                "market": market.view(player_id, request.GET) if slug == "mercado" else None})
 
 
 @require_POST
