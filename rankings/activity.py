@@ -13,16 +13,22 @@ from typing import Optional
 from django.db import IntegrityError, transaction
 
 from core import clock as game_clock
+from core.prepared import first, prepared
 
 from . import params, records
 from .models import ActivityStreak
 
 
+@prepared
+def _streak(player_id):
+    return ActivityStreak.objects.select_for_update().filter(player_id=player_id)[:1]
+
+
 def record_action(player_id: int, at: Optional[int] = None) -> ActivityStreak:
     """Registra uma ação válida do jogador no instante `at` (padrão: agora). Devolve a linha atualizada."""
     at = game_clock.now() if at is None else at
-    with transaction.atomic():
-        streak = ActivityStreak.objects.select_for_update().filter(player_id=player_id).first()
+    with transaction.atomic(savepoint=False):          # quem chama por evento (outbox) já tem o savepoint dele; sozinha, é a transação
+        streak = first(_streak(player_id))
         if streak is None:
             try:
                 with transaction.atomic():

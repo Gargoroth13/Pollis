@@ -27,7 +27,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any, Dict, Optional
 
-from django.db.models import Count, Sum
+from django.db.models import Count
 
 from core.breakdown import Calc, Explained
 from ledger.money import competence_day_of
@@ -36,6 +36,7 @@ from players.hooks import (ActionHookContext, ActionHookRefusal, register_action
                            register_burnout_risk_provider)
 from players.models import Player
 from skills.services import get_levels, specialization_value
+from core.prepared import prepared
 
 from . import capacity, params, production
 from .constants import DAILY_EFFECT_KINDS, PositionKind
@@ -74,10 +75,15 @@ def contribution_of(kind: str, level: Decimal, specialization: Decimal, at: Opti
     return calc.result(at)
 
 
+@prepared
+def _contributions(company_id, kind, day):
+    return SupportWork.objects.filter(company_id=company_id, kind=kind, competence_day=day).order_by().values_list("contribution")
+
+
 def daily_total(company_id: int, kind: str, day: int) -> Dict[str, Any]:
     """Soma do dia da empresa para o cargo: {"works": n, "total": Decimal}."""
-    agg = SupportWork.objects.filter(company_id=company_id, kind=kind, competence_day=day).aggregate(n=Count("id"), total=Sum("contribution"))
-    return {"works": agg["n"] or 0, "total": agg["total"] or Decimal(0)}
+    rows = _contributions(company_id, str(getattr(kind, "value", kind)), day)
+    return {"works": len(rows), "total": sum((c for c, in rows), Decimal(0))}
 
 
 def daily_slots(company_id: int, kind: str, day: int) -> Dict[int, int]:

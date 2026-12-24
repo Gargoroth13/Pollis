@@ -200,7 +200,7 @@ class RunDueTests(BotsBase):
         for _ in range(3):
             self.make_bot()
         Bot.objects.update(next_eval_at=self.clk.now())
-        real = observation.observe
+        real = observation.perceive
         calls = {"n": 0}
 
         def flaky(pid):
@@ -208,6 +208,6 @@ class RunDueTests(BotsBase):
             if calls["n"] == 1:
                 raise RuntimeError("banco")
             return real(pid)
-        with mock.patch.object(observation, "observe", flaky), self.assertLogs("bots.runner", "ERROR"):
+        with mock.patch.object(observation, "perceive", flaky), self.assertLogs("bots.runner", "ERROR"):
             m = runner.run_due(self.run_, UniformMaskedPolicy())
         self.assertEqual((m.evaluated, m.errors), (2, 1))

@@ -24,6 +24,8 @@ from players.actions import Action
 from players.hooks import ActivityContext
 from players.models import Player
 from players.services import ActionResult
+from core.prepared import first, prepared
+from core.readscope import memo
 
 from . import rules
 from .models import Journey, PlayerLocation
@@ -89,6 +91,37 @@ def on_player_created(player: Player, now: int) -> None:
 
 # --- bloqueio de ações durante a viagem -------------------------------------
 
+@prepared
+def _journey(player_id):
+    return Journey.objects.filter(player_id=player_id, completed=False)[:1]
+
+
+@prepared
+def _location(player_id):
+    return PlayerLocation.objects.select_related("lot").filter(player_id=player_id)
+
+
+@memo
+def lot_of(player_id: int) -> Lot:
+    """O lote onde o jogador está (04 §24: todo jogador tem um)."""
+    rows = _location(player_id)
+    if not rows:
+        raise PlayerLocation.DoesNotExist(f"jogador {player_id} sem localização")
+    return rows[0].lot
+
+
+def active_journey(player: Player) -> Optional[Journey]:
+    """
+    A viagem em curso (no máximo uma). Numa sessão em que a linha do jogador está travada ela é lida UMA vez: viagens só começam e terminam sob essa trava, por
+    `start_travel` e `complete_journey`, que atualizam o que está guardado.
+    """
+    if not hasattr(player, "_read"):                   # jogador solto (sem trava): sempre do banco
+        return Journey.objects.filter(player=player, completed=False).first()
+    if not hasattr(player, "_journey"):
+        player._journey = first(_journey(player.pk))
+    return player._journey
+
+
 def presence_block(player: Player, action: Action, now: int, activity: Optional[ActivityContext]) -> Optional[str]:
     """
     Provedor de bloqueio (04 §6, §20): enquanto viaja, o jogador não executa ação que dependa de presença física.
@@ -97,7 +130,8 @@ def presence_block(player: Player, action: Action, now: int, activity: Optional[
     """
     if not rules.requires_presence(action, activity):
         return None
-    if Journey.objects.filter(player=player, completed=False, arrives_at__gt=now).exists():
+    journey = active_journey(player)
+    if journey is not None and journey.arrives_at > now:
         return "TRAVELING"
     return None
 
@@ -113,8 +147,10 @@ def complete_journey(journey: Journey) -> None:
 
 def settle_arrivals(player: Player, now: int) -> None:
     """Hook de acesso (On Access, 04 §22): conclui o que já chegou até `now`, mesmo entre dois ciclos."""
-    for journey in Journey.objects.filter(player=player, completed=False, arrives_at__lte=now):
+    journey = active_journey(player)
+    if journey is not None and journey.arrives_at <= now:
         complete_journey(journey)
+        player._journey = None
 
 
 # --- modificadores futuros e pagamento --------------------------------------
@@ -228,7 +264,7 @@ def travel_refusal(player: Player, origin: Lot, destination_lot_id: Optional[int
         destination = Lot.objects.filter(pk=destination_lot_id).first()
         if destination is None:
             return None, ActionResult(False, "INVALID_DESTINATION", {"destination": destination_lot_id})
-    if Journey.objects.filter(player=player, completed=False).exists():
+    if active_journey(player) is not None:
         return destination, ActionResult(False, "ALREADY_TRAVELING")
     if destination is not None and destination.pk == origin.pk:
         return destination, ActionResult(False, "SAME_LOCATION")

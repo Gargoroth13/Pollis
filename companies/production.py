@@ -24,6 +24,7 @@ PROTOCOLO: jogador → empresa (trava a linha, o estoque e a produção da empre
 from __future__ import annotations
 
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
+from core.readscope import memo
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
 from django.db import transaction
@@ -40,6 +41,7 @@ from players.services import ActionResult
 from skills.balance import get_skill_balance
 from skills.rules import production_multiplier
 from skills.services import get_levels, specialization_value
+from core.prepared import first, prepared
 
 from . import capacity, gates, params, stock
 from .constants import CompanyType, PositionKind, StockOperation
@@ -74,6 +76,7 @@ def unregister_site_provider(name: str) -> None:      # para testes
     _site_providers.pop(name, None)
 
 
+@memo
 def site_categories(company_id: int) -> Optional[FrozenSet[Sector]]:
     for name in sorted(_site_providers):
         out = _site_providers[name](company_id)
@@ -96,6 +99,7 @@ def unregister_site_product_provider(name: str) -> None:      # para testes
     _site_product_providers.pop(name, None)
 
 
+@memo
 def site_products(company_id: int) -> Optional[FrozenSet[str]]:
     for name in sorted(_site_product_providers):
         out = _site_product_providers[name](company_id)
@@ -142,8 +146,14 @@ def skill_factor(level: Decimal, at: Optional[int] = None) -> Explained:
 
 # --- leitura -----------------------------------------------------------------------------------------------------------------
 
+@prepared
+def _line(company_id):
+    return ProductionLine.objects.filter(company_id=company_id).select_related("product")[:1]
+
+
+@memo
 def line_of(company_id: int) -> Optional[ProductionLine]:
-    return ProductionLine.objects.filter(company_id=company_id).select_related("product").first()
+    return first(_line(company_id))
 
 
 def active_product_key(company_id: int, now: int) -> Optional[str]:

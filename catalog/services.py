@@ -12,9 +12,12 @@ Regras de honestidade (decisão do Game Director, 2026-10-11; atualizada em 2026
 """
 from __future__ import annotations
 
+import contextlib
+import functools
+
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import FrozenSet, List, Optional, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from players.services import ActionResult
 
@@ -57,6 +60,40 @@ class FoodView:
     qol_intensity: Optional[Decimal]
 
 
+# --- catálogo fixo num processo que não o altera ---------------------------------------------------------------------------------------
+# O catálogo só muda por `sync_catalog` (operação de Admin) ou em testes. Um processo de Bots ou um ensaio liga `static_catalog()` e passa a ler cada produto uma vez; fora dele tudo vem do
+# banco, como sempre. `sync_catalog` limpa o que houver guardado neste processo.
+_static: Optional[Dict[Any, Any]] = None
+
+
+@contextlib.contextmanager
+def static_catalog():
+    global _static
+    before, _static = _static, {} if _static is None else _static
+    try:
+        yield
+    finally:
+        _static = before
+
+
+def forget_static() -> None:
+    if _static is not None:
+        _static.clear()
+
+
+def static(fn):
+    @functools.wraps(fn)
+    def inner(*args):
+        if _static is None:
+            return fn(*args)
+        key = (fn.__qualname__, args)
+        if key not in _static:
+            _static[key] = fn(*args)
+        return _static[key]
+    return inner
+
+
+@static
 def get_product(key: str) -> Optional[Product]:
     return Product.objects.filter(key=key).first()
 
@@ -71,6 +108,7 @@ def product_for_resource(resource) -> Optional[Product]:
     return Product.objects.filter(resource=value).first()
 
 
+@static
 def recipe_of(key: str) -> Optional[RecipeView]:
     p = Product.objects.filter(key=key).select_related("recipe").first()
     recipe = getattr(p, "recipe", None) if p is not None else None
@@ -81,6 +119,7 @@ def recipe_of(key: str) -> Optional[RecipeView]:
     return RecipeView(key, inputs, recipe.yield_quantity)
 
 
+@static
 def food_of(key: str) -> Optional[FoodView]:
     p = Product.objects.filter(key=key).select_related("food").first()
     food = getattr(p, "food", None) if p is not None else None
@@ -101,12 +140,14 @@ def food_gains(keys) -> "dict[str, Decimal]":
     return {key: amount for key, amount in rows}
 
 
+@static
 def category_of(key: str) -> Optional[Category]:
     """Categoria principal DECLARADA do produto (None se o produto não existe ou não foi classificado)."""
     value = Product.objects.filter(key=key).values_list("category", flat=True).first()
     return Category(value) if value else None
 
 
+@static
 def channels_of(key: str) -> Tuple[Channel, ...]:
     """Canais comerciais DECLARADOS no catálogo. Vazio = nenhum canal declarado = nenhuma permissão por inferência."""
     value = Product.objects.filter(key=key).values_list("commercial_channels", flat=True).first()
@@ -117,11 +158,13 @@ def has_channel(key: str, channel: Channel) -> bool:
     return channel in channels_of(key)
 
 
+@static
 def base_price_of(key: str) -> Optional[Decimal]:
     """Preço-base de REFERÊNCIA (`[PROV]`, não é preço de mercado; 17 §20). None = não especificado."""
     return Product.objects.filter(key=key).values_list("base_price", flat=True).first()
 
 
+@static
 def uses_of(key: str) -> List[ProductUse]:
     """
     Usos DECLARADOS do produto: insumo de receitas (derivado, ordenado pela chave do produto-alvo), consumo como alimento
@@ -139,6 +182,7 @@ def uses_of(key: str) -> List[ProductUse]:
     return uses
 
 
+@static
 def producer_sector_of(key: str) -> Optional[Sector]:
     """
     Setor da EMPRESA que produz o produto (GD 2026-10-15): matéria-prima e produtos industriais → o próprio setor;

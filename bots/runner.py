@@ -13,11 +13,12 @@ from typing import Any, Dict, Optional, Tuple
 from django.conf import settings
 from django.db import connection, transaction
 
+from catalog import services as catalog
 from core import clock as game_clock
 from core.readscope import read_scope
 from players import registry
 
-from . import masking, memory as mem, observation, rewards, scheduler, targets
+from . import memory as mem, observation, rewards, scheduler, targets
 from .constants import BotStatus, WakeReason
 from .models import Bot, BotActionLog, BotDecisionLog, BotRun, BotTickMetric
 from .policy import Context, Decision, Policy
@@ -69,25 +70,24 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
     if bot is None:
         return None
     now, eval_no = bot.last_eval_at, bot.eval_count
-    before = observation.observe(bot.player_id)
-    memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
-    _learn_from_previous(bot, before, memory)
-    with read_scope():                       # só leituras: o emprego atual, por exemplo, é consultado uma vez e não uma vez por ação
-        mask = masking.action_mask(bot.player_id)
-    mem.seen(memory, {a: m["available"] for a, m in mask.items()}, now)
     seed = derive_seed(bot.seed, "decision", eval_no)
     rng = rng_for(seed)
     decision: Optional[Decision] = None
     code, error = "", ""
-    try:
-        args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
-        if getattr(policy, "uses_context", False):
-            view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
-            args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
-        decision = policy.decide(*args)
-    except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
-        code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]
-        log.exception("política falhou no Bot %s", bot.pk)
+    with read_scope():                       # observar, montar a máscara, olhar os alvos e decidir são UMA leitura do mundo; agir vem depois, com tudo relido e revalidado
+        before, mask = observation.perceive(bot.player_id)
+        memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
+        _learn_from_previous(bot, before, memory)
+        mem.seen(memory, {a: m["available"] for a, m in mask.items()}, now)
+        try:
+            args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
+            if getattr(policy, "uses_context", False):
+                view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
+                args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
+            decision = policy.decide(*args)
+        except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
+            code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]
+            log.exception("política falhou no Bot %s", bot.pk)
     if decision is not None and not (decision.action_id in mask and mask[decision.action_id]["available"]):
         code, error = "POLICY_ILLEGAL_ACTION", f"ação fora da máscara: {decision.action_id!r}"[:300]       # a máscara é lei (21 §21.21)
         decision_illegal, decision = decision, None
@@ -164,7 +164,7 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
             db["n"] += 1
             db["seconds"] += time.perf_counter() - t0
 
-    with connection.execute_wrapper(timed):
+    with connection.execute_wrapper(timed), catalog.static_catalog():
         for bot_id in scheduler.due(now, limit=limit, run_id=run.pk, shard=shard):
             began = time.perf_counter()
             try:

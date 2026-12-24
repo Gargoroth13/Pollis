@@ -210,6 +210,26 @@ def available_actions(player_id: int) -> List[ActionAvailability]:
         return [_availability(_actions[a], player, now, bal, None) for a in sorted(_actions)]
 
 
+def availability_codes(player: Player, now: int, bal: Balance) -> Dict[str, "tuple[bool, bool, str]"]:
+    """{ação: (disponível, exige alvo, código)} de um jogador JÁ travado e processado: a disponibilidade geral SEM as prévias, para quem só decide o que tentar."""
+    out = {}
+    for action_id in sorted(_actions):
+        entry = _actions[action_id]
+        problem = _target_problem(entry.descriptor, None, executing=False)
+        refusal = problem if problem is not None else entry.check(player, now, bal, None)
+        out[action_id] = (refusal is None, entry.descriptor.target.required, "OK" if refusal is None else refusal.code)
+    return out
+
+
+def accepted_targets(player_id: int, action_id: str, targets: Sequence[Any]) -> List[Any]:
+    """Os alvos que `check_action` aceitaria agora, conferidos numa única sessão sincronizada."""
+    entry = _actions[action_id]
+    if not targets:
+        return []
+    with services.locked_player(player_id) as (player, now, bal):
+        return [t for t in targets if (_target_problem(entry.descriptor, t, executing=False) or entry.check(player, now, bal, t)) is None]
+
+
 # --- execução -----------------------------------------------------------------
 
 def execute_action(player_id: int, action_id: str, target: Any = None, **params) -> ActionResult:

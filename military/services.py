@@ -7,6 +7,7 @@ aqui. Travas: jogador(es) em ordem → quartel/milícia → contas (o protocolo 
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
+from core.readscope import memo
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -24,6 +25,7 @@ from players.models import Player
 from players.services import ActionResult
 from politics import rules as politics, services as politics_services
 from politics.constants import Office
+from core.prepared import first, prepared
 
 from . import params
 from .constants import DischargeReason, LeaderChange, MembershipEnd, Rank, RequestStatus
@@ -50,8 +52,19 @@ def _lock_players(ids: Iterable[int]) -> None:
 
 # --- Exército: leitura ----------------------------------------------------------------------------------------------------------------------
 
+@prepared
+def _soldier(player_id):
+    return Soldier.objects.select_related("barracks__city").filter(player_id=player_id, ended_at__isnull=True)[:1]
+
+
+@prepared
+def _membership(player_id):
+    return Membership.objects.select_related("militia").filter(player_id=player_id, ended_at__isnull=True)[:1]
+
+
+@memo
 def soldier_of(player_id: int) -> Optional[Soldier]:
-    return Soldier.objects.select_related("barracks__city").filter(player_id=player_id, ended_at__isnull=True).first()
+    return first(_soldier(player_id))
 
 
 def commander(rank: Rank, territory: int = 0) -> Optional[Soldier]:
@@ -235,8 +248,9 @@ def pay_soldiers(at: int) -> Dict[str, Any]:
 
 # --- Milícia: leitura ---------------------------------------------------------------------------------------------------------------------------------------
 
+@memo
 def membership_of(player_id: int) -> Optional[Membership]:
-    return Membership.objects.select_related("militia").filter(player_id=player_id, ended_at__isnull=True).first()
+    return first(_membership(player_id))
 
 
 def member_count(militia_id: int) -> int:

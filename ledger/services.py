@@ -17,11 +17,13 @@ from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from core import clock as game_clock
+from core.readscope import memo
 from core.breakdown import Calc, Explained
 from players.services import ActionResult
+from core.prepared import first, prepared
 
 from . import hooks
 from .constants import (GRANT_ROLE_KINDS, MAX_AMOUNT, OPERATIONAL_KINDS, REMUNERATION_NATURES, RETENTION_IN_NATURES,
@@ -79,9 +81,18 @@ def _owner_problem(kind: AccountKind, owner_id: int, owner_ref: str) -> Optional
     return None if exists else _refuse("ACCOUNT_OWNER_NOT_FOUND", kind=kind.value, owner_id=owner_id)
 
 
+@prepared
+def _account_by_owner(kind, owner_id, owner_ref):
+    return Account.objects.filter(kind=kind, owner_id=owner_id, owner_ref=owner_ref)[:1]
+
+
+@memo
 def get_or_create_account(kind: AccountKind, owner_id: int = 0, owner_ref: str = "", purpose: str = "") -> Account:
     """Conta de `(tipo, dono)`; cria se não existe (idempotente). `LedgerRefusal` se o dono é inválido."""
     kind = AccountKind(kind)
+    existing = first(_account_by_owner(kind.value, owner_id, owner_ref)) if isinstance(owner_id, int) else None
+    if existing is not None:                          # a conta só nasce de um dono válido, e donos não se apagam: não há o que revalidar
+        return existing
     problem = _owner_problem(kind, owner_id, owner_ref)
     if problem is not None:
         raise LedgerRefusal(problem)
@@ -137,9 +148,33 @@ def balance_of(account_id: int) -> int:
     return Account.objects.values_list("balance", flat=True).get(pk=account_id)
 
 
+def _with_held(rows):
+    return rows.annotate(held=Sum("holds__amount", filter=Q(holds__status=HoldStatus.ACTIVE.value))).order_by().values_list("balance", "held")
+
+
+@prepared
+def _funds(account_id):
+    return _with_held(Account.objects.filter(pk=account_id))
+
+
+@prepared
+def _funds_of_owner(kind, owner_id):
+    return _with_held(Account.objects.filter(kind=kind, owner_id=owner_id, owner_ref=""))
+
+
+@memo
 def available_of(account_id: int) -> int:
     """Disponível para gastar = saldo bruto − reservas ativas (nunca entra na conservação, §24.3.3)."""
-    return balance_of(account_id) - reserved_of(account_id)
+    rows = _funds(account_id)
+    if not rows:
+        raise Account.DoesNotExist(f"conta {account_id} não existe")
+    return rows[0][0] - (rows[0][1] or 0)
+
+
+def available_of_owner(kind: AccountKind, owner_id: int) -> int:
+    """O disponível da conta de um dono, numa leitura só; 0 se ele ainda não tem conta."""
+    row = first(_funds_of_owner(kind.value, owner_id))
+    return 0 if row is None else row[0] - (row[1] or 0)
 
 
 @dataclass(frozen=True)

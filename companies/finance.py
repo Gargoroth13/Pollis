@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextvars
 import enum
 from decimal import ROUND_FLOOR, Decimal
+from core.readscope import memo
 from typing import Any, Callable, Dict, FrozenSet, Optional
 
 from django.db import transaction
@@ -43,6 +44,7 @@ from players.balance import get_balance
 from players.hooks import register_block_provider
 from players.models import Player
 from players.services import ActionResult
+from core.prepared import first, prepared
 
 from . import params
 from .constants import CompanyStatus, PositionKind, PositionStatus
@@ -94,16 +96,27 @@ def _refuse(code: str, **detail) -> ActionResult:
 
 # --- estado ---------------------------------------------------------------------------------------------------------------
 
+@prepared
+def _company_account(company_id):
+    return Account.objects.filter(kind=AccountKind.COMPANY.value, owner_id=company_id).order_by("pk")[:1]
+
+
 def _account(company_id: int) -> Optional[Account]:
-    return Account.objects.filter(kind=AccountKind.COMPANY.value, owner_id=company_id).first()
+    return first(_company_account(company_id))
 
 
+@prepared
+def _open_since(account_id):
+    return Obligation.objects.filter(debtor_id=account_id, status=ObligationStatus.OPEN.value).order_by("created_at").values_list("created_at")[:1]
+
+
+@memo
 def default_since(company_id: int) -> Optional[int]:
     """Instante de jogo em que começou a dívida que rege o relógio; None = nenhuma obrigação vencida."""
     account = _account(company_id)
     if account is None:
         return None
-    since = Obligation.objects.filter(debtor=account, status=ObligationStatus.OPEN.value).aggregate(at=Min("created_at"))["at"]
+    since = first([at for at, in _open_since(account.pk)])
     if since is None:
         return None
     episode = FinancialEpisode.objects.filter(company_id=company_id, ended_at__isnull=True).first()

@@ -18,6 +18,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from core import clock as game_clock
+from core.prepared import first, prepared
 
 from .constants import ENTITY_PLAYER, Cat
 from .models import NetWorthCandidate, RankingHistorico
@@ -39,8 +40,13 @@ def beats(value: int, at: int, rec: Optional[RankingHistorico]) -> bool:
     return rec is None or value > rec.value or (value == rec.value and at < rec.recorded_at)
 
 
+@prepared
+def _record(category):
+    return RankingHistorico.objects.filter(category=category).order_by("pk")[:1]
+
+
 def current(category: Cat) -> Optional[RankingHistorico]:
-    return RankingHistorico.objects.filter(category=Cat(category).value).first()
+    return first(_record(str(Cat(category).value)))
 
 
 def _offer(category: Cat, fields: Dict[str, Any], is_better: Callable[[RankingHistorico], bool], at: int) -> RecordOutcome:

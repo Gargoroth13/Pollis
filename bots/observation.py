@@ -7,17 +7,18 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from django.db.models import Max, Q, Sum
+from django.db.models import Q
 
 from companies import finance
 from companies.constants import CompanyStatus, PositionKind, PositionStatus
 from companies.models import Position
 from contracts.models import Contract
 from core import clock as game_clock
-from core.readscope import read_scope
+from core.readscope import nested_scope
 from inventory import basket
 from inventory.models import InventoryItem
 from ledger import services as ledger
+from ledger.constants import AccountKind
 from military.constants import Rank
 from military.services import membership_of, soldier_of
 from players import services as player_services
@@ -27,6 +28,10 @@ from properties.models import LotTitle
 from rankings.live import net_worth_of
 from schools.services import current_enrollment
 from skills.services import get_levels
+from core.prepared import prepared
+from companies.jobs import current_job
+
+from . import masking
 
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
@@ -34,14 +39,37 @@ ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "bur
                           "companies_in_default", "companies_insolvent", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
+@prepared
+def _owned(player_id):
+    return (Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value).order_by("company_id").values_list("company_id"))
+
+
+@prepared
+def _stars(player_id):
+    return (Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value).order_by().values_list("company__stars"))
+
+
+@prepared
+def _edible(player_id):
+    return InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).order_by().values_list("quantity")
+
+
 def observe(player_id: int) -> Dict[str, Any]:
     """Estado PRÓPRIO do jogador. Valores decimais viram texto exato (determinístico, serializável)."""
-    with read_scope():
-        snap = player_services.get_snapshot(player_id)
+    return perceive(player_id, with_mask=False)[0]
+
+
+def perceive(player_id: int, *, with_mask: bool = True):
+    """(observação, máscara de ações) do MESMO instante, numa única sessão sincronizada: um catch-up, uma trava e cada dado lido uma vez."""
+    with player_services.locked_player(player_id) as (player, at, bal):
+        with nested_scope():
+            return _state(player_id, player_services.snapshot_of(player, at, bal)), masking.mask_of(player, at, bal) if with_mask else None
+
+
+def _state(player_id: int, snap) -> Dict[str, Any]:
     account = ledger.player_account(player_id)
     levels = {s.value: v for s, v in get_levels(player_id).items()}
-    owned = list(Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value)
-                 .values_list("company_id", flat=True))
+    owned = [pk for pk, in _owned(player_id)]
     states = [finance.state_of(pk) for pk in owned]
     parties = [("player", [player_id]), ("company", owned)]
     contract_q, title_q = Q(pk__in=[]), Q(pk__in=[])
@@ -57,13 +85,13 @@ def observe(player_id: int) -> Dict[str, Any]:
         "work_blocked_by": list(snap.work_blocked_by), "study_blocked_by": list(snap.study_blocked_by), "leisure_blocked_by": list(snap.leisure_blocked_by),
         "net_worth_cents": 0 if worth is None else int(worth["value"]),
         **{f"skill_{k}": str(v) for k, v in sorted(levels.items())},
-        "employed": Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).exists(),
-        "companies_owned": len(owned), "company_stars": Position.objects.filter(company_id__in=owned).aggregate(m=Max("company__stars"))["m"] or 0,
-        "company_staff": Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
+        "employed": current_job(player_id) is not None,
+        "companies_owned": len(owned), "company_stars": max((stars for stars, in _stars(player_id)), default=0) if owned else 0,
+        "company_staff": 0 if not owned else Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
         "properties": LotTitle.objects.filter(title_q).count(), "contracts_active": Contract.objects.filter(contract_q, status="active").count(),
-        "food_units": (InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).aggregate(s=Sum("quantity"))["s"] or 0) + basket.remaining(player_id),
+        "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
         "candidate": politics.open_candidacy(player_id) is not None,
         "army_rank": 0 if soldier is None else 1 + list(Rank).index(Rank(soldier.rank)), "in_militia": membership_of(player_id) is not None,
@@ -73,7 +101,7 @@ def observe(player_id: int) -> Dict[str, Any]:
 def balance_after(player_id: int) -> Dict[str, Any]:
     """Energia e dinheiro logo depois da ação (21 §21.55): só o que o log de ações registra, sem refazer a observação inteira."""
     energy = Player.objects.values_list("energy", flat=True).get(pk=player_id)
-    return {"energy": str(energy), "money_cents": ledger.available_of(ledger.player_account(player_id).pk)}
+    return {"energy": str(energy), "money_cents": ledger.available_of_owner(AccountKind.PLAYER, player_id)}
 
 
 def now() -> int:

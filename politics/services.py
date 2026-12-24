@@ -23,6 +23,7 @@ from budget import authority as budget_authority
 from budget.constants import Level
 from companies import jobs
 from core import clock as game_clock
+from core.readscope import memo
 from core import ticks
 from core.timeline import TickKind
 from geography.models import City, State
@@ -51,6 +52,7 @@ def _is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+@memo
 def _exists(player_id: Any) -> bool:
     return _is_int(player_id) and Player.objects.filter(pk=player_id).exists()
 

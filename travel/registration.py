@@ -11,7 +11,6 @@ from players.registry import TARGET_LOT, ActionDescriptor, TargetSpec, register_
 from players.services import ActionResult
 
 from . import services
-from .models import PlayerLocation
 
 TRAVEL_ID = "travel"
 
@@ -27,7 +26,7 @@ def payment_status(amount) -> str:
 
 
 def _check(player, now, bal, target) -> Optional[ActionResult]:
-    origin = PlayerLocation.objects.select_related("lot").get(player=player).lot
+    origin = services.lot_of(player.pk)
     destination, refusal = services.travel_refusal(player, origin, target)
     if refusal is not None or destination is None:
         return refusal
@@ -47,7 +46,7 @@ def _preview(player, now, bal, target) -> Dict[str, Any]:
     destination = Lot.objects.filter(pk=target).first()
     if destination is None:
         return {}
-    origin = PlayerLocation.objects.select_related("lot").get(player=player).lot
+    origin = services.lot_of(player.pk)
     quote = services.quote_travel(origin, destination, now, player)
     return {"travel_time": quote.time, "travel_cost": quote.cost, "duration_seconds": quote.duration_seconds,
             "amount": quote.amount, "payment": payment_status(quote.amount)}

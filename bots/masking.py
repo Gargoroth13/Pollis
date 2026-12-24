@@ -6,10 +6,15 @@ from __future__ import annotations
 
 from typing import Dict
 
-from players import registry
+from players import registry, services as players
 
 
 def action_mask(player_id: int) -> Dict[str, Dict[str, object]]:
     """{ação: {"available": 0|1, "target_required": bool, "code": str}} em ordem estável de id."""
-    return {a.action_id: {"available": int(a.available), "target_required": a.target_required, "code": a.code}
-            for a in registry.available_actions(player_id)}
+    with players.locked_player(player_id) as (player, now, bal):
+        return mask_of(player, now, bal)
+
+
+def mask_of(player, now: int, bal) -> Dict[str, Dict[str, object]]:
+    """A máscara de um jogador JÁ travado e processado até `now`."""
+    return {a: {"available": int(ok), "target_required": target, "code": code} for a, (ok, target, code) in registry.availability_codes(player, now, bal).items()}

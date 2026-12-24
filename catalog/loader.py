@@ -17,6 +17,7 @@ from django.db import transaction
 
 from .constants import Category, Channel, NutritionLevel, QolEffect, Sector
 from .definitions import PRODUCTS, FoodDef, InputDef, ProductDef
+from .services import forget_static
 from .models import FoodProfile, Product, Recipe, RecipeInput
 from .validation import CatalogReport, validate
 
@@ -113,4 +114,5 @@ def sync_catalog(products: Sequence[ProductDef] = PRODUCTS) -> SyncResult:
             FoodProfile.objects.update_or_create(product=obj, defaults=dict(
                 nutrition_level=d.food.nutrition_level.value, qol_effect=d.food.qol_effect.value,
                 nutrition_amount=d.food.nutrition_amount, qol_intensity=d.food.qol_intensity))
+    forget_static()
     return SyncResult(created, updated, unchanged, report)

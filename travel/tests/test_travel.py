@@ -409,7 +409,7 @@ class TravelModifierExtensionTests(TravelTestCase):
 
 class AtomicityTests(TravelTestCase):
     def test_failure_after_the_journey_is_created_rolls_everything_back(self):
-        with mock.patch.object(Player, "save", side_effect=RuntimeError("falha depois de criar a viagem")):
+        with mock.patch("players.services._save", side_effect=RuntimeError("falha depois de criar a viagem")):
             with self.assertRaises(RuntimeError):
                 self.go(self.far())
         self.assertEqual(Journey.objects.count(), 0)

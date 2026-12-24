@@ -21,8 +21,9 @@ from decimal import Decimal
 from typing import Callable, Dict, Optional
 
 from core.breakdown import Calc, Explained
+from core.prepared import prepared
 from .balance import Balance, get_balance
-from .models import Player
+from .models import Player, QolEffect
 
 Provider = Callable[[Player, int], Optional[Decimal]]
 _providers: Dict[str, Provider] = {}
@@ -64,13 +65,18 @@ def qol_base_effective(player: Player, at: int, bal: Optional[Balance] = None,
     return calc.result(at)
 
 
+@prepared
+def _effects(player_id, started, ends):
+    return QolEffect.objects.filter(player_id=player_id, starts_at__lte=started, expires_at__gt=ends).order_by("category").values_list("category", "amount")
+
+
 def qol_current(player: Player, at: int, bal: Optional[Balance] = None,
                 effective: Optional[Explained] = None) -> Explained:
     bal = bal or get_balance()
     effective = effective or qol_base_effective(player, at, bal)
     calc = Calc("qol_base_effective", effective.value, detail=effective)
-    for effect in player.qol_effects.filter(starts_at__lte=at, expires_at__gt=at).order_by("category"):
-        calc.add(f"effect:{effect.category}", effect.amount)
+    for category, amount in _effects(player.pk, at, at):
+        calc.add(f"effect:{category}", amount)
     if player.health_critical:
         calc.add("critical_health", -bal.critical_health_qol_debuff)
     return calc.result(at)
