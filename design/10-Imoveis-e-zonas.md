@@ -635,3 +635,10 @@ FINAL — BOT TEST
 ## Locais institucionais (consolidação P0.01, 2026-10-13)
 
 Escopo mínimo: locais institucionais vinculados a lotes existentes: uma Sede do Governo na capital, uma Prefeitura por cidade e quartéis definidos pelo cenário (19 — Militar, 19.3.1). A existência desses locais não implica que jogadores possam comprá-los, vendê-los ou construí-los.
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Leilão de terreno público:** o Prefeito determina a abertura no próprio Município. O lance mínimo vem de avaliação objetiva e auditável, nunca escolhida pelo governante. O processo é público. Não há oferta periódica automática.
+- **Materiais de construção:** a obra consome materiais em proporção ao progresso; receitas e quantidades dependem de aprovação.

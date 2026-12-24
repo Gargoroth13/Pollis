@@ -1963,3 +1963,10 @@ O cenário define, conforme necessário:
 Nada disso cria transações fictícias: toda dotação tem origem e destino no registro monetário (P0.07).
 
 **QoL nacional sem jogadores ativos** (19 — Militar, 19.42): usa o último snapshot válido; sem snapshot, multiplicador 1 com detalhamento "QoL nacional indisponível".
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Cenário inicial com economia alimentar estabelecida:** empresas agrícolas, indústrias de alimento e comércio, com Dono e funcionários da própria população, capital, estoques e insumos dotados de forma explícita e auditável. Depois da partida valem as mesmas regras de todos: sem NPC, sem fornecedor infinito, sem imunidade à falência. Quantidades são parâmetros experimentais.
+- **Dotação por jogador:** comparar R$ 25.000, 50.000 e 100.000; a escolha é do GD.

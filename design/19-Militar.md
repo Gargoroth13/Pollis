@@ -1265,3 +1265,10 @@ As decisões de design deste documento foram aprovadas pelo Game Director. Perma
 - Cenário (P1.18): quartéis, Exército e milícias iniciais, saldos e estoques iniciais.
 - Parâmetros de balanceamento provisórios [PROV]: janela de 30 dias, durações, pontuações, hospitalização por severidade, custos e melhorias de milícia, multiplicadores de patente.
 - Limitação aprovada: sem fórmula de dano; combate não reduz Saúde nesta versão.
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Confirmado:** alistamento direto em vaga aberta, cumpridos os requisitos; entrada em milícia por pedido aprovado pelo líder.
+- **Números e fórmulas de combate:** propostas experimentais, com simulação, até aprovação do GD.

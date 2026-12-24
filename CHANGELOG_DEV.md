@@ -4,6 +4,38 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)
+
+Decisões explícitas do GD, em resposta ao relatório de 2026-12-24. São **novas nesta data**, salvo quando dizem confirmar regra anterior; as decisões antigas continuam registradas nas suas datas.
+
+**Processo**
+- Hierarquia: decisão explícita mais recente do GD → decisões anteriores aprovadas no GitHub → design aprovado → especificação técnica aprovada → planejamento → código → interpretação de agente. Código mergeado e testado **não** aprova mecânica.
+- **Interpretação de gameplay não entra na `main` para ser aprovada depois:** o componente dependente fica pendente ou em branch experimental.
+- Bot Test oficial e valores do cenário oficial continuam reservados ao GD.
+
+**Decisões**
+- **D-20 (alternativa D, composta de três partes):** (1) o cenário começa com uma economia alimentar já estabelecida (agrícolas, indústrias, comércio, funcionários, capital, estoques e insumos), de proprietários da própria população, sob as mesmas regras de todos e sem NPC, fornecedor infinito ou imunidade à falência, com dotação explícita e auditável; (2) cada novo jogador recebe **uma única vez** uma cesta equivalente a 3 dias de alimentação básica, individual, intransferível, incomercializável, sem aporte em empresa, sem conversão em dinheiro ou insumo, com consumo manual e automático; (3) o hospital dá alimentação de subsistência ao internado por desnutrição, sem item no inventário, sem bônus de QoL, suficiente para voltar às atividades, com penalidades preservadas e **custo real**. A hospitalização não pode ser economicamente superior a se alimentar.
+- **D-02 (alternativa B):** aprovada a estrutura do PR #45 (preço do vendedor, reserva do estoque, imposto do vendedor, liquidação atômica, recusa sem entrega parcial, liberação em cancelamento e falência), **mais** pesquisa, categorias, filtros, ordenação e paginação, com filtro antes de limite, iguais para humanos e Bots; merge do #45 autorizado após validação completa. Depois, ordens de compra com reserva monetária. Permissão de funcionário segue pendente.
+- **D-01 (A) [PROV]:** 1→2★ 50%, 2→3★ 100%, 3→4★ 200%, 4→5★ 400% do custo de fundação; natureza `COMPANY_UPGRADE`; destino União.
+- **D-03 (A) [PROV]:** 1% do custo de fundação em troca **efetiva** de produção; natureza `PRODUCTION_CHANGE_FEE`; mesmo produto e operação recusada não cobram; atômico.
+- **D-04 (A):** obras consomem materiais; receitas, quantidades e consumo proporcional serão propostos e aprovados.
+- **D-05 (B):** comparar R$ 25.000, 50.000 e 100.000 por jogador; a escolha oficial é do GD.
+- **D-06 (C):** o **Prefeito** determina a abertura de leilões de terrenos públicos do seu Município; lance mínimo por avaliação objetiva, auditável e independente da vontade do governante; processo público. Sem oferta periódica automática.
+- **D-07 (A), D-08 (A):** preparar proposta quantitativa militar e fórmulas de combate com simulação; experimentais até aprovação.
+- **D-09 (A):** preservar o diploma do Presidente; implementar o que já está aprovado em educação e propor só as lacunas genuínas.
+- **D-10 (C):** o relógio usa a obrigação vencida mais antiga **ainda existente** e não quitada; a continuidade é preservada contra substituição, rolagem artificial e operações equivalentes; obrigação cancelada por erro **não** mantém a empresa inadimplente. **Altera** a implementação do PR #39, em que a dívida cancelada do episódio ainda contava.
+- **D-11 (C):** o salário do Dono continua sendo obrigação da empresa e pode contribuir para a falência; o Dono pode **renunciar às remunerações futuras** do próprio cargo, só para a frente, com registro, sem apagar dívida existente.
+- **D-12 (B):** avaliação de imóvel na liquidação por referência de mercado válida, senão avaliação parametrizada, senão preço-base (produtos). O último preço pago **não** é avaliação automática. **Corrige** o PR #39.
+- **D-13:** aprovadas a progressão de skills por cargo político e a perda de mandato por inatividade, **após** parâmetros aprovados.
+- **D-14:** leis de sistemas inexistentes continuam fora do catálogo ativo.
+- **D-15:** presença física na sede do governo correspondente é exigida para a candidatura; implementar os locais institucionais.
+- **D-16:** empregador classifica proprietários; produção usa valor-base do catálogo; sem duplicação artificial.
+- **D-17:** insolvência suspende capacidade de venda **nova**; liquidação legítima de estoque é preservada.
+- **D-18 (A):** alistamento direto em vaga com requisitos; milícia por pedido aprovado pelo líder. Capacidade orçamentária e soldo pendente: verificar contra os documentos.
+- **D-19 (A):** títulos públicos ficam no escopo; preparar limites; operações dependentes continuam recusadas.
+
+---
+
 ## 2026-12-24 — Ensaio técnico: a economia para no primeiro dia (D-20)
 
 - **Achado (BLOQUEADOR para o Bot Test):** num ensaio de 6 dias de jogo com 40 Bots, **todos** estavam hospitalizados na virada do primeiro dia (cerca de 10 minutos reais) e assim ficaram até o fim. Não existe comida no começo do mundo: o Pão, o alimento de cadeia mais curta, pede Matriz, moinho, padaria e Varejo de donos diferentes. Sem comida a Saúde chega a zero, o hospitalizado não trabalha, e ninguém mais produz. Com o Mercado do PR #45 o resultado é o mesmo: não houve nenhuma venda em 9 dias.

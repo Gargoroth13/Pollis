@@ -752,3 +752,10 @@ Esses sistemas podem utilizar a estrutura criada pelo Dia a Dia futuramente sem 
 6. Fórmulas compostas devem retornar valor + detalhamento estruturado.
 7. O tempo de jogo é a referência temporal de todas as regras, inclusive no Bot Test.
 8. Parâmetros de balanceamento que ainda não possuem base empírica devem permanecer calibráveis.
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Cesta alimentar inicial:** todo novo jogador recebe uma única vez o equivalente a 3 dias de alimentação básica, em um saldo pessoal separado: intransferível, incomercializável, não vira insumo nem aporte. Serve ao consumo manual e ao automático.
+- **Alimentação hospitalar:** o internado por desnutrição recebe subsistência suficiente para voltar às atividades, sem item no inventário e sem bônus de QoL. As consequências da internação permanecem e o custo é real e registrado. A internação não pode compensar mais do que se alimentar.
