@@ -4,6 +4,16 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-23 — Mandato de desenvolvimento autônomo e decisões do GD
+
+- **Merges autorizados:** #38, depois #15 a #19, #36 e #37; e os demais PRs, existentes e futuros, que estejam integralmente de acordo com o design aprovado e cumpram os critérios (testes, migrações consistentes, documentação, nenhuma regra de gameplay não autorizada). Continuam proibidos: force push, reescrita de histórico publicado, publicação externa e início oficial do Bot Test.
+- **Inadimplência:** só parcelas **efetivamente vencidas** entram na fila de pagamento; as futuras seguem os respectivos vencimentos (`25` §25.2).
+- **Devolução de capital aportado:** fora do primeiro Bot Test (`02` complemento D).
+- **Hierarquia de autoridade:** (1) decisão explícita mais recente do GD que altere deliberadamente a anterior; (2) decisões originais registradas no GitHub; (3) especificações técnicas aprovadas; (4) planejamento e fila; (5) código existente; (6) propostas dos agentes. Código, testes verdes ou PR aberto **não** aprovam mecânica; divergência corrige-se na implementação.
+- **Pendências:** acumuladas em `DECISOES_PENDENTES.md`, sem interromper o trabalho independente. Nenhum valor de gameplay é inventado para destravar implementação.
+
+---
+
 ## 2026-11-27 — Decisões do GD (segunda rodada) e emendas documentais
 
 Registro das decisões e das emendas preparadas **sem implementação de gameplay**. Fonte: decisões do Game Director de 2026-11-27 (10h).

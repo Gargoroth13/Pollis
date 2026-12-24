@@ -853,4 +853,4 @@ distribuível = max(0, min(LD,  caixa − reservas/retenções − obrigações 
 | `REVERSAL` | desfaz o efeito do lançamento original |
 | Natureza não listada | entrada: nunca é lucro; saída: é despesa (regra conservadora) |
 
-O detalhamento retornado (`Explained`) mostra LO, distribuições anteriores, LD, caixa, reservas, obrigações e folha potencial usados, e o valor final com o fator que limitou. A auditoria recalcula LD a partir do ledger e confere cada distribuição. A devolução de capital aportado **não** faz parte desta regra (aporte não é lucro); se for desejada, é decisão separada.
+O detalhamento retornado (`Explained`) mostra LO, distribuições anteriores, LD, caixa, reservas, obrigações e folha potencial usados, e o valor final com o fator que limitou. A auditoria recalcula LD a partir do ledger e confere cada distribuição. A devolução de capital aportado **não** faz parte desta regra (aporte não é lucro) e está **fora do primeiro Bot Test** (GD, 2026-12-23).
