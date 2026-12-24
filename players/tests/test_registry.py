@@ -87,6 +87,9 @@ ACTION_NAMES = {
     "donate_militia": "Doar ao banco de uma milícia",
     "leave_army": "Deixar o Exército",
     "leave_militia": "Sair da milícia",
+    "issue_bond": "Emitir título da dívida pública",
+    "withdraw_bond": "Retirar título não vendido",
+    "buy_bond": "Comprar título da dívida pública",
 }
 
 

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, Callable, Dict, List
 
-from budget import params as budget_params
+from budget import bonds, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
 from catalog import services as catalog
@@ -427,6 +427,28 @@ def _transfer(v):
         origin, below, level = (Level.STATE, v.mandate.territory), City.objects.filter(state_id=v.mandate.territory).values_list("pk", flat=True), Level.MUNICIPALITY
     amounts = _share(ledger.available_of(account_of(*origin).pk), 5, 15)
     return [{"from": {"level": origin[0].value, "id": origin[1]}, "to": {"level": level.value, "id": t}, "amount": a} for t in v.pick(below, 3) for a in amounts]
+
+
+@_for("issue_bond")
+def _issue_bond(v):
+    if v.mandate is None or budget_params.BOND_MAX_INTEREST_RATE is None or budget_params.BOND_MAX_TERM_DAYS is None:
+        return []
+    level = {Office.PRESIDENT.value: Level.UNION, Office.GOVERNOR.value: Level.STATE, Office.MAYOR.value: Level.MUNICIPALITY}.get(v.mandate.office)
+    if level is None:
+        return []
+    top, term = budget_params.BOND_MAX_INTEREST_RATE, budget_params.BOND_MAX_TERM_DAYS
+    return [{"government": {"level": level.value, "id": v.mandate.territory if level is not Level.UNION else 0}, "principal_cents": p,
+             "interest_rate": str((top * share / 100).quantize(Decimal("0.0001"))), "term_days": max(1, term * share // 100)} for p in (100_000, 1_000_000) for share in (20, 60)]
+
+
+@_for("buy_bond")
+def _buy_bond(v):
+    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money]
+
+
+@_for("withdraw_bond")
+def _withdraw_bond(v):
+    return [{"bond": b["bond"]} for b in v.pick(bonds.offers())] if v.mandate is not None else []
 
 
 @_for("set_budget_plan")

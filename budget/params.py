@@ -5,7 +5,7 @@ Teto de déficit e pisos são LEIS (`11`): as funções abaixo leem a lei em vig
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Dict, FrozenSet, List
+from typing import Dict, FrozenSet, List, Optional
 
 from companies.params import ProvisionalRow
 from ledger.constants import Nature
@@ -48,6 +48,11 @@ TRANSFERS_RESPECT_PENDING_OBLIGATIONS = True
 # Classificação das naturezas do ledger (24 §24.8, lista fechada) para receita/despesa do §24.16. REGRA: o que ENTRA na conta é receita, o que SAI é despesa,
 # exceto os itens abaixo, que o `24` manda NÃO contar. Natureza que o `24` não cita fica na regra geral (receita "não financeira" / despesa real).
 #   Receita NÃO conta: dotações iniciais, emissão de títulos, dinheiro ainda retido.
+# 09 §21 e §23: "a estrutura exata de prazo e juros poderá ser parametrizada", "o limite exato é parametrizável", sem valores. Sem eles não há emissão (D-19): com juros e
+# prazo livres, um governante compraria o próprio título e esvaziaria o caixa, porque o teto de déficit só vale depois de 30 dias de histórico.
+BOND_MAX_INTEREST_RATE: Optional[Decimal] = None            # juros TOTAIS do título, como fração do principal
+BOND_MAX_TERM_DAYS: Optional[int] = None
+
 NOT_REVENUE: FrozenSet[Nature] = frozenset({Nature.SCENARIO_GRANT, Nature.BOND_PURCHASE, Nature.RETENTION_IN})
 #   Despesa NÃO conta: transferências a níveis inferiores, amortização do principal, dinheiro enviado à retenção.
 NOT_EXPENSE: FrozenSet[Nature] = frozenset({Nature.GOV_TRANSFER, Nature.BOND_REDEMPTION, Nature.RETENTION_IN})
@@ -71,6 +76,8 @@ def provisional_table() -> List[ProvisionalRow]:
                                    "11 §11.2.1", status="PROV"))
     rows.append(ProvisionalRow("budget", "transfers_respect_pending_obligations", str(TRANSFERS_RESPECT_PENDING_OBLIGATIONS),
                                "repasse só do que sobra após comprometido e obrigações pendentes (09 §11; 24 §24.9 deixa à P1.09)", "GD 2026-10-29", status="GD"))
+    rows.append(ProvisionalRow("budget", "bond_max_interest_rate", str(BOND_MAX_INTEREST_RATE), "emissão de títulos recusada até haver valor", "09 §21", status="UNSPECIFIED"))
+    rows.append(ProvisionalRow("budget", "bond_max_term_days", str(BOND_MAX_TERM_DAYS), "idem", "09 §21", status="UNSPECIFIED"))
     rows.append(ProvisionalRow("budget", "not_revenue", ",".join(sorted(n.value for n in NOT_REVENUE)),
                                "o que não conta como receita (24 §24.16)", "24 §24.16", status="GD"))
     rows.append(ProvisionalRow("budget", "not_expense", ",".join(sorted(n.value for n in NOT_EXPENSE)),

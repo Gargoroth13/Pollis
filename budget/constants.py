@@ -29,8 +29,18 @@ class DecisionKind(str, enum.Enum):
     """Decisões políticas registradas e públicas (09 §27: "devem ser registradas e publicamente visíveis")."""
     TRANSFER = "transfer"
     PLAN_CONFIRMED = "plan_confirmed"
+    BOND_ISSUED = "bond_issued"              # 09 §19: emissão de título da dívida pública
 
 
 class PlanStatus(str, enum.Enum):
     DRAFT = "draft"
     CONFIRMED = "confirmed"
+
+
+class BondStatus(str, enum.Enum):
+    """09 §20: situação do título."""
+    OFFERED = "offered"          # à venda; ainda não é dívida
+    ACTIVE = "active"            # vendido: ativo do comprador, passivo do governo
+    OVERDUE = "overdue"          # venceu e o governo não pagou tudo (09 §22): as obrigações seguem abertas
+    REDEEMED = "redeemed"        # principal e juros pagos
+    WITHDRAWN = "withdrawn"      # retirado antes de ser vendido
