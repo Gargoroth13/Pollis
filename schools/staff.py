@@ -29,6 +29,8 @@ from budget.govs import account_of
 from companies import jobs, legal, payroll
 from core import clock as game_clock, experimental
 from core.breakdown import Calc, Explained
+from core.prepared import first, prepared
+from core.readscope import memo
 from ledger import remuneration
 from ledger.constants import Nature, Policy
 from ledger.money import competence_day_of
@@ -61,8 +63,14 @@ def _pos(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 63
 
 
+@prepared
+def _job(player_id):
+    return StaffPosition.objects.select_related("school__neighborhood").filter(holder_id=player_id, status=StaffStatus.FILLED.value)[:1]
+
+
+@memo
 def job_of(player_id: int) -> Optional[StaffPosition]:
-    return StaffPosition.objects.select_related("school__neighborhood").filter(holder_id=player_id, status=StaffStatus.FILLED.value).first()
+    return first(_job(player_id))
 
 
 def director_of(school_id: int) -> Optional[int]:
