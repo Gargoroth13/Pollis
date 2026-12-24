@@ -2,10 +2,10 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 
-from bots import population, runner
+from bots import learning, monitor, population, runner
 from bots.constants import RunStatus
 from bots.models import BotRun
-from bots.policy import UniformMaskedPolicy
+from bots.policy import HybridPolicy, UniformMaskedPolicy
 from core import ticks
 
 
@@ -18,11 +18,12 @@ class Command(BaseCommand):
         parser.add_argument("--sleep", type=float, default=5.0, help="segundos reais entre passadas no laço")
         parser.add_argument("--limit", type=int, default=None, help="máximo de Bots avaliados por passada")
 
+        parser.add_argument("--policy", choices=("rl", "uniform"), default="rl", help="rl = modelo híbrido (padrão); uniform = política de infraestrutura, sem aprendizado")
+
     def handle(self, *args, **o):
         run = BotRun.objects.filter(pk=o["run"]).first()
         if run is None:
             raise CommandError("execução inexistente")
-        policy = UniformMaskedPolicy()
         while True:
             run.refresh_from_db()
             if run.status != RunStatus.RUNNING.value:
@@ -30,8 +31,18 @@ class Command(BaseCommand):
                 return
             ticks.advance_world()
             created = population.step(run)
+            if o["policy"] == "rl":
+                version = learning.ensure_active(run)
+                policy = HybridPolicy(version.weights, version.key)
+            else:
+                policy = UniformMaskedPolicy()
             m = runner.run_due(run, policy, limit=o["limit"], created=len(created))
             population.snapshot_population(run)
+            monitor.daily(run)
+            if o["policy"] == "rl":
+                trained = learning.cycle(run)
+                if trained is not None:
+                    self.stdout.write(f"modelo {trained.key}: {trained.status} ({trained.training['samples']} experiências, {trained.training['seconds']} s)")
             self.stdout.write(f"criados={m.created} avaliados={m.evaluated} agiram={m.acted} erros={m.errors} fila={m.backlog_after} t={m.real_seconds:.3f}s")
             if not o["loop"]:
                 return

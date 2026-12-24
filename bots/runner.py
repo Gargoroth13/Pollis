@@ -14,12 +14,13 @@ from django.conf import settings
 from django.db import connection, transaction
 
 from core import clock as game_clock
+from core.readscope import read_scope
 from players import registry
 
-from . import masking, observation, scheduler
+from . import masking, memory as mem, observation, rewards, scheduler, targets
 from .constants import BotStatus, WakeReason
 from .models import Bot, BotActionLog, BotDecisionLog, BotRun, BotTickMetric
-from .policy import Decision, Policy
+from .policy import Context, Decision, Policy
 from .seeds import derive_seed, rng_for
 
 log = logging.getLogger(__name__)
@@ -51,15 +52,22 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
         if bot is None or bot.status != BotStatus.ACTIVE.value or bot.next_eval_at > now:
             return None
         before = observation.observe(bot.player_id)
-        _backfill_previous(bot, before)
-        mask = masking.action_mask(bot.player_id)
+        memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
+        _learn_from_previous(bot, before, memory)
+        with read_scope():                       # só leituras: o emprego atual, por exemplo, é consultado uma vez e não uma vez por ação
+            mask = masking.action_mask(bot.player_id)
+        mem.seen(memory, {a: m["available"] for a, m in mask.items()}, now)
         eval_no = bot.eval_count + 1
         seed = derive_seed(bot.seed, "decision", eval_no)
         rng = rng_for(seed)
         decision: Optional[Decision] = None
         code, error = "", ""
         try:
-            decision = policy.decide(dict(before), {a: dict(m) for a, m in mask.items()}, rng)
+            args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
+            if getattr(policy, "uses_context", False):
+                view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
+                args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
+            decision = policy.decide(*args)
         except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
             code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]
             log.exception("política falhou no Bot %s", bot.pk)
@@ -81,9 +89,9 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
             dlog.exploration = {"error": error}
             dlog.save(update_fields=["exploration"])
         nxt = scheduler.next_eval_at(rng_for(derive_seed(bot.seed, "schedule", eval_no)), now, acted)
-        bot.eval_count, bot.last_eval_at, bot.last_observation = eval_no, now, before
+        bot.eval_count, bot.last_eval_at, bot.last_observation, bot.memory = eval_no, now, before, memory
         bot.next_eval_at, bot.wake_reason = nxt, WakeReason.PLANNED.value
-        bot.save(update_fields=["eval_count", "last_eval_at", "last_observation", "next_eval_at", "wake_reason"])
+        bot.save(update_fields=["eval_count", "last_eval_at", "last_observation", "memory", "next_eval_at", "wake_reason"])
         return {"bot": bot.pk, "eval": eval_no, "action": dlog.chosen_action, "result": dlog.result_code, "acted": acted, "next_eval_at": nxt}
 
 
@@ -94,7 +102,7 @@ def _act(bot: Bot, dlog: BotDecisionLog, decision: Decision, before: Dict[str, A
     except Exception as exc:                                        # noqa: BLE001
         log.exception("execução falhou no Bot %s", bot.pk)
         res = {"ok": False, "code": "EXCEPTION", "detail": {"error": f"{type(exc).__name__}: {exc}"[:300]}}
-    after = observation.observe(bot.player_id)
+    after = observation.balance_after(bot.player_id)
     dlog.result_code = res["code"]
     dlog.save(update_fields=["result_code"])
     BotActionLog.objects.create(bot=bot, decision=dlog, at=now, action=decision.action_id, target=_jsonable(decision.target), success=res["ok"], code=res["code"],
@@ -103,9 +111,21 @@ def _act(bot: Bot, dlog: BotDecisionLog, decision: Decision, before: Dict[str, A
     return bool(res["ok"])
 
 
-def _backfill_previous(bot: Bot, current: Dict[str, Any]) -> None:
-    """Experiência (21 §21.26): a observação de agora é o `next_observation` da decisão anterior. O reward vem depois (P1.19)."""
-    BotDecisionLog.objects.filter(bot=bot, eval_no=bot.eval_count, next_observation__isnull=True).update(next_observation=current)
+def _learn_from_previous(bot: Bot, current: Dict[str, Any], memory: Dict[str, Any]) -> None:
+    """
+    Experiência (21 §21.26): a observação de agora fecha a decisão anterior. Só aqui, DEPOIS da ação e do tempo que passou, nasce o reward (21 §21.17), que vai para o
+    log (treino do modelo compartilhado) e para a memória do Bot.
+    """
+    prev = BotDecisionLog.objects.filter(bot=bot, eval_no=bot.eval_count, next_observation__isnull=True).first()
+    if prev is None:
+        return
+    done = BotActionLog.objects.filter(decision=prev).values_list("action", "success").first()
+    action, ok = done if done is not None else (None, False)
+    result = rewards.reward(bot.personality, bot.goal, rewards.components(prev.observation, action, ok, current, memory))
+    prev.next_observation, prev.reward = current, float(result.value)
+    prev.reward_parts = {s.key: float(s.amount) for s in result.steps[1:]}
+    prev.save(update_fields=["next_observation", "reward", "reward_parts"])
+    mem.record(memory, action, ok, prev.reward, prev.at)
 
 
 def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created: int = 0) -> BotTickMetric:

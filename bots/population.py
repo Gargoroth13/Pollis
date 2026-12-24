@@ -19,6 +19,7 @@ from players.services import create_player
 
 from . import params, scheduler
 from .constants import ARCHETYPE_DEFAULTS, Archetype, BotStatus, Goal, Personality, RunStatus, Specialization
+from .memory import new_memory
 from .models import Bot, BotRun, PopulationSnapshot
 from .runner import game_version
 from .seeds import derive_seed, rng_for
@@ -110,6 +111,7 @@ def create_bot(run: BotRun, profile: Optional[Dict[str, str]] = None) -> Bot:
         seed = derive_seed(run.global_seed, "bot", index)
         bot = Bot.objects.create(run=run, player=player, index=index, seed=seed, archetype=archetype.value, personality=personality.value, goal=goal.value,
                                  specialization=specialization.value, created_game_at=now,
+                                 memory=new_memory(personality.value, rng_for(derive_seed(seed, "traits"))),
                                  next_eval_at=scheduler.first_eval_at(rng_for(derive_seed(seed, "first")), now))
         run.bots_created = index
         run.save(update_fields=["bots_created"])

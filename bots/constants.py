@@ -88,3 +88,12 @@ class WakeReason(str, Enum):
     POLITICAL_WINDOW = "political_window"
     EMPLOYMENT_CHANGED = "employment_changed"
     ADMIN = "admin"
+
+
+class ModelStatus(str, Enum):
+    """21 §21.33: Experimental → Avaliado → Aprovado → Ativo. `RETIRED` = já foi ativo e continua disponível para rollback."""
+    EXPERIMENTAL = "experimental"
+    EVALUATED = "evaluated"
+    APPROVED = "approved"
+    ACTIVE = "active"
+    RETIRED = "retired"

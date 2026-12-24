@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Bot Test{% endblock %} — Polis Dev</title>
+<style>
+:root{color-scheme:light dark}
+body{font:14px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1200px;padding:1rem}
+table{border-collapse:collapse;margin:.25rem 0}th,td{border:1px solid #8886;padding:.25rem .5rem;text-align:left;vertical-align:top}
+section{overflow-x:auto;margin-block:1.25rem}nav a{margin-right:1rem}
+</style>
+</head>
+<body>
+<nav><a href="{% url 'bots:index' %}">Execuções</a>{% if run %}<a href="{% url 'bots:overview' run.pk %}">Visão geral</a><a href="{% url 'bots:archetypes' run.pk %}">Arquétipos</a><a href="{% url 'bots:bots' run.pk %}">Bots</a>{% endif %}</nav>
+{% block content %}{% endblock %}
+</body>
+</html>

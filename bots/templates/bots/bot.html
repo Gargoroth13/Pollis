@@ -1,0 +1,4 @@
+{% extends "bots/base.html" %}{% load bot_tree %}
+{% block content %}<h1>Bot #{{ bot.index }}</h1>
+<form method="post" action="{% url 'bots:freeze' bot.pk %}">{% csrf_token %}<button>{% if bot.status == "frozen" %}Descongelar{% else %}Congelar{% endif %}</button></form>
+{% for name, value in view.items %}<section><h2>{{ name }}</h2>{% if name == "decisions" %}<table><tr><th>Decisão</th><th>Ação</th><th>Resultado</th><th>Reward</th><th>Modelo</th></tr>{% for d in value %}<tr><td><a href="{% url 'bots:decision' d.id %}">{{ d.eval }}</a></td><td>{{ d.action|default:"nenhuma" }}</td><td>{{ d.result }}</td><td>{{ d.reward|default_if_none:"—" }}</td><td>{{ d.model }}</td></tr>{% endfor %}</table>{% else %}{{ value|tree }}{% endif %}</section>{% endfor %}{% endblock %}

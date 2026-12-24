@@ -1,0 +1,5 @@
+{% extends "bots/base.html" %}
+{% block content %}<h1>Execuções do Bot Test</h1>
+<table><tr><th>Id</th><th>Nome</th><th>Situação</th><th>Alvo</th><th>Criados</th><th>Seed</th></tr>
+{% for r in runs %}<tr><td><a href="{% url 'bots:overview' r.pk %}">{{ r.pk }}</a></td><td>{{ r.name }}</td><td>{{ r.status }}</td><td>{{ r.target_population }}</td><td>{{ r.bots_created }}</td><td>{{ r.global_seed }}</td></tr>
+{% empty %}<tr><td colspan="6">Nenhuma execução ainda.</td></tr>{% endfor %}</table>{% endblock %}

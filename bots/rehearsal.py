@@ -1,0 +1,60 @@
+"""
+Ensaio técnico do Bot Test: o jogo inteiro rodando com Bots, em tempo de jogo simulado, seguido de TODAS as auditorias. Serve para achar defeitos de integração e medir
+desempenho. Não é o Bot Test: roda num relógio manual e, pelo comando `bot_rehearsal`, num banco descartável criado e destruído na hora (nada persistente é tocado).
+"""
+from __future__ import annotations
+
+import time
+from collections import Counter
+from importlib import import_module
+from typing import Any, Callable, Dict, Optional
+
+from core import clock as game_clock, ticks
+
+from . import learning, monitor, population, runner, scenario
+from .constants import BotStatus
+from .models import Bot, BotDecisionLog, BotRun
+from .policy import HybridPolicy
+
+AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "insolvency", "rankings", "history")
+
+
+def audit_everything() -> Dict[str, Any]:
+    out = {}
+    for app in AUDITS:
+        report = getattr(import_module(f"{app}.audit"), f"audit_{app}")()
+        ok, findings = (report["ok"], report["findings"]) if isinstance(report, dict) else (report.ok, report.findings)
+        out[app] = [] if ok else [str(f) for f in findings][:20]
+    return out
+
+
+def dashboard_models():
+    from .dashboard import models_view
+    return models_view()
+
+
+def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int = 5, train_every: int = learning.MIN_BATCH, progress: Optional[Callable] = None) -> Dict[str, Any]:
+    """`days` dias de jogo em passos de `step_seconds`. Os Bots nascem `per_step` por passo até a população-alvo (no Bot Test real a taxa é por minuto REAL)."""
+    clock = game_clock.get_clock()
+    end, started = clock.now() + int(days * 86_400), time.perf_counter()
+    evaluated = errors = 0
+    while clock.now() < end:
+        clock.advance(seconds=min(step_seconds, end - clock.now()))
+        ticks.advance_world()
+        for _ in range(min(per_step, run.target_population - population.active_count(run))):
+            population.create_bot(run)
+        version = learning.ensure_active(run)
+        m = runner.run_due(run, HybridPolicy(version.weights, version.key))
+        evaluated, errors = evaluated + m.evaluated, errors + m.errors
+        if monitor.daily(run):
+            population.snapshot_population(run)
+            trained = learning.cycle(run, minimum=train_every)
+            if progress is not None:
+                progress(f"dia {(clock.now() - run.started_game_at) // 86_400}: {population.active_count(run)} bots, {evaluated} decisões, {errors} erros, {time.perf_counter() - started:.0f}s"
+                         + (f", {trained.key} {trained.status}" if trained else ""))
+    seconds = time.perf_counter() - started
+    codes = Counter(BotDecisionLog.objects.filter(bot__run=run).values_list("chosen_action", "result_code"))
+    return {"bots": Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).count(), "decisions": evaluated, "errors": errors, "seconds": round(seconds, 1),
+            "decisions_per_second": round(evaluated / seconds, 2) if seconds else None,
+            "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
+            "vacant_offices": scenario.inoperative(), "audits": audit_everything()}

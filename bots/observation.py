@@ -1,30 +1,75 @@
 """
 O que o Bot PODE saber (21 §21.17): somente o que o jogador veria pela interface normal. A observação é construída aqui, a partir dos MESMOS serviços do
-jogador (`players.services.get_snapshot`, `ledger`), e é a única entrada da política. Nada de Admin/Dev, de reward futuro, de seeds, de outros jogadores
-privados ou do estado futuro entra aqui. `ALLOWED_KEYS` é conferido por teste.
+jogador, e é a única entrada de estado da política. Nada de Admin/Dev, de reward futuro, de seeds, de outros jogadores privados ou do estado futuro entra
+aqui. `ALLOWED_KEYS` é conferido por teste. Tudo abaixo é "Informação própria" do 21 §21.17.
 """
 from __future__ import annotations
 
 from typing import Any, Dict
 
+from django.db.models import Max, Q, Sum
+
+from companies import finance
+from companies.constants import CompanyStatus, PositionKind, PositionStatus
+from companies.models import Position
+from contracts.models import Contract
 from core import clock as game_clock
+from core.readscope import read_scope
+from inventory.models import InventoryItem
 from ledger import services as ledger
 from players import services as player_services
+from players.models import Player
+from politics import rules as politics
+from properties.models import LotTitle
+from rankings.live import net_worth_of
+from schools.services import current_enrollment
+from skills.services import get_levels
 
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
-                          "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by"})
+                          "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
+                          "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
+                          "companies_in_default", "companies_insolvent", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate"})
 
 
 def observe(player_id: int) -> Dict[str, Any]:
-    """Estado PRÓPRIO do jogador (21 §21.17, "Informação própria"). Valores decimais viram texto exato (determinístico, serializável)."""
-    snap = player_services.get_snapshot(player_id)
+    """Estado PRÓPRIO do jogador. Valores decimais viram texto exato (determinístico, serializável)."""
+    with read_scope():
+        snap = player_services.get_snapshot(player_id)
     account = ledger.player_account(player_id)
+    levels = {s.value: v for s, v in get_levels(player_id).items()}
+    owned = list(Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value)
+                 .values_list("company_id", flat=True))
+    states = [finance.state_of(pk) for pk in owned]
+    parties = [("player", [player_id]), ("company", owned)]
+    contract_q, title_q = Q(pk__in=[]), Q(pk__in=[])
+    for kind, ids in parties:
+        contract_q |= Q(party_a_kind=kind, party_a_id__in=ids) | Q(party_b_kind=kind, party_b_id__in=ids)
+        title_q |= Q(owner_kind=kind, owner_id__in=ids)
+    mandate = politics.mandate_of(player_id)
+    worth = net_worth_of(player_id)
     return {
         "at": snap.at, "energy": str(snap.energy), "health": str(snap.health), "nutrition": str(snap.nutrition), "burnout": str(snap.burnout),
         "burnout_active": snap.burnout_active, "health_critical": snap.health_critical, "hospitalized": snap.hospitalized,
         "qol_current": str(snap.qol_current.value), "money_cents": ledger.available_of(account.pk),
         "work_blocked_by": list(snap.work_blocked_by), "study_blocked_by": list(snap.study_blocked_by), "leisure_blocked_by": list(snap.leisure_blocked_by),
+        "net_worth_cents": 0 if worth is None else int(worth["value"]),
+        **{f"skill_{k}": str(v) for k, v in sorted(levels.items())},
+        "employed": Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).exists(),
+        "companies_owned": len(owned), "company_stars": Position.objects.filter(company_id__in=owned).aggregate(m=Max("company__stars"))["m"] or 0,
+        "company_staff": Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
+        "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
+        "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
+        "properties": LotTitle.objects.filter(title_q).count(), "contracts_active": Contract.objects.filter(contract_q, status="active").count(),
+        "food_units": InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).aggregate(s=Sum("quantity"))["s"] or 0,
+        "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
+        "candidate": politics.open_candidacy(player_id) is not None,
     }
+
+
+def balance_after(player_id: int) -> Dict[str, Any]:
+    """Energia e dinheiro logo depois da ação (21 §21.55): só o que o log de ações registra, sem refazer a observação inteira."""
+    energy = Player.objects.values_list("energy", flat=True).get(pk=player_id)
+    return {"energy": str(energy), "money_cents": ledger.available_of(ledger.player_account(player_id).pk)}
 
 
 def now() -> int:

@@ -1,0 +1,27 @@
+"""Sistema do jogo a que cada ação pertence (21 §21.36, §21.40): só para medir cobertura, conhecimento e reward. Não altera nem filtra ação nenhuma."""
+from __future__ import annotations
+
+from typing import Dict
+
+SYSTEM_OF: Dict[str, str] = {
+    "work": "career", "study": "education", "leisure": "daily", "consume": "inventory", "auto_consumption": "inventory", "send_item": "inventory",
+    "travel": "travel", "change_school": "education",
+    "apply_position": "career", "withdraw_application": "career", "resign": "career",
+    "found_company": "companies", "fund_company": "companies", "distribute_profit": "companies", "open_position": "companies", "close_position": "companies",
+    "approve_application": "companies", "reject_application": "companies", "dismiss_employee": "companies", "set_production": "companies",
+    "start_construction": "companies", "set_company_location": "companies", "bid_liquidation": "companies",
+    "propose_contract": "contracts", "accept_contract": "contracts", "decline_contract": "contracts", "withdraw_contract": "contracts", "break_contract": "contracts",
+    "bid_auction": "properties", "list_property": "properties", "unlist_property": "properties", "buy_property": "properties", "set_residence": "properties",
+    "list_rent": "properties", "unlist_rent": "properties", "rent_unit": "properties", "change_lot_use": "properties",
+    "register_candidacy": "politics", "vote": "politics", "name_substitute": "politics", "resign_office": "politics",
+    "propose_law": "legislation", "edit_proposal": "legislation", "withdraw_proposal": "legislation", "cast_vote": "legislation", "sanction_proposal": "legislation",
+    "veto_proposal": "legislation", "suggest_law": "legislation", "adopt_suggestion": "legislation", "dismiss_suggestion": "legislation",
+    "budget_transfer": "budget", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
+}
+SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
+                            "register_candidacy", "rent_unit", "buy_property", "cast_vote"})
+
+
+def system_of(action_id: str) -> str:
+    """Ação nova sem mapeamento aparece como `other` (e um teste acusa), nunca some da cobertura."""
+    return SYSTEM_OF.get(action_id, "other")

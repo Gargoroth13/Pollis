@@ -4,6 +4,17 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Bot Test: modelo RL, arquétipos, dashboards, lacunas, cenário e ensaio técnico (`21`)
+
+- **P1.19:** Q-função linear compartilhada, condicionada ao objetivo, com máscara do Action Registry, memória individual e exploração por personalidade (`bots/model.py`, `policy.py`, `memory.py`, `rewards.py`). Sem LLM e sem dependência nova. Alvos enumerados só com informação visível ao jogador (`bots/targets.py`). Treino em lote gera checkpoint novo; só modelo aprovado na avaliação é ativado; há rollback e replay (`bots/learning.py`).
+- **P1.20:** pesos de reward, exploração, plasticidade e retenção dos arquétipos. São parâmetros técnicos do agente de teste, não regras do jogo.
+- **P1.21/P1.22:** páginas de equipe em `/dev/bots/`, cobertura por sistema com as quatro situações do `21` §21.51, detectores de anomalia, fotos diárias da economia, exportação completa.
+- **Cenário (R-BT-01):** `bots/scenario.py` monta governos com contas reais e residência; valor ausente é recusado, nunca inventado. `bots/scenarios/ensaio.json` é **só** para ensaio.
+- **Ensaio técnico:** `manage.py bot_rehearsal` roda o jogo com Bots num banco descartável e passa todas as auditorias. Não é o Bot Test.
+- **Limitação medida:** cerca de 15 decisões/s por processo (SQLite, máquina de 2 núcleos também ocupada). 1.000 Bots no relógio acelerado pedem bem mais: ver `TASK_QUEUE.md`, P1.18.
+
+---
+
 ## 2026-12-24 — Leis paramétricas, Política e Rankings institucionais (`11`, `06`, `14`)
 
 - **P1.12a:** catálogo real das leis paramétricas (`legislation/parametric.py`) e consumidores nas Empresas, orçamento, contratos e imóveis. Leis de sistemas que não existem (subsídio, teto de preço, IPTU, controle de aluguel, campanhas) ficam pendentes, fora do catálogo em vigor (D-14).

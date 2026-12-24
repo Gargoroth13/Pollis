@@ -21,6 +21,7 @@ class TitleReason(str, enum.Enum):
     SALE = "sale"                              # 10 §8: venda entre proprietários
     LIQUIDATION = "liquidation"                # 25 F1/F2: leilão da empresa falida; paga à conta da empresa
     PUBLIC_TRANSFER = "public_transfer"        # 25 F3: não vendido na liquidação, passa ao Município sem pagamento
+    SCENARIO = "scenario"                      # 21 (cenário inicial): residência de um ocupante inicial de cargo; ferramenta do cenário, sem preço
 
 
 class AuctionStatus(str, enum.Enum):
