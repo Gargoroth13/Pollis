@@ -18,11 +18,13 @@ _WHOLE = {"min_quantity": "Quantidade mínima", "state": "Estado", "city": "Cida
 def view(player_id: int, params) -> Dict[str, Any]:
     has_company = bool(my_companies(player_id))
     raw = {k: params.get(k, "").strip() for k in ("text", "category", "subcategory", "purpose", "product", "audience", "min_price", "max_price", "min_quantity", "state", "city", "neighborhood",
-                                                  "sort", "page")}
+                                                  "sort", "page", "status")}
     if not raw["audience"]:
         raw["audience"] = "player"
     kwargs: Dict[str, Any] = {k: raw[k] for k in ("category", "subcategory", "purpose", "product", "audience", "sort") if raw[k]}
     kwargs["text"] = raw["text"][:100]
+    raw["status"] = raw["status"] if raw["status"] in ("now", "all") else "now"
+    kwargs["sells_now"] = raw["status"] == "now"
     error, result = "", {"total": 0, "pages": 0, "page": 1, "offers": []}
     try:
         kwargs.update({k: _read(Field(k, label, "money"), raw[k]) for k, label in _MONEY.items() if raw[k]})
@@ -45,6 +47,7 @@ def view(player_id: int, params) -> Dict[str, Any]:
                ("state", "Estado", [(str(pk), n) for pk, n in State.objects.order_by("name").values_list("pk", "name")], True),
                ("city", "Cidade", [(str(pk), n) for pk, n in City.objects.order_by("name").values_list("pk", "name")], True),
                ("neighborhood", "Bairro", [(str(pk), f"{c} · {n}") for pk, n, c in Neighborhood.objects.order_by("city__name", "name").values_list("pk", "name", "city__name")], True),
+               ("status", "Situação", [("now", "Vendem agora"), ("all", "Todas")], False),
                ("sort", "Ordem", list(SORT_LABELS.items()), False)]
     return {"error": error, "raw": raw, "total": result["total"], "page": page, "pages": result["pages"],
             "previous": link(page - 1) if page > 1 else "", "next": link(page + 1) if page < result["pages"] else "",

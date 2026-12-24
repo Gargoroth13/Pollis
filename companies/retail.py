@@ -28,7 +28,7 @@ from players.services import ActionResult
 
 from . import gates, stock, support
 from .constants import CompanyType, PositionKind, StockOperation
-from .models import Company, SalesCapacityUse
+from .models import Company, SalesCapacityUse, SupportWork
 
 
 def _refuse(code: str, **detail) -> ActionResult:
@@ -45,6 +45,15 @@ def capacity_status(company_id: int, now: Optional[int] = None) -> Dict[str, Any
     available: Explained = (Calc("sales_capacity_produced_today", whole).add("sales_capacity_used_today", -used).result(now))
     return {"day": day, "works": produced["works"], "produced": produced["total"], "whole": whole, "used": used,
             "available": max(0, int(available.value)), "explained": available}
+
+
+def selling_now(now: Optional[int] = None) -> Dict[int, int]:
+    """{loja: unidades que ainda consegue vender hoje}, só as que conseguem alguma. A MESMA conta de `capacity_status`, para todas as lojas de uma vez (pesquisa do Mercado)."""
+    day = competence_day_of(game_clock.now() if now is None else now)
+    made = SupportWork.objects.filter(kind=PositionKind.SALESPERSON.value, competence_day=day).order_by().values("company_id").annotate(t=Sum("contribution"))
+    used = dict(SalesCapacityUse.objects.filter(competence_day=day).order_by().values_list("company_id").annotate(n=Sum("quantity")))
+    left = {r["company_id"]: int(r["t"].to_integral_value(rounding=ROUND_FLOOR)) - used.get(r["company_id"], 0) for r in made}
+    return {c: n for c, n in left.items() if n > 0}
 
 
 def sale_refusal(company_id: Any, product_key: Any, quantity: Any) -> Optional[ActionResult]:

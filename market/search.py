@@ -14,11 +14,12 @@ import unicodedata
 from dataclasses import dataclass, replace
 from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
-from django.db.models import F, QuerySet
+from django.db.models import F, Q, QuerySet
 
 from catalog import services as catalog
 from catalog.constants import Category, Channel, Sector
 from catalog.models import Product
+from companies import retail
 from companies.constants import CompanyStatus, CompanyType
 
 from .constants import OfferStatus
@@ -68,6 +69,7 @@ class Query:
     city: Optional[int] = None
     neighborhood: Optional[int] = None
     exclude_companies: Tuple[int, ...] = ()
+    sells_now: bool = False                            # só ofertas que alguém consegue comprar agora: a loja sem capacidade de venda hoje (02 §11.2) tem o produto e não vende
     sort: str = "price"
     page: int = 1
     page_size: int = PAGE_SIZE
@@ -85,6 +87,8 @@ class Query:
             raise SearchError("UNKNOWN_PRODUCT", product=str(self.product)[:64])
         if not isinstance(self.page, int) or self.page < 1 or not isinstance(self.page_size, int) or not 1 <= self.page_size <= MAX_PAGE_SIZE:
             raise SearchError("INVALID_PAGE", max_page_size=MAX_PAGE_SIZE)
+        if not isinstance(self.sells_now, bool):
+            raise SearchError("INVALID_FILTER", filter="sells_now")
         return self
 
 
@@ -147,6 +151,8 @@ def matching(q: Query) -> QuerySet:
             rows = rows.filter(**{f"company__location__lot__{path}": getattr(q, name)})
     if q.exclude_companies:
         rows = rows.exclude(company__in=q.exclude_companies)
+    if q.sells_now:
+        rows = rows.exclude(Q(company__type=CompanyType.RETAIL.value) & ~Q(company__in=list(retail.selling_now())))
     return rows.order_by(*SORTS[q.sort])
 
 
@@ -156,9 +162,11 @@ def search(q: Query) -> Dict[str, Any]:
     total, start = rows.count(), (q.page - 1) * q.page_size
     page = rows.select_related("company").annotate(product_key=F("product__key"), product_name=F("product__name"), city_name=F("company__location__lot__neighborhood__city__name"),
                                                    neighborhood_name=F("company__location__lot__neighborhood__name"))[start:start + q.page_size]
+    able = retail.selling_now()
     return {"total": total, "page": q.page, "page_size": q.page_size, "pages": -(-total // q.page_size), "sort": q.sort,
             "offers": [{"offer": o.pk, "company": o.company_id, "company_name": o.company.name, "company_type": o.company.type, "product": o.product_key, "product_name": o.product_name,
-                        "unit_price_cents": o.unit_price_cents, "remaining": o.remaining, "created_at": o.created_at, "city": o.city_name, "neighborhood": o.neighborhood_name} for o in page]}
+                        "unit_price_cents": o.unit_price_cents, "remaining": o.remaining, "created_at": o.created_at, "city": o.city_name, "neighborhood": o.neighborhood_name,
+                        "sells_now": min(o.remaining, able.get(o.company_id, 0)) if o.company.type == CompanyType.RETAIL.value else o.remaining} for o in page]}
 
 
 def cheapest_per_product(q: Query, limit: int = 20) -> List[Dict[str, Any]]:

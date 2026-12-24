@@ -98,7 +98,7 @@ def _payer(player_id: int, rule: Dict[str, Any]):
 def _best_food(budget: int, need: Decimal):
     """A oferta com o menor custo para cobrir a necessidade, entre as que o orçamento alcança: (custo, oferta, unidades)."""
     best = None
-    for row in search.cheapest_per_product(search.Query(purpose="food", audience="player"), 50):
+    for row in search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 50):
         gain = catalog.food_of(row["product"]).nutrition_amount
         if not gain:
             continue

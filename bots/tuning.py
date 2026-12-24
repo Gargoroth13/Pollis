@@ -6,14 +6,14 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
                   do reward e era invisível; com 0,98 vale mais de um terço
   learning_rate   passo do treino
   hunger          heurística auxiliar: com Nutrição baixa, comer (ou comprar comida, se não tem) parte de uma nota maior. É só o ponto de partida: o aprendizado soma por cima
-  survival        peso da sobrevivência somado ao de TODA personalidade (0 = só o que a personalidade já dá)
+  survival        peso da sobrevivência somado ao de TODA personalidade. Com 0, o reward ensinava o especialista a estudar até ser hospitalizado: cada Estudar valia mais do que a fome custava
 """
 from __future__ import annotations
 
 import contextlib
 from typing import Any, Dict, Iterator, Mapping
 
-DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.05, "hunger": 0.5, "survival": 0.0}
+DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5}
 _values: Dict[str, float] = dict(DEFAULTS)
 HUNGRY_BELOW = 40.0
 

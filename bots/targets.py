@@ -215,8 +215,11 @@ def _open_position(v):
     out = []
     for c in v.companies:
         if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() < 3:            # não inunda o próprio mural
-            out += [{"company": c.pk, "kind": k.value, "salary_cents": v.rng.choice(_SALARIES), "requirements": {}}
-                    for k in sorted(company_params.HIRABLE_KINDS[CompanyType(c.type)], key=lambda k: k.value)]
+            kinds = sorted(company_params.HIRABLE_KINDS[CompanyType(c.type)], key=lambda k: k.value)
+            essential = [k for k in kinds if k in (PositionKind.WORKER, PositionKind.SALESPERSON)]            # quem produz ou vende: sem ele a empresa não funciona
+            if essential and not Position.objects.filter(company=c, kind__in=[k.value for k in essential], status=PositionStatus.FILLED.value).exists():
+                kinds = essential
+            out += [{"company": c.pk, "kind": k.value, "salary_cents": v.rng.choice(_SALARIES), "requirements": {}} for k in kinds]
     return out
 
 
@@ -357,9 +360,9 @@ def _buy_offer(v):
     out = []
     if v.money > 0:
         me = {"kind": "player", "id": v.player_id}
-        for r in v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money)), 3):
+        for r in v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
             out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
-        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money), 10)
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money, sells_now=True), 10)
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
         cash = v.cash(c)
@@ -367,6 +370,8 @@ def _buy_offer(v):
             continue
         query = search.Query(audience="company", max_price=cash, exclude_companies=tuple(x.pk for x in v.companies))
         if c.type == CompanyType.RETAIL.value:
+            if not Position.objects.filter(company=c, kind=PositionKind.SALESPERSON.value, status=PositionStatus.FILLED.value).exists():
+                continue                                   # sem vendedor a loja não vende: encher a prateleira só tira a comida de circulação
             sold = frozenset(p.key for p in Product.objects.all() if Channel.RETAIL_SALE.value in p.commercial_channels)
             rows = v.pick(search.cheapest_per_product(replace(query, products=sold)), 3)
         else:

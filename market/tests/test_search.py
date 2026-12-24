@@ -4,6 +4,7 @@ from unittest import mock
 
 from bots.targets import ENUMERATORS, View
 from catalog.models import Product
+from companies import retail
 from companies.models import Company
 from market import search
 from market.models import Offer
@@ -32,9 +33,18 @@ class SearchTests(OfferBase):
         self.assertEqual(self.ids(purpose="food"), [bread])
         self.assertEqual(search.search(Query(audience="player"))["total"], 5_001)
         view = View(self.worker.pk, random.Random(1), self.clk.now())
-        with self.assertNumQueries(9):                    # custo fixo: não cresce com o número de ofertas
+        with mock.patch.object(retail, "selling_now", return_value={self.shop: 10}), self.assertNumQueries(9):                    # custo fixo: não cresce com o número de ofertas
             targets = ENUMERATORS["buy_offer"](view)
         self.assertIn(bread, {t["offer"] for t in targets})             # o Bot com fome acha o pão
+
+    def test_a_shop_without_a_seller_today_has_the_product_and_does_not_sell(self):
+        other = self.new_company(self.third, "retail", "Mercadinho")
+        cheap, dear = self.put(self.shop, "bread", 700), self.put(other, "bread", 900)
+        with mock.patch.object(retail, "selling_now", return_value={other: 3}):
+            self.assertEqual(self.ids(product="bread"), [cheap, dear])
+            self.assertEqual(self.ids(product="bread", sells_now=True), [dear])
+            self.assertEqual([o["sells_now"] for o in search.search(Query(product="bread"))["offers"]], [0, 3])
+            self.assertEqual(search.cheapest_per_product(Query(purpose="food", audience="player", sells_now=True))[0]["offer"], dear)
 
     def test_every_filter(self):
         farm = self.new_company(self.third, "matrix", "Fazenda")
