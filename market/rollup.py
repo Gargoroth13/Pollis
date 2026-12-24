@@ -76,6 +76,18 @@ def sales_by_product(day: int, product_id: Optional[int] = None) -> Dict[int, Di
                               "min_price_cents": r["low"], "max_price_cents": r["high"]} for r in rows}
 
 
+def other_meals(start: int, end: int, product_id: Optional[int] = None):
+    """Comida consumida fora do inventário em [start, end): cesta inicial e refeições de hospital (D-20). É consumo real, com trilha própria. [(produto, quantidade)]"""
+    from hospital.models import HospitalStay
+    from inventory.models import BasketMovement
+    basket = BasketMovement.objects.filter(at__gte=start, at__lt=end, delta__lt=0)
+    hospital = HospitalStay.objects.filter(fed_at__gte=start, fed_at__lt=end)
+    if product_id is not None:
+        basket, hospital = basket.filter(basket__product_id=product_id), hospital.filter(product_id=product_id)
+    return ([(r["basket__product_id"], -r["q"]) for r in basket.values("basket__product_id").annotate(q=Sum("delta")).order_by()]
+            + [(r["product_id"], r["q"]) for r in hospital.values("product_id").annotate(q=Sum("units")).order_by()])
+
+
 def usage_by_product(day: int, product_id: Optional[int] = None) -> Dict[int, Dict[str, int]]:
     """Produção e consumo reais do dia por produto, das trilhas imutáveis do estoque empresarial e do inventário."""
     from companies.models import StockMovement
@@ -95,6 +107,8 @@ def usage_by_product(day: int, product_id: Optional[int] = None) -> Dict[int, Di
             add(r["product_id"], "production", r["q"])
         else:
             add(r["product_id"], "consumption", -r["q"])
+    for pid, qty in other_meals(start, end, product_id):
+        add(pid, "consumption", qty)
     for r in inv.values("product_id").annotate(q=Sum("delta")):
         add(r["product_id"], "consumption", -r["q"])
     return out
@@ -151,11 +165,11 @@ def compute_day(day: int) -> Dict[str, Any]:
 def first_active_day() -> Optional[int]:
     """Primeiro dia com atividade bruta relevante (vendas, produção/consumo, salários/impostos), ou None."""
     from companies.models import StockMovement
-    from inventory.models import InventoryMovement
+    from inventory.models import BasketMovement, InventoryMovement
     ats = []
     for qs in (MarketTransaction.objects.order_by("at"),
                StockMovement.objects.filter(operation__in=("production", "input_consumption")).order_by("at"),
-               InventoryMovement.objects.filter(operation="consumption").order_by("at"),
+               InventoryMovement.objects.filter(operation="consumption").order_by("at"), BasketMovement.objects.filter(delta__lt=0).order_by("at"),
                Entry.objects.filter(from_account__kind=AccountKind.COMPANY.value,
                                     nature__in=list(_COST_NATURES) + list(_TAX_NATURES)).order_by("at")):
         first = qs.values_list("at", flat=True).first()

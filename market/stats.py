@@ -73,6 +73,7 @@ def usage_24h(product_id: int, now: int) -> Dict[str, Indicator]:
     inputs = -(stock.filter(operation="input_consumption").aggregate(q=Sum("delta"))["q"] or 0)
     players = -(InventoryMovement.objects.filter(product_id=product_id, at__gt=start, at__lte=now, operation="consumption")
                 .aggregate(q=Sum("delta"))["q"] or 0)
+    players += sum(q for _, q in rollup.other_meals(start, now + 1, product_id))
     return {"production": Indicator(produced, OK, {"source": "movimentos de produção do estoque empresarial"}, "24h"),
             "consumption": Indicator(inputs + players, OK, {"recipe_inputs": inputs, "player_consumption": players,
                                                            "note": "comprar ou vender não é consumir (17.7)"}, "24h")}

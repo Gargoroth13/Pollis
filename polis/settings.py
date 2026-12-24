@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "politics",  # cargos, eleições, sucessão e salário político (design/06)
     "military",  # Exército, hierarquia, soldo e milícias: pessoal e organização (design/19)
     "web",  # interface do jogador: entrar, navegação e ações (design/SITEMAP)
+    "hospital",  # internações e alimentação hospitalar de subsistência (design/04, D-20)
     "insolvency",  # falência, liquidação e cooldown de empresas (design/25)
 ]
 

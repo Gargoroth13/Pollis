@@ -178,20 +178,42 @@ def buy_offer(actor_id: Any, target: Any) -> ActionResult:
         return undo.result
 
 
+def buy_for_government(account_pk: int, offer_id: int, quantity: int, *, destination: str) -> ActionResult:
+    """
+    Compra de Varejo por um governo, para uso imediato num serviço público (`destination`: ex. `hospital:12`): estoque, capacidade de venda, imposto e registro iguais aos de
+    qualquer venda; nada entra no inventário de ninguém. É função INTERNA do serviço dono, nunca ação de jogador: quem autoriza o gasto é a regra daquele serviço.
+    """
+    try:
+        with transaction.atomic():
+            offer = _locked_offer({"offer": offer_id})
+            if offer is None or offer.status != OfferStatus.OPEN.value or offer.company.status != CompanyStatus.OPERATING.value or offer.company.type != CompanyType.RETAIL.value:
+                return refuse("OFFER_NOT_OPEN")
+            if quantity > offer.remaining:
+                return refuse("QUANTITY_NOT_AVAILABLE", available=offer.remaining)
+            total = quantity * offer.unit_price_cents
+            if ledger.available_of(account_pk) < total:
+                return refuse("INSUFFICIENT_FUNDS", required=total, available=ledger.available_of(account_pk))
+            return _settle(0, offer, quantity, {"kind": "government", "id": account_pk, "destination": destination}, game_clock.now())
+    except _Undo as undo:
+        return undo.result
+
+
 def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], now: int) -> ActionResult:
     key, product = f"market_offer:{offer.pk}:sale:{offer.sales + 1}", offer.product.key
-    to_player = buyer["kind"] == "player"
-    account = ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])
+    to_player, to_government = buyer["kind"] == "player", buyer["kind"] == "government"
+    payer = buyer["id"] if to_government else (ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])).pk
     item = StockItem.objects.get(company_id=offer.company_id, product_id=offer.product_id)
     quality = item.quality
     offer.remaining, offer.sales = offer.remaining - quantity, offer.sales + 1               # primeiro solta a reserva destas unidades; depois elas saem do estoque
     if offer.remaining == 0:
         offer.status, offer.closed_at = OfferStatus.SOLD_OUT.value, now
     offer.save(update_fields=["remaining", "sales", "status", "closed_at"])
-    paid = _step(ledger.post_taxed_payment(account.pk, companies.company_account(offer.company_id).pk, quantity * offer.unit_price_cents, nature=Nature.SALE,
+    paid = _step(ledger.post_taxed_payment(payer, companies.company_account(offer.company_id).pk, quantity * offer.unit_price_cents, nature=Nature.SALE,
                                            tax_rate=legal.sales_tax_rate(), key=key, reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now, operation="market_sale"))
     common = dict(key=f"{key}:out", reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now)
-    if to_player:
+    if to_government:
+        _step(retail.fulfill_sale(offer.company_id, product, quantity, destination=buyer["destination"], **common))
+    elif to_player:
         _step(retail.fulfill_sale(offer.company_id, product, quantity, destination=f"player:{buyer['id']}", actor=actor_id, **common))
         _step(inventory.credit(buyer["id"], product, quantity, operation=Operation.PURCHASE, origin=f"company:{offer.company_id}", key=f"{key}:in", reference_kind=REFERENCE_KIND, reference_id=offer.pk))
     else:
@@ -199,9 +221,9 @@ def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], n
         _step(stock.credit_stock(buyer["id"], product, quantity, operation=StockOperation.PURCHASE, origin=f"company:{offer.company_id}", quality=quality,
                                  **{**common, "key": f"{key}:in"}))
     _step(recording.record_sale(product_key=product, quantity=quantity, unit_price_cents=offer.unit_price_cents, buyer_kind=buyer["kind"], buyer_id=buyer["id"],
-                                seller_kind="company", seller_id=offer.company_id, channel=(Channel.RETAIL if to_player else Channel.INTER_COMPANY).value, ledger_key=key))
+                                seller_kind="company", seller_id=offer.company_id, channel=(Channel.RETAIL if to_player or to_government else Channel.INTER_COMPANY).value, ledger_key=key))
     return ActionResult(True, "OK", {"offer": offer.pk, "product": product, "quantity": quantity, "total_cents": quantity * offer.unit_price_cents, "tax_cents": paid.detail["tax"],
-                                     "seller_received_cents": paid.detail["net"], "remaining": offer.remaining})
+                                     "seller_received_cents": paid.detail["net"], "remaining": offer.remaining, "ledger_key": key})
 
 
 # --- integração ---------------------------------------------------------------------------------------------------------------------------

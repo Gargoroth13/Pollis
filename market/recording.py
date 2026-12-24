@@ -16,13 +16,15 @@ from django.db import IntegrityError, transaction
 from catalog import services as catalog
 from ledger import services as ledger
 from ledger.constants import AccountKind, Nature
-from ledger.models import Entry
+from ledger.models import Account, Entry
 from ledger.money import competence_day_of
 from players.models import Player
 from players.services import ActionResult
 
 from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, Channel, PartyKind
 from .models import MarketTransaction
+
+GOVERNMENT_KINDS = (AccountKind.UNION.value, AccountKind.STATE.value, AccountKind.MUNICIPALITY.value)
 
 
 def _refuse(code: str, **detail) -> ActionResult:
@@ -37,6 +39,8 @@ def party_account_id(kind: PartyKind, entity_id: int) -> Optional[int]:
     """Conta do registro monetário do jogador/empresa, ou None se a entidade não existe."""
     if kind is PartyKind.PLAYER:
         return ledger.player_account(entity_id).pk if Player.objects.filter(pk=entity_id).exists() else None
+    if kind is PartyKind.GOVERNMENT:
+        return Account.objects.filter(pk=entity_id, kind__in=GOVERNMENT_KINDS).values_list("pk", flat=True).first()
     from companies.models import Company
     return ledger.get_or_create_account(AccountKind.COMPANY, entity_id).pk if Company.objects.filter(pk=entity_id).exists() else None
 
