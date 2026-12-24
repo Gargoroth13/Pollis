@@ -27,6 +27,12 @@ def value(key: str, param: str) -> Any:
     return values[param]
 
 
+def in_force_value(key: str, param: str, default: Any) -> Any:
+    """Para o sistema que APLICA a lei: o valor em vigor, ou o padrão que ele mesmo declara (o do `11`). Não depende do catálogo carregado."""
+    params = Law.objects.filter(key=key, status=LawStatus.IN_FORCE.value).values_list("params", flat=True).first()
+    return default if params is None or param not in params else params[param]
+
+
 def in_force(key: str) -> bool:
     return Law.objects.filter(key=key, status=LawStatus.IN_FORCE.value).exists()
 

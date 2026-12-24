@@ -72,6 +72,10 @@ ACTION_NAMES = {
     "dismiss_suggestion": "Descartar sugestão",
     "distribute_profit": "Distribuir lucro da empresa",
     "bid_liquidation": "Dar lance em ativo de empresa falida",
+    "register_candidacy": "Candidatar-se a cargo público",
+    "vote": "Votar",
+    "name_substitute": "Indicar substituto",
+    "resign_office": "Renunciar ao cargo político",
 }
 
 

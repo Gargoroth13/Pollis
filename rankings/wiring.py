@@ -10,7 +10,7 @@ from core.timeline import Tick, TickKind
 from ledger import hooks as ledger_hooks
 from players import registry
 
-from . import outbox, params, qol_snapshots, records
+from . import institutions, outbox, params, qol_snapshots, records
 
 _log = logging.getLogger(__name__)
 RECORDER_ACTIVITY = "rankings_activity"       # gravador transacional: evento de atividade na transação da ação
@@ -39,6 +39,7 @@ def hourly_retry(tick: Tick, context) -> None:
 def daily_sweep(tick: Tick, context) -> None:
     """Reconciliação diária do recorde de patrimônio (o recorde em si é mantido pelo gancho do ledger)."""
     records.sweep_net_worth_record(tick.at)
+    institutions.sweep_company_record(tick.at)
 
 
 def _has_tick(kind: TickKind, name: str) -> bool:
@@ -53,6 +54,7 @@ def connect() -> None:
     if not _has_tick(TickKind.HOURLY, TICK_RETRY):
         ticks.register(ticks.WORLD, TickKind.HOURLY, TICK_RETRY, params.DAILY_TICK_PRIORITY)(hourly_retry)
     qol_snapshots.connect()
+    institutions.register_namers()
     if not _has_tick(TickKind.TEN_MINUTES, TICK_QOL):
         ticks.register(ticks.WORLD, TickKind.TEN_MINUTES, TICK_QOL, params.QOL_TICK_PRIORITY)(qol_snapshots.world_tick)
     if not _has_tick(TickKind.TEN_MINUTES, TICK_OUTBOX):

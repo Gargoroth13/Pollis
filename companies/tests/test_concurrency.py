@@ -3,6 +3,8 @@ Concorrência das Empresas. Protocolo (services.py): jogador → empresa → con
 `FOR UPDATE`; em SQLite o banco serializa as escritas. Os testes verificam a PROPRIEDADE (sem saldo negativo, dinheiro conservado,
 sequências únicas, sem deadlock, auditoria limpa), que vale nos dois.
 """
+from unittest import mock
+
 from django.test import TransactionTestCase
 
 from accounts.models import Usuario
@@ -26,6 +28,9 @@ REAL = 100
 class CompanyConcurrencyTests(TransactionTestCase):
     def setUp(self):
         install_test_role(self)
+        relaxed = mock.patch("companies.params.MAX_COMPANIES_OF_TYPE", 100)            # o assunto é a corrida, não a lei antitruste (11 §11.1)
+        relaxed.start()
+        self.addCleanup(relaxed.stop)
         generate_world(get_scenario(**SMALL))
         WorldClock.load()                  # o ponteiro do mundo existe ANTES das fundações (a auditoria de folha lê o ponteiro)
         self.a, self.b = (create_player(Usuario.objects.create_user(f"c{n}")) for n in (1, 2))

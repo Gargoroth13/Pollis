@@ -12,7 +12,7 @@ Salários das Empresas (design/02 §16; 24 §24.12-24.13; 01 §1.7; decisões do
     fura a fila (A-04; 24 §24.9): com obrigação mais antiga em aberto o registro monetário quita primeiro as antigas, na ordem, e só
     paga o salário novo na hora se o caixa sobrar; do contrário o salário novo vira obrigação atrás das demais.
   - `W`, `S`, `T`: `limits_for` é o provedor registrado no registro monetário sob demanda (`ensure_limits_provider`), para não
-    colidir com um provedor de outro sistema. W e T usam os padrões das leis (`11` §11.1) até P1.12; S vem de `skills`.
+    colidir com um provedor de outro sistema. W e T vêm da lei em vigor (`legal`; padrões do `11` §11.1); S vem de `skills`.
 
 PROTOCOLO: o hook roda com o jogador já travado e trava a empresa antes do registro monetário. A folha (tick, sem jogador) trava, nesta
 ordem, contadores (jogador, dia) e contas (id crescente) ANTES de liquidar — a mesma ordem de quem paga um Trabalho.
@@ -35,7 +35,7 @@ from players.actions import Action
 from players.hooks import ActionHookContext, ActionHookRefusal, ActivityContext, register_action_hook, register_activity_provider
 from players.models import Player
 
-from . import finance, params
+from . import finance, legal
 from .constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
 from .jobs import current_job, relevant_skill
 from .models import Company, OwnerPayrollSuspension, Position, WorkWage
@@ -61,6 +61,8 @@ def limits_for(player_id: int, nature: Nature, at: int) -> Tuple[int, int, Optio
         return caps_for(player_id, PositionKind(job.kind))
     if nature == Nature.OWNER_SALARY:
         return caps_for(player_id, PositionKind.OWNER)
+    if nature == Nature.POLITICAL_SALARY:                                    # não consome S; só o teto legal T (11 §11.1.0)
+        return legal.minimum_wage(), 0, legal.wage_ceiling()
     raise ValueError(f"natureza sem provedor de limites nas Empresas: {nature.value}")
 
 
@@ -69,7 +71,7 @@ def caps_for(player_id: int, kind: PositionKind) -> Tuple[int, int, Optional[int
     from skills.services import salary_cap_for
     s_reais = salary_cap_for(player_id, relevant_skill(kind)).value
     s_cents = int((Decimal(s_reais) * 100).to_integral_value(rounding=ROUND_DOWN))
-    return params.MIN_WAGE_PER_DAY_CENTS, s_cents, params.WAGE_CEILING_PER_DAY_CENTS
+    return legal.minimum_wage(), s_cents, legal.wage_ceiling()
 
 
 def ensure_limits_provider() -> None:
@@ -114,7 +116,7 @@ def pay_work_wage(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     paid = remuneration.pay_remuneration_now(
         key=key, player_id=player_id, payer_id=company_account(job.company_id).pk, nature=Nature.WAGE, due=job.salary,
         earned_at=ctx.now, policy=Policy.PENDING, reference_kind="work_wage", reference_id=f"{player_id}:{sequence}",
-        tax_rate=params.INCOME_TAX_RATE)
+        tax_rate=legal.income_tax_rate())
     if not paid.ok:
         raise RuntimeError(f"salário de trabalho recusado pelo registro monetário: {paid.code} {paid.detail}")
     WorkWage.objects.create(player_id=player_id, position=job, company_id=job.company_id, sequence=sequence, due=job.salary,
@@ -176,7 +178,7 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
             submitted = remuneration.submit_remuneration(
                 key=key, player_id=holder_id, payer_id=company_account(company_id).pk, nature=Nature.OWNER_SALARY, due=salary,
                 earned_at=at, policy=Policy.PENDING, reference_kind="owner_payroll", reference_id=f"{company_id}:{day}",
-                tax_rate=params.INCOME_TAX_RATE, competence_day=day)
+                tax_rate=legal.income_tax_rate(), competence_day=day)
             if not submitted.ok:
                 raise RuntimeError(f"folha do Dono da empresa {company_id}: {submitted.code} {submitted.detail}")
             keys.append(key)

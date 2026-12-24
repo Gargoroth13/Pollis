@@ -16,7 +16,7 @@ from geography.balance import get_scenario
 from geography.generator import generate_world
 from geography.tests.base import SMALL
 from ledger.tests.test_scenario_concurrency import run_together
-from legislation import authority, catalog, process, proposals, voting
+from legislation import authority, catalog, parametric, process, proposals, voting
 from legislation.audit import audit_legislation
 from legislation.constants import Status
 from legislation.models import Proposal, VoteRecord
@@ -37,6 +37,8 @@ class LegislationConcurrencyBase(TransactionTestCase):
         cm.__enter__()
         self.addCleanup(cm.__exit__, None, None, None)
         self.addCleanup(authority.clear_providers)
+        catalog.clear_catalog()                                   # leis de mentira; as reais (design/11) voltam no fim
+        self.addCleanup(parametric.register)
         self.addCleanup(catalog.clear_catalog)
         self.president = create_player(Usuario.objects.create_user("pres"))
         self.deps = [create_player(Usuario.objects.create_user(f"d{i}")) for i in range(5)]

@@ -112,7 +112,7 @@ def floors_check(plan_lines: Dict[Area, int], base: int, available: int) -> Dict
     """Confere pisos e total (Explained). `base` = receitas de 30 dias; `available` = disponível do Município. Valor em centavos; piso arredondado PARA CIMA."""
     floors, total_pct = [], 0
     for area in FLOOR_AREAS:
-        pct = params.FLOOR_PCT[area]
+        pct = params.floor_pct(area)
         total_pct += pct
         required = -((-Fraction(pct) * base) // 100)         # teto da fração: nunca exige menos que o piso
         planned = plan_lines.get(area, 0)

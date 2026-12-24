@@ -26,6 +26,7 @@ from geography.models import Lot
 from geography import zoning
 from ledger import services as ledger
 from ledger.constants import AccountKind, Nature
+from legislation.laws import in_force_value
 from market.constants import PartyKind as MarketPartyKind
 from market.recording import party_account_id
 from players.models import Player
@@ -65,14 +66,22 @@ def unregister_eligibility(name: str) -> None:       # para testes
 
 
 def _eligibility_refusal(kind: OwnerKind, entity_id: int, lot: Lot) -> Optional[ActionResult]:
-    for name in sorted(_eligibility):
-        res = _eligibility[name](kind, entity_id, lot)
+    """Quem pode ADQUIRIR um imóvel: o teto de posse (lei) e os impedimentos registrados por outros sistemas."""
+    for check in [ownership_cap_refusal] + [_eligibility[name] for name in sorted(_eligibility)]:
+        res = check(kind, entity_id, lot)
         if res is not None:
             return res
     return None
 
 
 eligibility_refusal = _eligibility_refusal              # a liquidação de empresas falidas usa as mesmas regras de quem pode adquirir
+
+
+def ownership_cap_refusal(kind: OwnerKind, entity_id: int, lot: Lot) -> Optional[ActionResult]:
+    """Teto de posse de imóveis (11 §11.3), separado para jogador e empresa. Conta os lotes com título; quem já passou do teto só não adquire mais."""
+    cap = in_force_value(f"property_cap_{kind.value}", "max_properties", params.OWNERSHIP_CAP)
+    have = LotTitle.objects.filter(owner_kind=kind.value, owner_id=entity_id).count()
+    return _refuse("OWNERSHIP_CAP_REACHED", limit=cap, have=have) if have >= cap else None
 
 
 def _record_title(lot: Lot, to_kind: OwnerKind, to_id: Optional[int], reason: TitleReason, price: int, ledger_key: str, ref_kind: str,
@@ -241,6 +250,11 @@ def close_auction(auction_id: int, now: Optional[int] = None) -> ActionResult:
                 auction.status, auction.result_note = AuctionStatus.INVALIDATED.value, "COMPANY_NOT_OPERATING"
                 auction.save(update_fields=["status", "closed_at", "result_note"])
                 return ActionResult(True, "OK", {"auction": auction_id, "closed": True, "status": auction.status, "reason": auction.result_note})
+            barred = None if auction.top_bid_cents is None else _eligibility_refusal(OwnerKind(auction.top_bidder_kind), auction.top_bidder_id, lot)
+            if barred is not None:                                                 # ex.: arrematou outros lotes e chegou ao teto de posse (11 §11.3)
+                auction.status, auction.result_note = AuctionStatus.INVALIDATED.value, barred.code[:80]
+                auction.save(update_fields=["status", "closed_at", "result_note"])
+                return ActionResult(True, "OK", {"auction": auction_id, "closed": True, "status": auction.status, "reason": barred.code})
             if auction.top_bid_cents is None:
                 auction.status = AuctionStatus.UNSOLD.value
                 auction.save(update_fields=["status", "closed_at"])

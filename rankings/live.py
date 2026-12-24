@@ -20,7 +20,7 @@ from ledger.models import Account, Obligation
 from ledger.money import competence_day_of
 from players.models import Player
 
-from . import display, params, qol_snapshots, taxes
+from . import display, institutions, params, qol_snapshots, taxes
 from .constants import ENTITY_COMPANY, ENTITY_PLAYER, Cat, Group, Status, spec
 from .models import ActivityStreak, RankingHistorico
 
@@ -219,6 +219,10 @@ _ROWS = {
     Cat.TAXPAYER: taxpayer_rows,
     Cat.OLDEST_ACCOUNT: oldest_account_rows,
     Cat.ACTIVE_TIME: active_time_rows,
+    Cat.BIGGEST_COMPANY: institutions.biggest_company_rows,
+    Cat.PRODUCTION: institutions.production_rows,
+    Cat.BIGGEST_EMPLOYER: institutions.biggest_employer_rows,
+    Cat.BEST_SCHOOL: institutions.best_school_rows,
 }
 
 
@@ -247,6 +251,8 @@ def live_ranking(category, limit: Optional[int] = None, at: Optional[int] = None
     out.update({"available": True, "as_of": at, "entries": entries})
     if s.key == Cat.TAXPAYER:
         out["window"] = taxpayer_window(at)
+    if s.key == Cat.PRODUCTION:
+        out["window"] = institutions.production_window(at)
     if s.key == Cat.QOL:
         snap = qol_snapshots.latest_complete()
         out["snapshot"] = None if snap is None else {

@@ -31,6 +31,9 @@ def normalize_params(spec: catalog.LawSpec, values: Any) -> Any:
         return refuse("INVALID_PARAMS", expected=[p.name for p in spec.params])
     out: Dict[str, Any] = {}
     for p in spec.params:
+        if p.nullable and values[p.name] is None:
+            out[p.name] = None
+            continue
         norm = catalog.normalize(values[p.name], p.kind)
         if norm is None:
             return refuse("INVALID_PARAM_VALUE", param=p.name, value=repr(values[p.name])[:40], kind=p.kind)
@@ -45,6 +48,9 @@ def coherence_checks(spec: catalog.LawSpec, values: Dict[str, Any]) -> List[Dict
     """Validações de coerência exibidas no preview (07 §07.24): limites do catálogo, pisos constitucionais e validadores da lei."""
     checks: List[Dict[str, Any]] = []
     for p in spec.params:
+        if p.nullable and values[p.name] is None:
+            checks.append({"key": f"range:{p.name}", "ok": True, "reason": "unset_allowed", "minimum": p.minimum, "maximum": p.maximum, "value": None})
+            continue
         d = catalog.to_decimal(values[p.name])
         ok = catalog.to_decimal(p.minimum) <= d <= catalog.to_decimal(p.maximum)
         checks.append({"key": f"range:{p.name}", "ok": ok, "reason": "within_catalog_limits" if ok else "outside_catalog_limits",

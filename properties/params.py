@@ -53,6 +53,9 @@ STARS_WITHOUT_BUILDING = 1
 # ter lotes e Construtoras suficientes para a população de bots (ligar é só mudar este valor; o cenário do Bot Test o define).
 REQUIRE_LOCATION_TO_OPERATE = False
 
+# 11 §11.3: teto de posse de imóveis (lotes com título) por jogador e por empresa, padrão da lei.
+OWNERSHIP_CAP = 10
+
 # Mudança de uso (10 §21; G6, GD 2026-10-29): aprovação AUTOMÁTICA quando o zoneamento e todas as restrições permitem; custo zero configurável até haver regra monetária
 # (qualquer valor > 0 é recusado: `24` não tem natureza para ele); aprovador político entra por gancho (`register_use_change_approver`).
 USE_CHANGE_FEE_CENTS = 0

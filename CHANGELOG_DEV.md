@@ -4,6 +4,14 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Leis paramétricas, Política e Rankings institucionais (`11`, `06`, `14`)
+
+- **P1.12a:** catálogo real das leis paramétricas (`legislation/parametric.py`) e consumidores nas Empresas, orçamento, contratos e imóveis. Leis de sistemas que não existem (subsídio, teto de preço, IPTU, controle de aluguel, campanhas) ficam pendentes, fora do catálogo em vigor (D-14).
+- **P1.11:** app `politics`: calendário de 3 + 4 dias, elegibilidade, apuração com sorteio de semente registrada, segundo turno presidencial, substitutos, vacância, eleições extraordinárias, limite de mandatos, salários políticos, deposição (consequência). `06` e `11` continuam REVIEW. Ganho diário de skills e perda por inatividade não têm valor e ficam desligados (D-13); presença física na sede não é exigida porque os locais ainda não existem (D-15).
+- **P1.15b:** rankings 1, 5, 6, 8 e recordes de Empresa e de votação presidencial (`rankings/institutions.py`). Interpretações: D-16.
+
+---
+
 ## 2026-12-24 — Empresas: capacidade, inadimplência, lucro, prédio por estrela, falência e liquidação (`design/25`, `02`, `10` §16)
 
 Implementa decisões já aprovadas pelo GD (2026-11-27 e 2026-12-23). Nenhum documento mudou de estado: o `25` continua REVIEW.

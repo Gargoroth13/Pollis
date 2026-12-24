@@ -1,6 +1,6 @@
 """
 Parâmetros do Orçamento Público (design/09; 11 §11.2.1; 24 §24.16). Valores que o design não dá entram como `[PROV]` na tabela auditável.
-As LEIS (P1.12) ainda não existem: os padrões do catálogo `11` valem até lá (mesmo tratamento de salário mínimo e IR em `companies.params`).
+Teto de déficit e pisos são LEIS (`11`): as funções abaixo leem a lei em vigor; as constantes são os padrões do catálogo, usados sem lei.
 """
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Dict, FrozenSet, List
 
 from companies.params import ProvisionalRow
 from ledger.constants import Nature
+from legislation.laws import in_force_value
 
 from .constants import FLOOR_AREAS, Area
 
@@ -29,6 +30,16 @@ DEFICIT_CEILING_RANGE = (Decimal("0"), Decimal("50"))
 FLOOR_PCT: Dict[Area, Decimal] = {Area.EDUCATION: Decimal("10"), Area.HEALTH: Decimal("10"), Area.INFRASTRUCTURE: Decimal("10")}
 FLOOR_RANGE: Dict[Area, tuple] = {Area.EDUCATION: (Decimal("5"), Decimal("30")), Area.HEALTH: (Decimal("1"), Decimal("30")),
                                   Area.INFRASTRUCTURE: (Decimal("1"), Decimal("30"))}
+
+
+
+def deficit_ceiling_pct() -> Decimal:
+    return Decimal(in_force_value("deficit_ceiling", "percent", DEFICIT_CEILING_PCT))
+
+
+def floor_pct(area: Area) -> Decimal:
+    return Decimal(in_force_value(f"budget_floor_{area.value}", "percent", FLOOR_PCT[area]))
+
 
 # 09 §11 manda priorizar as obrigações já assumidas; 24 §24.9 deixa à P1.09 decidir se isso bloqueia repasses. GD 2026-10-29 (mantida): o governo só repassa o que sobra
 # depois do comprometido E das obrigações pendentes (design/09a, K3).

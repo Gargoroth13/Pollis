@@ -17,6 +17,7 @@ from django.db import transaction
 from catalog import services as catalog
 from companies import stock as company_stock
 from companies import trade
+from companies import legal
 from companies.constants import StockOperation
 from companies.models import Company, StockItem
 from ledger import obligations as ledger_obligations
@@ -238,7 +239,7 @@ class SupplyHandler(Handler):
                 if not inc.ok:
                     raise _Step(inc.code, Responsible.B, inc.detail)
                 pay = ledger.post_taxed_payment(
-                    buyer_acc, seller_acc, gross, nature=Nature.SALE, tax_rate=params.SALES_TAX_RATE, key=key,
+                    buyer_acc, seller_acc, gross, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
                     reference_kind=REFERENCE_KIND, reference_id=f"{contract.pk}:{sequence}", at=at, competence_day=due_day,
                     operation="contract_supply", explained_extra={"contract": contract.pk, "sequence": sequence})
                 if not pay.ok:

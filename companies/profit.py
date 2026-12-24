@@ -32,7 +32,7 @@ from ledger.money import percent_of
 from players.models import Player
 from players.services import ActionResult
 
-from . import finance, params
+from . import finance, legal, params
 from .constants import PROFIT_REFERENCE
 from .models import Company, ProfitDistribution
 from .services import company_account, owner_of
@@ -152,16 +152,17 @@ def distribute_profit(player_id: int, company_id: Any, amount: Any) -> ActionRes
         if refusal is not None:
             return refusal
         now = game_clock.now()
+        rate = legal.income_tax_rate()
         limit = distributable(company_id, now)
         sequence = ProfitDistribution.objects.filter(company_id=company_id).count() + 1
         key = f"{PROFIT_REFERENCE}:{company_id}:{sequence}"
         paid = ledger.post_taxed_payment(
             company_account(company_id).pk, ledger.player_account(player_id).pk, amount, nature=Nature.PROFIT_DISTRIBUTION,
-            tax_rate=params.INCOME_TAX_RATE, tax_nature=Nature.TAX_INCOME, key=key, reference_kind=PROFIT_REFERENCE,
+            tax_rate=rate, tax_nature=Nature.TAX_INCOME, key=key, reference_kind=PROFIT_REFERENCE,
             reference_id=f"{company_id}:{sequence}", at=now, actor=f"player:{player_id}", category=PROFIT_REFERENCE, operation="distribute_profit")
         if not paid.ok:
             return _refuse(paid.code, **{**paid.detail, "amount": amount})
-        tax = percent_of(amount, params.INCOME_TAX_RATE)
+        tax = percent_of(amount, rate)
         row = ProfitDistribution.objects.create(company_id=company_id, player_id=player_id, sequence=sequence, gross=amount, tax=tax,
                                                 distributable_before=int(limit.value), ledger_key=key, at=now, explained=limit.to_dict())
         return ActionResult(True, "OK", {"distribution": row.pk, "company": company_id, "gross": amount, "tax": tax, "net": amount - tax,

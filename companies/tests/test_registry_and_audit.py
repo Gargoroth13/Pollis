@@ -67,7 +67,7 @@ class AuditTests(CompanyTestCase):
 
     def test_provisional_table_covers_every_parameter(self):
         rows = {r.parameter: r for r in params.provisional_table()}
-        expected = {"initial_stars", "min_wage_per_day_cents", "wage_ceiling_per_day_cents", "income_tax_rate"}
+        expected = {"initial_stars", "min_wage_per_day_cents", "wage_ceiling_per_day_cents", "income_tax_rate", "max_companies_of_type"}
         expected |= {f"relevant_skill.{k.value}" for k in PositionKind} | {f"hirable_kinds.{t.value}" for t in CompanyType}
         expected |= {"production.producing_types", "production.units_per_work_base", "production.skill_per_level",
                      "production.specialization_per_point", "production.curve", "stock.capacity_per_star",

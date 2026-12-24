@@ -21,10 +21,11 @@ SOURCE = "GD 2026-10-14 Q3 [PROV]"
 INITIAL_STARS = 1        # estrela de uma empresa recém-fundada (02 §14; GD 2026-10-19: 1★ [PROV])
 
 # --- salário (01 §1.7; 11 §11.1.0) -------------------------------------------------------------------------------------
-# Padrões das LEIS PARAMÉTRICAS (11 §11.1). Enquanto o sistema de leis (P1.12) não existe, valem os padrões do próprio 11.
+# Padrões das LEIS PARAMÉTRICAS (11 §11.1): valem enquanto não houver lei em vigor sobre o tema. Quem aplica lê por `legal`, nunca daqui.
 MIN_WAGE_PER_DAY_CENTS = from_reais(50)           # 11 §11.1: salário mínimo, padrão R$ 50/dia
 WAGE_CEILING_PER_DAY_CENTS = None                  # 11 §11.1: teto salarial T, padrão "sem teto" (None ≠ 0)
 INCOME_TAX_RATE = Decimal("0.05")                  # 11 §11.1: imposto de renda sobre salários pagos, padrão 5%
+MAX_COMPANIES_OF_TYPE = 1                          # 11 §11.1: regulação antitruste, padrão 1 empresa do mesmo tipo por proprietário
 
 # --- skill relevante por cargo (01 §1.8: "a distribuição exata dos cargos entre as três skills será refinada" em Empresas) --
 # [PROV]: Físico = operação/produção; Inteligência = cargos intelectuais, gestão (Dono) e jurídico; Carisma = vendas.
@@ -141,6 +142,7 @@ def provisional_table() -> List[ProvisionalRow]:
                                "W: padrão da lei de salário mínimo (11 §11.1) até o sistema de leis existir", "11 §11.1 padrão"))
     rows.append(ProvisionalRow("companies", "wage_ceiling_per_day_cents", "None",
                                "T: padrão 'sem teto' (11 §11.1); None não é zero", "11 §11.1 padrão"))
+    rows.append(ProvisionalRow("companies", "max_companies_of_type", str(MAX_COMPANIES_OF_TYPE), "antitruste: padrão da lei (11 §11.1)", "11 §11.1 padrão"))
     rows.append(ProvisionalRow("companies", "income_tax_rate", str(INCOME_TAX_RATE),
                                "IR sobre salário pago (11 §11.1) até o sistema de leis existir", "11 §11.1 padrão"))
     for name, value, rule in (

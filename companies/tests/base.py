@@ -21,6 +21,8 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
     # True: o cenário é montado contratando sem caixa para a folha, como uma empresa que quebrou DEPOIS de contratar (25 §25.3 recusa contratar
     # assim). Só para testes de outro assunto; os da própria regra ligam `enforce_hiring_capacity()`.
     hiring_on_credit = False
+    # A lei antitruste (11 §11.1) permite 1 empresa de cada tipo por proprietário; os cenários de outros assuntos usam o mesmo Dono em várias.
+    antitrust_enforced = False
 
     @classmethod
     def setUpTestData(cls):
@@ -32,6 +34,10 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
         self.ledger_setup()
         WorldClock.load()
         WorldClock.objects.filter(pk=1).update(anchor_game=T0, world_processed_until=T0)   # o mundo "começa" em T0
+        if not self.antitrust_enforced:
+            relaxed = mock.patch("companies.params.MAX_COMPANIES_OF_TYPE", 100)
+            relaxed.start()
+            self.addCleanup(relaxed.stop)
         self._hiring_patch = mock.patch("companies.finance.hiring_refusal", return_value=None)
         if self.hiring_on_credit:
             self._hiring_patch.start()

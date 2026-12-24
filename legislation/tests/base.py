@@ -1,5 +1,5 @@
 from core.timeline import game_ts
-from legislation import authority, catalog, laws, preview, process, proposals, suggestions, voting
+from legislation import authority, catalog, laws, parametric, preview, process, proposals, suggestions, voting
 from legislation.audit import audit_legislation
 from legislation.constants import Status
 from legislation.models import Proposal
@@ -23,6 +23,8 @@ class LegislationBase(PlayerTestCase):
 
     def setUp(self):
         super().setUp()
+        catalog.clear_catalog()                                   # estes testes usam leis de mentira; as reais (design/11) voltam no fim
+        self.addCleanup(parametric.register)
         self.addCleanup(catalog.clear_catalog)
         self.addCleanup(preview.clear_estimators)
         self.addCleanup(authority.clear_providers)
