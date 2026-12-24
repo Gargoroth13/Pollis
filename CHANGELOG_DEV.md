@@ -4,6 +4,101 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-23 — Mandato de desenvolvimento autônomo e decisões do GD
+
+- **Merges autorizados:** #38, depois #15 a #19, #36 e #37; e os demais PRs, existentes e futuros, que estejam integralmente de acordo com o design aprovado e cumpram os critérios (testes, migrações consistentes, documentação, nenhuma regra de gameplay não autorizada). Continuam proibidos: force push, reescrita de histórico publicado, publicação externa e início oficial do Bot Test.
+- **Inadimplência:** só parcelas **efetivamente vencidas** entram na fila de pagamento; as futuras seguem os respectivos vencimentos (`25` §25.2).
+- **Devolução de capital aportado:** fora do primeiro Bot Test (`02` complemento D).
+- **Hierarquia de autoridade:** (1) decisão explícita mais recente do GD que altere deliberadamente a anterior; (2) decisões originais registradas no GitHub; (3) especificações técnicas aprovadas; (4) planejamento e fila; (5) código existente; (6) propostas dos agentes. Código, testes verdes ou PR aberto **não** aprovam mecânica; divergência corrige-se na implementação.
+- **Pendências:** acumuladas em `DECISOES_PENDENTES.md`, sem interromper o trabalho independente. Nenhum valor de gameplay é inventado para destravar implementação.
+
+---
+
+## 2026-11-27 — Decisões do GD (segunda rodada) e emendas documentais
+
+Registro das decisões e das emendas preparadas **sem implementação de gameplay**. Fonte: decisões do Game Director de 2026-11-27 (10h).
+
+- **A-05 mantida:** o Dono não ocupa vaga remunerada da própria empresa (`02` complemento A).
+- **Estrela × imóvel × Construtora — alternativa B:** 1★ opera em lote sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★; 2★–5★ exigem prédio de nível ≥ estrela (`10` §16, `02` complemento B). **Verificação da cadeia de materiais (executada sobre o catálogo do 22):** 73 produtos, 0 ciclos de receita; pacotes de obra: Simples (cimento, tábuas) cadeia 1★; Intermediário (+vidro) e Alto padrão (+aço) cadeia 2★. Para o nível k a cadeia do pacote deve ter estrela ≤ max(1, k−1) (nível 2 só Simples). Anomalias que **não** são ciclos: caneta 1★ depende de aço 2★; kit médico militar 2★ depende de suprimentos hospitalares 4★ (exigem comprar de empresa de estrela maior).
+- **Troca de produção bloqueada na inadimplência;** mesmo produto continua sem efeito ou cobrança (`25` §25.2, `02` complemento C). Taxa de troca (1%) continua **proposta**.
+- **Ordens de compra com reserva monetária:** fatia posterior ao P1.05b, obrigatória dentro do primeiro Bot Test (P1.05c no `TASK_QUEUE.md`).
+- **Distribuição de lucros no primeiro Bot Test:** natureza `PROFIT_DISTRIBUTION`, IR vigente retido na fonte (`TAX_INCOME`), empresa regular sem obrigações vencidas, reservas/compromissos e 7 dias de folha potencial [PROV], sem limite salarial, lucro distribuível auditável e separado do capital aportado. Emendas aplicadas: `02` (complemento D), `09` §6/§45.1, `11` §11.1/§11.1.0, `24` §24.8, `25` §25.3. O imposto sobre o **lucro da empresa** continua fora do primeiro Bot Test.
+- **Skills:** multiplicador salarial 1,5 [PROV] para as três skills e **não alterável por lei**; `01` passa a **FINAL — BOT TEST**; `03` permanece **REVIEW**. O conflito de cabeçalho registrado em 2026-11-27 está resolvido; `TASK.md` corrigido.
+- **Não decidido (continua proposta):** progressão 1–5★ com custos 0,5/1/2/4× e `COMPANY_UPGRADE`; mercado (imposto sobre vendedor, reserva dura, recusa de quantidade indisponível, estornos); taxa de troca; pacotes de materiais da Construtora e consumo proporcional ao progresso; cenários de dotação (R$ 25/50/100 mil, sem cenário definitivo).
+
+---
+
+## 2026-11-27 — Decisões do GD: capacidade administrativa, insolvência, falência e liquidação (`design/25`)
+
+Documento `design/25-Insolvencia-Recuperacao-Falencia-REVIEW.md`. Estado **REVIEW** pelos detalhes de integração, mas as decisões explicitamente aprovadas pelo GD são **vinculantes** e não são reabertas. Nenhuma implementação, mudança de parâmetro existente ou autorização de merge de PR de código neste registro.
+
+- **Aprovado (25.1–25.6):** capacidade administrativa flexível com eficiência decrescente E = min(1, √(C/N)), C = 10/20/40/80/160 [PROV], sem limite rígido de funcionários; estados Regular → Inadimplente → Insolvente (3 dias) → recuperação (7 dias) → falência (30 dias) [PROV]; proteção contra exploração de salários pendentes; responsabilidade limitada; prioridade salários > impostos > obrigações contratuais > empréstimos, mais antigas primeiro dentro de cada categoria; falência e liquidação auditáveis; cooldown de 30 dias acumulável por empresa falida [PROV]; histórico público; bloqueio de transferência voluntária de empresa inadimplente e janela de responsabilidade do proprietário anterior.
+- **Aprovado (25.7, F1–F10):** liquidação em até 30 dias por leilões públicos com preço mínimo de 100%/75%/50% do valor de referência nos dias 1–10/11–20/21–30 (F1/F2); sobras: terrenos e imóveis ao Município, matérias-primas, produtos e equipamentos ao estoque da União (F3); antigo proprietário e suas empresas não compram nos leilões da própria falida (F4); cooldown acumulável e janela de responsabilidade (F5/F6); reservas legítimas anteriores respeitadas (F7) e novas reservas discricionárias bloqueadas na inadimplência (F8); saldo, novas receitas e reservas liberadas entram na fila de pagamento (F9); dívidas remanescentes encerradas contabilmente com perdas registradas, sem apagar lançamentos (F10).
+- **Segunda rodada (GD, 2026-11-27):** (1) **ordem de pagamento por estado** — em operação regular, ordem cronológica das obrigações exigíveis (`24` §24.9); durante inadimplência, insolvência e liquidação, prioridades por categoria do `25` §25.4; dentro de cada categoria, as mais antigas primeiro; (2) **obrigação vencida** é a que teve o prazo de pagamento alcançado e não foi integralmente quitada; salários do Trabalho não pagos por falta de caixa são imediatamente vencidos; para contratos e empréstimos vale o vencimento contratual; obrigações futuras não caracterizam inadimplência; (3) a **troca efetiva de produção** fica bloqueada durante a inadimplência (escolher de novo o mesmo produto continua sem efeito nem cobrança).
+- **Correções documentais do PR #34 (autorizadas):** entrada do CHANGELOG movida para o topo; referência "25 §25.7" → "25 §25.8" no `TASK_QUEUE.md`; estado padronizado como `REVIEW`; emenda mínima ao `24` §24.9/R4 para a ordem por estado.
+- **Impactos verificados no Ledger (nada alterado):** ver `25` §25.8, "Impactos no Ledger verificados". Resumo: `Obligation` já representa só dívida **vencida** (compatível); a ordem por categoria exige mapear `nature` → categoria e um parâmetro de estado do devedor em `settle_obligations`; o `24` §24.9 hoje **exclui** aluguel/parcelas de contrato da criação de obrigação, o que precisa ser reconciliado com a categoria contratual/empréstimos do `25` §25.4.
+
+## 2026-11-27 — Auditoria adversarial da Onda 1 (Empresas) e correções A-02..A-05
+
+Registro documental; sem decisão de design nova. PR #36 (testes adversariais, empilhado sobre #19) e PR #37 (correções, empilhado sobre #36); **nenhum mergeado**.
+
+- **Achados confirmados por testes executados:** A-01 (empresa sem caixa contrata e produz acumulando obrigações) e A-06 (concentração de contratação/folha) — a resolução estrutural pertence ao `design/25` (PR #34, decisões aprovadas vinculantes); **sem solução temporária**. A-02 (bônus de suporte multiplicado por demissão/recontratação), A-03 (Trabalho aceito sem insumo sob concorrência), A-04 (salário novo à frente de obrigação mais antiga), A-05 (Dono em vaga remunerada própria) — corrigidos no #37, com os testes que demonstravam o exploit convertidos em regressões.
+- **Interpretações técnicas para confirmação do GD** (no #37): A-02 vale no Trabalhar (vagas usadas no dia contam mesmo após demissão; substituto contratável); A-04 é regra genérica de fila por competência para todo pagador `PENDING` (o `design/25` §25.4 a refina por categoria, o que exige emenda do `design/24` §24.9/R4 e decisão sobre naturezas, §24.8); A-05 proíbe só dentro da mesma empresa.
+- **Pontos de integração 24 × 25 registrados** (comentário no #34): categoria de prioridade da obrigação, lista fechada de naturezas, definição operacional de "obrigação vencida", episódio de inadimplência.
+- **Verificação do #37:** PostgreSQL 16 e SQLite, suíte completa 1505 OK (SQLite: 16 pulados que exigem PostgreSQL); concorrência 3× no PostgreSQL.
+
+---
+
+## 2026-11-27 — Consolidação: merges de #12, #14 e #32 na `main`
+
+Autorização do Game Director (2026-11-27): merges na ordem #12 → #14 → #32, com merge commits, sem rebase nem force push.
+
+- **Ordem e commits na `main`:** `ee185c2` (PR #12), `4be2bf6` (PR #14, base religada de `dev/p1.02-inventario` para `main` após o #12, sem alterar commits), `b1ed17a` (PR #32). Para o #32 a `main` foi trazida à branch por merge commit (`798c521`); conflitos só de documentação e `INSTALLED_APPS`, resolvidos mantendo os dois lados; nenhum conflito de mecânica.
+- **Validação por etapa (PostgreSQL 16 e SQLite, suíte completa):** após #12: 998 testes; após #14: 1034; após #32 (merge commit): 1285; `main` final: **1287** (inclui o teste permanente `rankings/tests/test_qol_autoconsumption.py`). Todos OK (SQLite: 16 skipped, testes só de PostgreSQL; PostgreSQL: 0 skipped). `manage.py check` e `makemigrations --check`: sem pendências. Migrações aplicadas em banco novo (PostgreSQL e SQLite), `sync_catalog`/`check_catalog` (integridade OK; 2 pendências de design conhecidas do catálogo) e `audit_ledger`/`audit_inventory`/`audit_rankings` sem achados (em banco vazio; a cobertura das auditorias com dados está nos testes de cada app).
+- **Estado dos sistemas:** Inventário e Auto-consumo integrados; Rankings: só a fatia 1 de 5 (P1.15a). `design/14` continua **FINAL — BOT TEST** (implementação parcial; as demais categorias seguem explicitamente pendentes), por isso não foi marcado IMPLEMENTED.
+- **Decisão do GD registrada:** créditos a receber seguem valorados pelo valor bruto nominal; riscos residuais da auditoria do #32 aceitos para o primeiro Bot Test.
+- **Conflito entre documentos, registrado e não resolvido:** os cabeçalhos de `design/01-skills.md` e `design/03-escolas.md` dizem **REVIEW**, mas `TASK.md` os lista entre os documentos **FINAL — BOT TEST**. Nenhum dos lados foi alterado; aguarda decisão do GD sobre qual vale.
+- **Achado de integração (fora da main):** na pilha de PRs #15–#31 juntada com a main, dois testes de `budget.tests.test_concurrency` (#27) falham desde 2026-11-03 também sem a main: o relógio de teste fixo (`use_clock`, variável de contexto) não chega às threads de `run_together`, que usam o relógio real, e o período orçamentário de 30 dias do relógio real passou de 691 para 692. É fragilidade de teste, não de código de jogo; correção (executar cada thread numa cópia independente do contexto; só código de teste) autorizada pelo GD em 2026-11-27 e aberta no PR #35, sem merge.
+- **Pendências herdadas do P1.01 em `TASK_QUEUE.md`:** as notas de P1.04, P1.05 e P1.07 foram corrigidas: os quatro GAPs (`MATRIZ_STARS`, `PRODUCTION_QUANTITIES`, `COMMERCIAL_USES`, `FINISHINGS`) estão resolvidos desde a P0.02.
+
+## 2026-11-27 — P1.15a — auditoria final de integração: checkpoints/varredura de QoL neutros para hooks de acesso
+
+Auditoria final do PR #32 antes do merge (sem merge, rebase ou force push). Achado **MAJOR** na integração com a #14 (Auto-consumo, hook de acesso): os checkpoints do catch-up e a varredura `sync_player_until` rodavam também os hooks de acesso nos instantes de referência, de modo que **a presença do ranking de QoL mudava o resultado do jogo** (probe com a #14 integrada, jogador ocioso 20 h com Auto-consumo e 40 sucos: sem o ranking, 2 consumos e internação em 1791300000; com o ranking, 12 consumos e internação em 1791306000), contra design/14 §14.11 ("o ranking não deve alterar QoL") e CLAUDE.md §12. Correção mínima: `_catch_up` divide só os **ciclos**; os hooks de acesso rodam uma vez, no acesso real; `sync_player_until` não roda hooks. Testes de regressão independentes da #14 (hook de acesso que altera o estado): chamadas só no acesso real e resultado idêntico com e sem checkpoints; ambos derrubam a mutação que restaura o comportamento antigo. Nenhuma decisão de design alterada.
+
+- **Integração (após os merges de #12 e #14):** teste permanente `rankings/tests/test_qol_autoconsumption.py` — dois jogadores idênticos, um levado com checkpoints e varredura das snapshots de QoL e outro sem; o estado final (Nutrição, saúde, hospitalização, estoque, movimentos de auto-consumo) tem de ser idêntico. Verificado por mutação (hooks de acesso nos checkpoints → 2 falhas).
+
+## 2026-11-06 — P1.15a — fairness do processador da outbox, retenção decidida, documentação
+
+Revisão do Game Director sobre o PR #32 (sem merge, rebase ou force push; base inalterada; lote #12 + #14 independente).
+
+- **Starvation corrigido:** `process_pending` escolhia os `max_players` jogadores de menor id de evento, então jogadores com eventos problemáticos podiam ocupar todas as vagas para sempre. Agora: escalonamento **menos recentemente tentado primeiro** (`next_candidates`, ordem `(última falha NULL primeiro, menor id)` com o carimbo real `attempted_wall_at`, migração `0005`), rodízio entre jogadores com falha e reivindicação por jogador com `SKIP LOCKED` (vários workers não esperam nem repetem o jogador que outro trata). A falha continua pendente/retentável e bloqueia só os eventos posteriores do próprio jogador.
+- **Testes:** `FairnessTests` (inclui o cenário `max_players=2`: dois jogadores com falha + um saudável processado sem corrigir os primeiros; depois a falha sai e tudo é recuperado em ordem), e `OutboxFairnessConcurrencyTests` em PostgreSQL (vários workers com lote pequeno; jogador preso por outro processador é pulado).
+- **Retenção:** decisão do GD — eventos processados mantidos sem poda durante o Bot Test; pendentes/com falha nunca removidos por limpeza automática. Registrado em `design/14a` §3.6 que uma poda futura precisa preservar a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`. Nada implementado.
+- **Passada imediata:** documentação corrigida — `transaction.on_commit()` a executa no mesmo fluxo síncrono após o commit (não é worker assíncrono); worker dedicado e tick são os mecanismos de segundo plano. `ACTIVITY_INLINE_PROCESSING` mantido como está.
+
+## 2026-11-04 — P1.15a — outbox durável da atividade, créditos a receber detalhados, instrumentação de produção
+
+Decisões do Game Director de 2026-11-04 aplicadas no PR #32 (branch `dev/p1.15a-rankings-nucleo`; **sem merge**, sem rebase, sem force push). O lote #12 + #14 segue separado, aguardando autorização independente.
+
+- **Outbox de atividade (`ActivityEvent`, migração `0004`):** gravada **na mesma transação** da ação por um gravador transacional novo do Action Registry (`register_action_recorder`; falha do gravador desfaz a ação; recusas não geram evento; jogadores e bots pelo mesmo registro). Processador `rankings/outbox.py`: trava da linha do jogador, ordem `(at, id)`, savepoint por evento (sequência + marcação atômicas), falha deixa o evento pendente e para o jogador naquele evento, idempotente, recuperável. Passada imediata pós-commit, tick de 10 min do mundo e `manage.py process_activity_outbox`. O observer genérico permanece (integrações não críticas) e **não** é mais o caminho da atividade. Auditoria: pendentes, erros, mais antigo, atraso, evento processado não refletido.
+- **Créditos a receber:** valor **nominal** confirmado (sem solvência/provisão); detalhamento separa saldo, créditos a receber e obrigações a pagar, com regras condicionais de chave estável; página mostra as três linhas e a nota.
+- **Instrumentação:** `core/instrument.py` (`QueryCounter` via `connection.execute_wrapper`) substitui `CaptureQueriesContext` no runtime de QoL; teste garante que nenhum código de produção importa `django.test`.
+- **Teste de custo do registro** mantém o isolamento dos checkpoints; `CheckpointCostTests` mede o custo do checkpoint de QoL (0 / ≈8 / ≈14–15 consultas por 0 / 1 / 2+ referências atravessadas).
+- **Custos medidos** (PostgreSQL 16, `rankings/tests/bench_outbox.py`): gravador +1 consulta/+0,3 ms por ação; com passada imediata +11 consultas/+3,1 ms; processador ≈ 324 eventos/s (1 evento por jogador) e ≈ 581 eventos/s (atraso de 100 por jogador). Detalhes em `design/14a` §3.6.
+- **Riscos/pendências registrados:** sem poda dos eventos processados (cresce 1 linha por ação; política de retenção depende de decisão e medição); evento envenenado segura a sequência do jogador até correção (visível na auditoria); a ordem é por jogador, não global. `[PROV]`: `ACTIVITY_*` em `rankings/params.py`.
+
+## 2026-11-03 — P1.15a (fatia 1) — Rankings (app `rankings`)
+
+Implementa parte do `design/14` (FINAL — BOT TEST) sem alterar a mecânica. Branch `dev/p1.15a-rankings-nucleo`, **baseada diretamente na `main`** (independente da pilha). **Não mergeada; aguarda revisão e autorização do Game Director.** O `14` continua FINAL — BOT TEST até integrar e validar na `main`. Detalhes: `design/14a-rankings-PROPOSTA.md`.
+
+- **Ativos:** (1) patrimônio líquido, (4) QoL por snapshots, (7) contribuinte 30 dias, (10) conta mais antiga, (11) tempo ativo (sequência atual), (12) recorde de patrimônio, (14) recorde de tempo ativo; (15) interface do recorde presidencial, sem chamador.
+- **Pendentes de fonte (explícitos, sem dados inventados):** Maior empresa (2), produção (3), empregador (6), escola (8), organização (9), recorde de empresa (13). **Fora do Bot Test:** influência política (5).
+- **Decisões do GD (2026-11-03) aplicadas no PR #32:** (D1) snapshots de QoL a cada 1 h parametrizado, últimas 24 COMPLETE, COMPLETE só com todos os elegíveis no mesmo `reference_at`, INCOMPLETE preserva a última COMPLETE, métricas e testes de concorrência; (D2) patrimônio = saldo bruto + créditos a receber − obrigações a pagar; (D3) imposto retido sobre remuneração atribuído ao jogador beneficiário (por natureza + transação/referência), demais impostos à conta pagadora; (D4) tempo ativo ao vivo pela sequência corrente ativa (< 72 h), histórico pela melhor.
+- **Recorde de patrimônio confiável:** `ledger/hooks.py` (extensão pequena, sem alterar regra monetária): gancho de fim de operação, uma vez por operação completa, com o estado final, dentro da transação; `NetWorthCandidate` durável + retry horário; falha total desfaz a operação. A varredura diária virou reconciliação.
+- **Ganchos genéricos novos:** `players.registry.register_action_observer`, `players.hooks.register_checkpoint` (catch-up dividido só quando há checkpoint; equivalência testada) e `players.services.sync_player_until`.
+- **Limitação registrada:** a falha do observer de ação preserva a ação mas o log não recupera a ação perdida na sequência de atividade; solução durável (outbox) proposta em `design/14a` §3.6, aguardando o GD.
+- Nenhum dinheiro é criado ou movido pelos Rankings (testado).
+
 ## 2026-10-20 — P1.04c — Produção e estoque empresarial (`design/02` §5-8, §11.1, §13, §18-20; `22`)
 
 Terceira fatia de P1.04. Branch `dev/p1.04c-producao-estoque`, empilhada sobre o PR #16 (P1.04b); PR próprio; **não mergeado**. Nenhuma parte do Bot Test foi removida ou adiada; o que depende de outro sistema (terreno da Matriz, materiais operacionais, estrelas por upgrade) tem ponto de integração explícito e recusa clara, nunca valor inventado.
