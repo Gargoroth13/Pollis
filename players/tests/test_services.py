@@ -3,8 +3,10 @@ from unittest import mock
 from django.db import IntegrityError, transaction
 
 from accounts.models import Usuario
+from core.prepared import update_row
 from core.ticks import registry
 from core.timeline import TickKind
+from players import services
 from players.models import Player, QolEffect
 from players.rules import Action
 from players.services import (EffectSpec, apply_temporary_effect, change_health, consume_food, create_player,
@@ -78,6 +80,10 @@ class AtomicityTests(PlayerTestCase):
             real_save(instance, *args, **kwargs)
             raise RuntimeError("falha depois de gravar")
 
+        def update_then_fail(instance, fields=None):                    # o outro caminho de gravação do jogador (core.prepared)
+            update_row(instance, fields)
+            raise RuntimeError("falha depois de gravar")
+
         calls = {
             "perform_action": lambda pk: perform_action(pk, Action.WORK),
             "consume_food": lambda pk: consume_food(pk, 10),
@@ -89,7 +95,7 @@ class AtomicityTests(PlayerTestCase):
                 player = self.new_player(f"atomic_{name}")
                 self.clk.advance(seconds=3 * CYCLE)                     # catch-up pendente
                 before = Player.objects.get(pk=player.pk)
-                with mock.patch.object(Player, "save", save_then_fail):
+                with mock.patch.object(Player, "save", save_then_fail), mock.patch.object(services, "update_row", update_then_fail):
                     with self.assertRaises(RuntimeError):
                         call(player.pk)
                 after = Player.objects.get(pk=player.pk)
