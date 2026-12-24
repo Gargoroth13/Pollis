@@ -13,6 +13,7 @@ Preparar o **primeiro Bot Test**. Estado em 2026-12-24: a maior parte dos sistem
 
 | Próximo passo | Depende de |
 |---|---|
+| **Comida no começo do mundo e saída da hospitalização por fome: sem isto a economia para no 1º dia** | D-20 |
 | Integrar o Mercado (PR #45, rascunho) e fazer as ordens de compra (P1.05c) | D-02 |
 | Progressão de estrelas (P1.04f) | D-01 |
 | Militar P1.17b (treinamento, ações, combate) | D-07, D-08 |

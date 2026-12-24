@@ -37,4 +37,4 @@ class Command(BaseCommand):
             connection.creation.destroy_test_db(original, verbosity=0)
         if o["out"]:
             Path(o["out"]).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
-        self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
+        self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "hardship", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
