@@ -4,18 +4,23 @@ O Bot é travado (`SELECT ... FOR UPDATE`, PostgreSQL) e a avaliação confere o
 21 §21.4). A criação serializa pela linha da execução. Em SQLite o banco serializa as escritas; as propriedades marcadas `CROSS_ROW` só valem em PostgreSQL.
 A remoção de uma trava só é detectada parcialmente (temporização): a segunda defesa é a restrição única (`bot_unique_index_per_run`, `botdecision_unique_eval`).
 """
+import threading
 import unittest
 
 from django.db import connection
 from django.test import TransactionTestCase
 
-from bots import population, runner
+from bots import population, runner, scheduler
 from bots.models import Bot, BotActionLog, BotDecisionLog
 from bots.policy import Decision
+from catalog.loader import sync_catalog
 from core.clock import ManualClock, use_clock
 from geography.balance import get_scenario
 from geography.generator import generate_world
 from geography.tests.base import SMALL
+from inventory import services as inventory
+from inventory.constants import Operation
+from ledger import services as ledger
 from ledger.tests.test_scenario_concurrency import run_together
 from players.tests.base import T0
 
@@ -58,6 +63,39 @@ class BotConcurrencyTests(TransactionTestCase):
             self.assertEqual(b.eval_count, 1)
             self.assertEqual(BotDecisionLog.objects.filter(bot=b).count(), 1)
             self.assertEqual(BotActionLog.objects.filter(bot=b).count(), 1)
+
+    def test_workers_split_the_due_bots_without_overlap_or_gap(self):
+        bots = {population.create_bot(self.run_).pk for _ in range(7)}
+        Bot.objects.update(next_eval_at=self.clk.now())
+        slices = [set(scheduler.due(self.clk.now(), run_id=self.run_.pk, shard=(i, 3))) for i in range(3)]
+        self.assertEqual(set().union(*slices), bots)
+        self.assertEqual(sum(len(s) for s in slices), 7)
+
+    @CROSS_ROW
+    def test_two_bots_acting_on_each_other_at_the_same_time_never_deadlock(self):
+        """A trava do próprio Bot/jogador não pode ficar aberta durante a ação: A→B e B→A travariam um ao outro."""
+        sync_catalog()
+        ledger.create_scenario("t", {"player": 10_000_00})
+        self.assertTrue(ledger.activate_scenario("t", ("player",)).ok)
+        pair = [population.create_bot(self.run_) for _ in range(2)]
+        for b in pair:
+            self.assertTrue(inventory.credit(b.player_id, "bread", ROUNDS, operation=Operation.PURCHASE, origin="t", key=f"g{b.pk}", reference_kind="t", reference_id=b.pk).ok)
+
+        both = threading.Barrier(2)
+
+        class SendTo:
+            model_version = "scripted"
+
+            def __init__(self, other):
+                self.other = other
+
+            def decide(self, observation, mask, rng):
+                both.wait(10)                                  # os dois já observaram (e já soltaram as travas da observação) antes de qualquer um agir
+                return Decision("send_item", {"recipient": self.other, "product": "bread", "quantity": 1})
+        for _ in range(ROUNDS):
+            Bot.objects.update(next_eval_at=self.clk.now())
+            jobs = run_together(*(self.at_clock(lambda a=a, b=b: runner.evaluate(a.pk, SendTo(b.player_id))) for a, b in (pair, pair[::-1])))
+            self.assertEqual([j.result["result"] for j in jobs], ["OK", "OK"], [j.error for j in jobs])
 
     @CROSS_ROW
     def test_concurrent_creation_passes_never_exceed_the_slots_or_duplicate_an_index(self):

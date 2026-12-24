@@ -6,9 +6,10 @@ cooldowns e requisitos normais.
 from __future__ import annotations
 
 import random
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from django.db import transaction
+from django.db.models import F
 
 from . import params
 from .constants import BotStatus, WakeReason
@@ -28,11 +29,14 @@ def next_eval_at(rng: random.Random, now: int, acted: bool) -> int:
     return now + interval(rng, params.EVAL_AFTER_ACTION_SECONDS if acted else params.EVAL_IDLE_SECONDS)
 
 
-def due(now: int, limit: Optional[int] = None, run_id: Optional[int] = None) -> List[int]:
-    """Ids dos Bots ativos cuja avaliação venceu, do mais atrasado ao mais recente (desempate por id: determinístico)."""
+def due(now: int, limit: Optional[int] = None, run_id: Optional[int] = None, shard: Tuple[int, int] = (0, 1)) -> List[int]:
+    """Ids dos Bots ativos cuja avaliação venceu, do mais atrasado ao mais recente (desempate por id: determinístico). `shard` = (i, n): só a fatia i de n."""
+    index, total = shard
     qs = Bot.objects.filter(status=BotStatus.ACTIVE.value, next_eval_at__lte=now)
     if run_id is not None:
         qs = qs.filter(run_id=run_id)
+    if total > 1:
+        qs = qs.annotate(slice=F("pk") % total).filter(slice=index)
     qs = qs.order_by("next_eval_at", "id").values_list("pk", flat=True)
     return list(qs[:limit] if limit else qs)
 
