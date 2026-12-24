@@ -26,6 +26,7 @@ from .constants import (COUNTS_IN_C_S, REMUNERATION_NATURES, Nature, Policy, Req
 from .models import Account, Obligation, RemunerationCounter, RemunerationRequest
 from .money import (amount_problem, canonical_rate, competence_day_of, percent_of, tax_rate_problem,
                     tax_territory_problem)
+from . import hooks
 from . import obligations as obligations_mod
 from . import services as ledger
 
@@ -232,6 +233,7 @@ def sort_key(r: RemunerationRequest) -> Tuple:
     return (political, r.competence_day, r.earned_at, r.payer_id, r.nature, r.reference_kind, r.reference_id, r.key)
 
 
+@hooks.as_operation
 def liquidate_remuneration(*, batch: str, at: Optional[int] = None, keys: Optional[Iterable[str]] = None) -> ActionResult:
     """
     Processa, em UM lote atômico, todos os pedidos SUBMITTED (ou só `keys`). Cada pedido vê os contadores deixados pelos
@@ -294,9 +296,19 @@ def _process(req: RemunerationRequest, position: int, batch: str, at: int, count
     outcome: str
     paid = pending = 0
     obligation = None
+    # FILA (24 §24.9: competência mais antiga primeiro; A-04): quem declara PENDING e já deve de competência anterior ou igual
+    # primeiro quita o que o caixa permite, na ordem; só o que sobrar paga o pedido novo. Se ainda restar dívida mais antiga
+    # em aberto, o pedido novo NÃO passa na frente: vira obrigação, atrás das demais.
+    queued = False
+    if recognized and policy == Policy.PENDING and obligations_mod.has_open_until(req.payer_id, req.competence_day):
+        settled = obligations_mod.settle_obligations(req.payer_id, batch_key=f"queue:{req.key}", at=at)
+        if not settled.ok:
+            raise ledger._Refuse(settled)
+        queued = obligations_mod.has_open_until(req.payer_id, req.competence_day)
+        explained["queue"] = {"older_settled": settled.detail["total_gross"], "older_still_open": queued}
     if recognized == 0:
         outcome = "NO_ROOM"
-    elif ledger.available_of(req.payer_id) >= outflow:
+    elif not queued and ledger.available_of(req.payer_id) >= outflow:
         pay = ledger.post_taxed_payment(
             req.payer_id, payee.pk, recognized, nature=nature, tax_rate=req.tax_rate,
             territory=ledger.territory_from_str(req.tax_territory), tax_nature=Nature.TAX_INCOME,

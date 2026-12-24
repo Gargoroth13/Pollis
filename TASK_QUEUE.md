@@ -202,7 +202,7 @@ Implementar a estrutura central de `22`.
 
 **Entregue:** app `catalog` (`Product`, `Recipe`, `RecipeInput`, `FoodProfile`; ids estáveis; `sync_catalog`/`check_catalog`; consultas derivadas; integridade com erro x pendência de design). O `22` atual é **incompleto**: só entrou o que ele declara; lacunas e pendências em `CHANGELOG_DEV.md` (2026-10-11). Valores não especificados (quantidades, rendimento, Nutrição, intensidade de QoL, estrelas das Matrizes) ficam `NULL`, **distintos de zero**, e quem os usa recusa com `UNSPECIFIED_DESIGN_VALUE`.
 
-## [x] P1.02 — Inventário  *(implementado em 2026-10-18, branch `dev/p1.02-inventario`; PR #12 aberto; aguarda revisão e autorização do GD)*
+## [x] P1.02 — Inventário  *(implementado em 2026-10-18; PR #12 mergeado em `main` em 2026-11-27)*
 
 **Depende de P0.07.**
 
@@ -210,7 +210,7 @@ Implementar a estrutura central de `22`.
 
 Implementar `05`.
 
-## [x] P1.02a — Auto-consumo de alimentos  *(implementado em 2026-10-19, branch `dev/p1.02a-auto-consumo`, PR empilhado sobre o #12; aguarda revisão e autorização do GD; obrigatório no primeiro Bot Test; regra em `design/04` §16)*
+## [x] P1.02a — Auto-consumo de alimentos  *(implementado em 2026-10-19; PR #14 mergeado em `main` em 2026-11-27; obrigatório no primeiro Bot Test; regra em `design/04` §16)*
 
 Implementar o §16 integralmente: o jogador habilita o Auto-consumo no Inventário e escolhe um alimento preferido; quando `Nutrição < 10`, durante o processamento lazy, o sistema consome automaticamente (1º alimento preferido, se houver; 2º o alimento disponível de menor ganho de Nutrição), repete enquanto Nutrição < 10 e houver alimento elegível, para ao atingir/ultrapassar 10, não faz nada sem alimento elegível, usa exatamente as regras do consumo manual (sem bônus) e o efeito de Comida substitui o anterior. Sem verificação contínua por jogador.
 
@@ -232,7 +232,7 @@ Criar registro compartilhado das ações de jogo, com requisitos, custos, alvos 
 
 > **Herdado do P1.03:** Trabalho sem emprego continua permitido hoje (P0.04). Empresas deve acrescentar emprego/contexto de atividade via provedor de bloqueio e `ActivityContext`, usando o Action Registry existente (sem caminho paralelo). Decisão do GD (2026-10-12) em `CHANGELOG_DEV.md`.
 
-> **Pendências herdadas do P1.01 (decisões do GD antes de implementar; consultar antes de escolher `[PROV]`):** `GAP_FINISHINGS_UNDEFINED`, `GAP_OPERATIONAL_MATERIALS_UNDEFINED`, `GAP_MATRIZ_STARS_UNDEFINED`, `GAP_PRODUCTION_QUANTITIES_UNDEFINED`, `GAP_COMMERCIAL_USES_UNDECLARED`. A produção deve consultar `catalog.services.check_production_ready` e **recusar** enquanto houver `UNSPECIFIED_DESIGN_VALUE`. Ver `CHANGELOG_DEV.md` (2026-10-11).
+> **Pendências herdadas do P1.01 — conferidas em 2026-11-27:** `GAP_FINISHINGS_UNDEFINED` (Q7), `GAP_MATRIZ_STARS_UNDEFINED`, `GAP_PRODUCTION_QUANTITIES_UNDEFINED` e `GAP_COMMERCIAL_USES_UNDECLARED` foram **resolvidas na P0.02** (decisões Q3–Q8 do GD, 2026-10-14, com valores `[PROV]` calibráveis; `CHANGELOG_DEV.md`, 2026-10-15) e saíram de `KNOWN_GAPS`. Segue como limitação conhecida aprovada (Q10) `GAP_OPERATIONAL_MATERIALS_UNDEFINED`. A produção continua consultando `catalog.services.check_production_ready`, que recusa enquanto houver `UNSPECIFIED_DESIGN_VALUE`.
 
 **Decisão do GD (2026-10-15):** os produtos militares do Exército são produzidos por empresas **Industrial / Produção** (usar `catalog.services.producer_sector_of`); permanecem distintos dos produtos improvisados da milícia.
 
@@ -253,14 +253,23 @@ Implementar `02` utilizando `22` como fonte de produtos/receitas. **Fatias** (or
 
 **Depende de P0.07.**
 
-- **[x] P1.05a — Transparência de Mercado** (branch `dev/p1.05a-transparencia-mercado`, PR empilhado sobre o #19; `CHANGELOG_DEV.md`, 2026-10-22): app `market` com histórico imutável (`record_sale`, ponto único de integração), agregados diários, estatísticas, custos da empresa e auditoria (`17`).
-- **[ ] P1.05b — Mecanismo do Mercado** (Varejo/preço, Mercado de Jogadores, compra entre empresas, taxas, oferta): **bloqueada por decisão do GD** — lacunas 1–6 em `design/17a-mercado-PROPOSTA.md` (não definido em nenhum documento; `05` §22). Ao decidir: ligar pagamento + `record_sale` + estoque na mesma transação e registrar o provedor de oferta.
-
-> **Pendências herdadas do P1.01:** `GAP_BASE_PRICE_UNDEFINED`, `GAP_PRODUCTION_QUANTITIES_UNDEFINED`, `GAP_COMMERCIAL_USES_UNDECLARED` (`CHANGELOG_DEV.md`, 2026-10-11).
+> **Pendências herdadas do P1.01 — conferidas em 2026-11-27:** `GAP_BASE_PRICE_UNDEFINED`, `GAP_PRODUCTION_QUANTITIES_UNDEFINED` e `GAP_COMMERCIAL_USES_UNDECLARED` foram resolvidas na P0.02 (Q3–Q8; preço-base `[PROV]` como referência, não preço de mercado). O mecanismo de preço, ofertas e taxas do Mercado segue em aberto (seis lacunas em `design/17a` §2, proposta que existe só no PR #20, ainda fora da `main`).
 
 Implementar mercado e estatísticas de `17`.
 
-## [~] P1.06 — Escolas e universidades
+## [ ] P1.05c — Ordens de compra com reserva monetária  *(decisão do GD em 2026-11-27: fatia posterior ao P1.05b, **obrigatoriamente dentro do escopo do primeiro Bot Test**)*
+
+**Depende de P1.05b e de P0.07 (retenção genérica, `24` §24.10).** Mecanismo recomendado: o comprador publica a ordem e o dinheiro fica retido; o vendedor atende por ação explícita; sem motor automático de casamento. Reserva conta como comprometida na checagem de folha do `25` §25.3; novas reservas discricionárias ficam bloqueadas na inadimplência (`25` F8). Detalhes na consolidação da Etapa 3 do GD; confirmar parâmetros antes de implementar.
+
+## [ ] P1 — Distribuição de lucros do Dono  *(decisão do GD em 2026-11-27; `02` complemento D)*
+
+Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na fonte, só empresa regular sem obrigações vencidas, reservas e sete dias de folha potencial preservados [PROV], sem limite salarial, lucro distribuível auditável (capital aportado não é lucro). **Dependências:** cálculo de folha potencial do `25` §25.8; compromissos futuros do `18`; emenda do `24` §24.8 já registrada no texto. Não iniciar antes da prioridade vigente.
+
+## [ ] P1 — Estrela × imóvel × Construtora (alternativa B)  *(decisão do GD em 2026-11-27; `10` §16)*
+
+1★ opera em lote sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★; 2★–5★ exigem prédio de nível ≥ estrela. Implementar junto da localização das empresas (P1.07c) e com teste de catálogo da cadeia de materiais.
+
+## [ ] P1.06 — Escolas e universidades
 
 **Depende de P0.07 se houver custos.** Proposta e lacunas: `design/03a-escolas-PROPOSTA.md`.
 
@@ -273,7 +282,7 @@ Implementar mercado e estatísticas de `17`.
 
 > **Herdado do P0.06/P0.06.1:** a localização do jogador (lote atual) e a viagem já existem (`travel`). Este bloco precisa do vínculo de **residência/moradia** (`05` "Residência ativa"), distinto da localização, de que dependem moradia/QoL estrutural. Ver `CHANGELOG_DEV.md` (2026-10-06).
 
-> **Pendência herdada do P1.01:** `GAP_FINISHINGS_UNDEFINED` (Acabamentos da Construtora; `CHANGELOG_DEV.md`, 2026-10-11).
+> **Pendência herdada do P1.01 — conferida em 2026-11-27:** `GAP_FINISHINGS_UNDEFINED` foi resolvida na P0.02 (Q7: não existe produto Acabamentos; a Construtora usa Tábuas e Vidro diretamente).
 
 Implementar `10`, em etapas (lacunas em `design/10a`):
 
@@ -333,9 +342,9 @@ Implementar o padrão arquitetural de `20` para fórmulas compostas.
 
 Implementar `12`.
 
-## [ ] P1.15 — Rankings
+## [~] P1.15 — Rankings
 
-Implementar `14`.
+Implementar `14`. Fatia 1 (P1.15a) implementada e **integrada na `main`** (PR #32, 2026-11-27); as fatias 2–5 continuam pendentes. Restam: fatia 2 (empresa/empregador/produção/recorde de empresa, após #15–#17), 3 (escola, #21), 4 (organização, P1.17), 5 (recorde presidencial, P1.11) A sequência de atividade usa outbox durável (implementada e integrada, PR #32; eventos processados mantidos sem poda durante o Bot Test — decisão do GD; reavaliar após as medições, preservando a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`). QoL: implementada por snapshots (PR #32, integrada).
 
 ## [ ] P1.16 — Sitemap / UI shell
 
@@ -458,23 +467,7 @@ Ajustar arquitetura, recompensa, exploração e memória com base nos dados reai
 - sistemas judiciais completos;
 - outras extensões explicitamente marcadas como FUTURO nos documentos.
 
----
 
-## Decisões pendentes do Game Director — organizadas por etapa (2026-10-25)
+## [ ] P1 — Capacidade administrativa e insolvência empresarial (design 25, REVIEW)
 
-> Organizadas a pedido do GD (2026-10-24). **Bloqueia** = a próxima implementação da etapa não pode ser concluída sem a resposta;
-> **Provisória** = segue com `[PROV]`/solução técnica registrada, sem comprometer a correção. Nada aqui reduz o escopo do Bot Test.
-
-| Etapa | Pendência | Situação |
-|---|---|---|
-| P1.07b (feita) | G9 — moradia inicial | **Resolvida** pelo texto do design (`04` §24, `10` §14): ausência de residência ativa |
-| P1.07b (feita) | H8 — voltar à moradia inicial por escolha (`set_residence` nulo) | Provisória: permitido; GD pode vetar |
-| P1.06d | Quais residências contam na capacidade de escola (`03a` decisão 1) | Provisória (provedor de residências só é ligado em P1.06d) |
-| **P1.07d** | G5 e G6 | **Decididas (GD 2026-10-29) e implementadas.** Específicos: conversão de prédio construído na mudança de uso; confirmar `BOT_TEST_ZONING` no cenário (`design/10a` §13) |
-| P1.07c / Bot Test | **G12** tipo de terreno de lote rural | **Decidida (GD 2026-10-29):** regra A; lote com depósito também produz os comuns; provedor substituível para a opção B futura. Cadeia agro/madeira (P1.05b, Industrial Alimentícia) pode ser retomada |
-| Antes de ligar os bots | G1 — quem abre leilões e quando | **GD 2026-10-29:** ferramenta de sistema/Dev até o cenário e os ocupantes de cargo serem definidos; não bloqueia. G2 (arrematante sem fundos): provisória (invalida) |
-| P1.09 (Orçamento) | Destino/natureza do custo fixo de troca de produção (`24`); IR 5% até haver leis | Provisória |
-| P1.06b–d (Escolas) | 13 decisões de `03a` (professores, mensalidade, diplomas, capacidade) | Provisória; P1.06b só começa com as decisões 3–6 |
-| P1.05b / P1.04f | Mecanismo do Mercado (`17a`, lacunas 1–6); permissões de compra entre empresas de Serviços/Construtora/Financeira | **Bloqueiam** P1.05b e P1.04f (seguem paradas) |
-| Empresas (geral) | Unidade do salário (por Trabalho × por dia); mapeamentos posição → skill/tipo `[PROV]`; lacunas 1–8 de progressão de estrelas (`02a`); capacidade/qualidade/curva de estoque `[PROV]`; fórmulas de Engenheiro/Advogado e alvo do Advogado; Dono se contratar; obra sem lote/cancelar obra; materiais de construção | Provisórias |
-| P1.12 (Leis) | Gancho de lei antitruste; elegibilidade de lance (`register_eligibility`); imposto de propriedade | Provisórias |
+Escopo do primeiro Bot Test: retornos decrescentes por capacidade administrativa, estados financeiros, proteção contra exploração de salários pendentes, recuperação, falência, liquidação e cooldown. Dependências: Empresas, Ledger, Contratos, Mercado, Imóveis, Action Registry e ticks; integrações com Rankings e Histórico do Mundo. Fechar as pendências do 25 §25.8 (as decisões F1–F10 do §25.7 já estão aprovadas) com o GD antes de implementar as partes afetadas. Não interromper a auditoria e consolidação dos PRs existentes; definir posição exata na fila após a análise de dependências. Não tratar como concluído.
