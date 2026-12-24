@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, Optional
 
 from core import audits, clock as game_clock, experimental, ticks
 
-from . import indicators, learning, monitor, population, runner, scenario, shocks
+from . import behaviour, indicators, learning, monitor, population, runner, scenario, shocks
 from .constants import BotStatus
 from .models import Bot, BotDecisionLog, BotRun
 from .policy import HybridPolicy
@@ -73,5 +73,5 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
     return {"bots": Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).count(), "decisions": evaluated, "errors": errors, "seconds": round(seconds, 1),
             "decisions_per_second": round(evaluated / seconds, 2) if seconds else None,
             "latency_ms": percentiles(latency), "series": indicators.public(series), "shocks": [s["result"] for s in applied], "experimental": experimental.active(),
-            "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
+            "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "behaviour": behaviour.by_day(run), "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
             "hardship": hardship(run), "vacant_offices": scenario.inoperative(), "audits": audit_everything()}
