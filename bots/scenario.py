@@ -7,6 +7,8 @@ garante é a forma: governos ocupados por contas reais de Bots, com residência 
     {"name": "...", "grants": {"player": c, "union": c, "state": c, "municipality": c},        # centavos; 0 explícito vale
      "governments": true, "service_credit": {"governor": n, "mayor": n} | {},                     # crédito excepcional de serviço (registrado e auditável)
      "auctions": [{"category": "...", "per_city": n, "min_bid_cents": c}],                         # quem abre leilões no jogo ainda é decisão aberta (D-10)
+     "army": {"soldiers_per_state_capital": n, "vacancies": n},                                     # quartéis nas capitais estaduais com contas reais (19 §19.46)
+     "militias": [{"name": "...", "members": n}],                                                  # com `grants.militia_bank` explícito
      "world": {"seed": n, "states": n, "cities_per_state": n}}                                    # só se o mundo ainda não existe
 """
 from __future__ import annotations
@@ -22,6 +24,7 @@ from geography.constants import CATEGORY_NAMES
 from geography.generator import generate_world
 from geography.models import City, Lot, State
 from ledger import services as ledger
+from military import services as military
 from politics import rules, services as politics
 from politics.constants import Office
 from politics.models import Mandate
@@ -33,7 +36,7 @@ from .models import BotRun
 
 GRANT_ROLES = ("player", "union", "state", "municipality")
 REQUIRED = ("name", "grants", "governments", "service_credit", "auctions")
-OPTIONAL = ("world", "note")
+OPTIONAL = ("world", "note", "army", "militias")
 AUCTION_KEYS = frozenset({"category", "per_city", "min_bid_cents"})
 
 
@@ -62,7 +65,7 @@ def validate(config: Any) -> Dict[str, Any]:
     for role in GRANT_ROLES:
         if "grants" in config and not _whole(grants.get(role)):
             problems.append(f"dotação de `{role}` não especificada (inteiro em centavos; 0 explícito vale)")
-    problems += [f"papel de dotação desconhecido `{r}`" for r in sorted(set(grants) - set(GRANT_ROLES))]
+    problems += [f"papel de dotação desconhecido `{r}`" for r in sorted(set(grants) - set(GRANT_ROLES) - {"militia_bank"})]
     if "governments" in config and config["governments"] is not True:
         problems.append("`governments` deve ser true: o cenário não pode deixar territórios politicamente inoperantes (R-BT-01)")
     credit = config.get("service_credit", {})
@@ -71,6 +74,13 @@ def validate(config: Any) -> Dict[str, Any]:
     for i, a in enumerate(config.get("auctions", []) if isinstance(config.get("auctions", []), list) else [None]):
         if not isinstance(a, dict) or set(a) != AUCTION_KEYS or a["category"] not in CATEGORY_NAMES or not _whole(a["per_city"], 1) or not _whole(a["min_bid_cents"], 1):
             problems.append(f"leilão {i} inválido (precisa de {sorted(AUCTION_KEYS)})")
+    army, militias = config.get("army"), config.get("militias", [])
+    if army is not None and (not isinstance(army, dict) or set(army) != {"soldiers_per_state_capital", "vacancies"} or not all(_whole(v) for v in army.values())):
+        problems.append("`army` deve ter `soldiers_per_state_capital` e `vacancies`")
+    if not isinstance(militias, list) or not all(isinstance(m, dict) and set(m) == {"name", "members"} and _whole(m["members"], 1) for m in militias):
+        problems.append("`militias` deve ser uma lista de {name, members}")
+    elif militias and not _whole(grants.get("militia_bank")):
+        problems.append("dotação de `militia_bank` não especificada (há milícias iniciais)")
     if problems:
         raise ScenarioError(problems)
     return config
@@ -103,8 +113,8 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
             raise ScenarioError(["a execução já tem Bots: o cenário é o ponto de partida"])
         if not State.objects.exists():
             generate_world(get_scenario(**config.get("world", {})))
-        ledger.create_scenario(name, {r: config["grants"][r] for r in GRANT_ROLES})
-        _must(ledger.activate_scenario(name, GRANT_ROLES), "ativar cenário")
+        ledger.create_scenario(name, dict(config["grants"]))
+        _must(ledger.activate_scenario(name, tuple(config["grants"])), "ativar cenário")
         treasuries = [(Level.UNION, 0, "union")] + [(Level.STATE, s, "state") for s in State.objects.order_by("pk").values_list("pk", flat=True)]
         treasuries += [(Level.MUNICIPALITY, c, "municipality") for c in City.objects.order_by("pk").values_list("pk", flat=True)]
         for level, territory, role in treasuries:
@@ -119,6 +129,7 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
                 if (office, previous) in ((Office.PRESIDENT, "governor"), (Office.GOVERNOR, "mayor")):
                     _must(politics.grant_service_credit(bot.player_id, Office(previous), terms, scenario=name), "crédito de serviço")
             _must(politics.seed_mandate(bot.player_id, office, territory, scenario=name, seat=seat), f"posse {office.value}")
+        forces = _forces(run, name, config)
         auctions = _open_auctions(config["auctions"])
         run.refresh_from_db()
         run.config = {**run.config, "scenario": config}
@@ -126,7 +137,25 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
         empty = inoperative()
         if empty:
             raise ScenarioError([f"cargos vagos depois do cenário: {empty}"])
-        return {"scenario": name, "officeholders": len(places), "auctions": auctions, "treasuries": len(treasuries)}
+        return {"scenario": name, "officeholders": len(places), "auctions": auctions, "treasuries": len(treasuries), **forces}
+
+
+def _forces(run: BotRun, name: str, config: Dict[str, Any]) -> Dict[str, int]:
+    """Exército e milícias iniciais (19 §19.46): só contas reais, dentro da população-alvo."""
+    army, militias = config.get("army"), config.get("militias", [])
+    people = (army["soldiers_per_state_capital"] * State.objects.count() if army else 0) + sum(m["members"] for m in militias)
+    run.refresh_from_db()
+    if run.bots_created + people > run.target_population:
+        raise ScenarioError([f"a população-alvo ({run.target_population}) não cobre cargos, Exército e milícias ({run.bots_created + people})"])
+    if army:
+        for state in State.objects.order_by("pk"):
+            soldiers = [population.create_bot(run, {"archetype": "specialist", "goal": "military"}).player_id for _ in range(army["soldiers_per_state_capital"])]
+            _must(military.seed_barracks(state.capital_id, scenario=name, soldiers=soldiers, vacancies=army["vacancies"]), "quartel")
+    for m in militias:
+        members = [population.create_bot(run, {"archetype": "social"}).player_id for _ in range(m["members"])]
+        row = _must(military.seed_militia(members[0], m["name"], scenario=name, members=members[1:]), "milícia")
+        _must(ledger.grant_for_role(military.bank_of(row.detail["militia"]).pk, "militia_bank"), "dotação da milícia")
+    return {"soldiers": army["soldiers_per_state_capital"] * State.objects.count() if army else 0, "militias": len(militias)}
 
 
 def _open_auctions(specs) -> int:

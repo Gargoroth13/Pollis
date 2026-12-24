@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "legislation",  # processo legislativo: propostas, Câmara, sanção, veto, vigor (design/07)
     "budget",  # orçamento público: repasses, plano municipal, pisos, visão fiscal (design/09)
     "politics",  # cargos, eleições, sucessão e salário político (design/06)
+    "military",  # Exército, hierarquia, soldo e milícias: pessoal e organização (design/19)
     "insolvency",  # falência, liquidação e cooldown de empresas (design/25)
 ]
 

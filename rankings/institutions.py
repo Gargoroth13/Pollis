@@ -142,3 +142,11 @@ def register_namers() -> None:
     from .live import register_entity_namer
     register_entity_namer(ENTITY_COMPANY, lambda pk: Company.objects.filter(pk=pk).values_list("name", flat=True).first())
     register_entity_namer(ENTITY_SCHOOL, lambda pk: School.objects.filter(pk=pk).values_list("name", flat=True).first())
+
+
+def biggest_organization_rows(limit: Optional[int] = None, at: Optional[int] = None) -> List[Dict[str, Any]]:
+    from military.services import organization_rows
+    from .constants import ENTITY_ORGANIZATION
+    from .live import _limit, assign_ranks
+    return assign_ranks([{"entity_type": ENTITY_ORGANIZATION, "entity_id": r["pk"], "name": r["name"], "value": r["n"], "detail": {"members": r["n"]}}
+                         for r in organization_rows()[:_limit(limit)]])

@@ -14,7 +14,7 @@ PROTOCOLO: jogadores envolvidos em ordem crescente → empresa (fim do emprego) 
 from __future__ import annotations
 
 import hashlib
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Any, Dict, Iterable, List, Optional, Tuple
 
 from django.db import transaction
 from django.db.models import Count
@@ -88,6 +88,16 @@ def _end(mandate: Mandate, reason: EndReason, at: int) -> None:
     mandate.save(update_fields=["ended_at", "end_reason"])
 
 
+_office_taken_hooks: Dict[str, Callable[[int, int], None]] = {}
+
+
+def register_office_taken_hook(name: str, fn: Callable[[int, int], None]) -> None:
+    """Outro sistema reage à posse (o militar deixa o Exército, 19 §19.1). Roda na mesma transação, com o jogador travado."""
+    if name in _office_taken_hooks:
+        raise ValueError(f"hook de posse duplicado: {name}")
+    _office_taken_hooks[name] = fn
+
+
 def _take_office(player_id: int, office: Office, territory: int, seat: int, kind: MandateKind, at: int, term_ends_at: int, *, election: Optional[Election] = None,
                  full_term: bool = False, **detail) -> Mandate:
     """Posse. Quem já ocupava outro cargo o deixa (regra 5) e o emprego contratado acaba (06.23). Quem chama já travou os jogadores."""
@@ -95,6 +105,8 @@ def _take_office(player_id: int, office: Office, territory: int, seat: int, kind
     if previous is not None:
         _lose(previous, EndReason.OTHER_OFFICE, at)
     left_job = jobs.leave_for_office(player_id, at)
+    for name in sorted(_office_taken_hooks):
+        _office_taken_hooks[name](player_id, at)
     return Mandate.objects.create(
         office=office.value, territory=territory, seat=seat, holder_id=player_id, kind=kind.value, started_at=at, term_ends_at=term_ends_at, election=election,
         consecutive=rules.consecutive_if_starting(player_id, office, territory), detail={"full_term": full_term, "left_job": left_job, **detail})

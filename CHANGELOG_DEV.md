@@ -4,6 +4,15 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Militar, primeira fatia (P1.17a; `19` §19.1–19.4, §19.7, §19.9, §19.37)
+
+- App `military`: quartéis do cenário, vagas abertas pelo Presidente dentro do caixa federal, alistamento, incompatibilidades (emprego, empresa, cargo político), cadeia de comando, soldo diário (W × patente) pago pela União, milícias com liderança, sucessor designado, anonimato, banco e sucessão; consequência da tomada de poder. Ranking 9 (maior organização) ativo.
+- **Fundação de milícia recusada** (`PARAM_UNSPECIFIED`) até haver custo aprovado: hoje milícias só nascem do cenário. Treinamento, melhorias, produção, requisições, mobilização, ações e combate esperam D-07 e D-08.
+- **Interpretações a confirmar (D-18):** o jogador se alista em vaga aberta, sem segunda aprovação; a entrada na milícia é por pedido aprovado pelo líder; a capacidade orçamentária é o caixa da União cobrir um dia de soldos, com as vagas abertas; soldo sem caixa vira obrigação da União.
+- `19` continua REVIEW.
+
+---
+
 ## 2026-12-24 — Bot Test: modelo RL, arquétipos, dashboards, lacunas, cenário e ensaio técnico (`21`)
 
 - **P1.19:** Q-função linear compartilhada, condicionada ao objetivo, com máscara do Action Registry, memória individual e exploração por personalidade (`bots/model.py`, `policy.py`, `memory.py`, `rewards.py`). Sem LLM e sem dependência nova. Alvos enumerados só com informação visível ao jogador (`bots/targets.py`). Treino em lote gera checkpoint novo; só modelo aprovado na avaliação é ativado; há rollback e replay (`bots/learning.py`).

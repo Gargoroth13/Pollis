@@ -15,7 +15,7 @@ DISCOUNT = 0.9                      # peso do futuro: permite valorizar investim
 LEARNING_RATE = 0.05
 WEIGHT_LIMIT = 50.0                 # trava numérica contra divergência
 ID_KEYS = frozenset({"id", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
-                     "recipient", "school", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
+                     "recipient", "school", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
                      "from", "to"})        # identificam alguém ou alguma coisa: o modelo compartilhado não aprende preferência por pessoa
 
 Features = Dict[str, float]
@@ -36,11 +36,11 @@ def state_features(obs: Mapping[str, Any]) -> Features:
     f["money"], f["net_worth"] = _money(obs.get("money_cents")), _money(obs.get("net_worth_cents"))
     for key in ("skill_intelligence", "skill_physical", "skill_charisma"):
         f[key] = min(1.0, math.log10(1 + float(obs.get(key) or 0)) / 3)
-    for key in ("employed", "enrolled", "candidate", "hospitalized", "burnout_active", "health_critical"):
+    for key in ("employed", "enrolled", "candidate", "in_militia", "hospitalized", "burnout_active", "health_critical"):
         f[key] = float(bool(obs.get(key)))
     f["in_office"], f["has_food"] = float(bool(obs.get("office"))), float(int(obs.get("food_units") or 0) > 0)
     for key, scale in (("companies_owned", 3), ("company_stars", 5), ("company_staff", 10), ("companies_in_default", 1), ("companies_insolvent", 1), ("properties", 3),
-                       ("contracts_active", 5)):
+                       ("contracts_active", 5), ("army_rank", 4)):
         f[key] = min(1.0, float(obs.get(key) or 0) / scale)
     return {k: v for k, v in f.items() if v}
 

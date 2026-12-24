@@ -24,7 +24,7 @@ class CatalogTests(SimpleTestCase):
         active = {c.key for c in CATEGORIES if c.status == Status.ACTIVE}
         self.assertEqual(active, {Cat.NET_WORTH, Cat.QOL, Cat.TAXPAYER, Cat.OLDEST_ACCOUNT, Cat.ACTIVE_TIME,
                                   Cat.NET_WORTH_RECORD, Cat.ACTIVE_TIME_RECORD, Cat.BIGGEST_COMPANY, Cat.PRODUCTION, Cat.BIGGEST_EMPLOYER, Cat.BEST_SCHOOL,
-                                  Cat.COMPANY_RECORD, Cat.PRESIDENT_VOTE_RECORD})
+                                  Cat.COMPANY_RECORD, Cat.BIGGEST_ORGANIZATION, Cat.PRESIDENT_VOTE_RECORD})
 
     def test_political_influence_is_out_of_scope_and_qol_is_active_via_snapshots(self):
         self.assertEqual(spec(Cat.POLITICAL_INFLUENCE).status, Status.OUT_OF_SCOPE)

@@ -71,7 +71,8 @@ def components(before: Mapping[str, Any], action: str, ok: bool, after: Mapping[
         "education": 0.3 if (ok and action == "study") else 0.0, "properties": _step(before, after, "properties"),
         "politics": 2 * office + 0.5 * max(0.0, float(bool(after.get("candidate"))) - float(bool(before.get("candidate")))) + 0.2 * (ok and system_of(action) in ("politics", "legislation")),
         "contracts": _step(before, after, "contracts_active"), "social": 0.5 / math.sqrt(1 + used / 3) if (ok and action in SOCIAL_ACTIONS) else 0.0,
-        "military": 0.5 if (ok and system_of(action) == "military") else 0.0,
+        "military": float(bool(after.get("army_rank"))) - float(bool(before.get("army_rank"))) + _step(before, after, "army_rank") * 0.5
+        + 0.5 * (float(bool(after.get("in_militia"))) - float(bool(before.get("in_militia")))),
         "novelty": 1 / math.sqrt(1 + used) if ok else 0.0, "variety": 0.3 if (ok and action and action != memory.get("last_action")) else 0.0,
         "failure": 0.0 if (ok or not action) else -0.3,
     }

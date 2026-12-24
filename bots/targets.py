@@ -16,7 +16,7 @@ from budget import params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
 from catalog import services as catalog
-from companies import finance, jobs, params as company_params, production, profit, services as companies
+from companies import jobs, params as company_params, production, profit, services as companies
 from companies.constants import ApplicationStatus, CompanyStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, ProductionLine
 from contracts.models import Contract
@@ -29,6 +29,7 @@ from ledger import services as ledger
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
+from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
 from players.models import Player
 from politics import rules as politics_rules
@@ -445,11 +446,51 @@ def _confirm(v):
     return [{"city": v.mandate.territory}] if v.mandate is not None and v.mandate.office == Office.MAYOR.value else []
 
 
-def company_alerts(player_id: int) -> Dict[str, int]:
-    """Quantas empresas do jogador estão inadimplentes e insolventes agora (informação pública, 25 §25.3)."""
-    out = {"default": 0, "insolvent": 0}
-    for pk in Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True):
-        state = finance.state_of(pk)
-        out["default"] += state is finance.FinancialState.DEFAULT
-        out["insolvent"] += state in finance.SUSPENDED_STATES
-    return out
+# --- Exército e milícias ----------------------------------------------------------------------------------------------------------------------
+
+@_for("set_army_vacancies")
+def _vacancies(v):
+    return [{"barracks": b, "quantity": q} for b in v.pick(Barracks.objects.values_list("pk", flat=True), 3) for q in (1, 5)] if v.mandate is not None else []
+
+
+@_for("enlist")
+def _enlist(v):
+    return [{"barracks": b} for b in Barracks.objects.filter(vacancies__gt=0).values_list("pk", flat=True)]
+
+
+@_for("appoint_officer")
+def _appoint(v):
+    soldiers = v.pick(Soldier.objects.filter(ended_at__isnull=True).exclude(player_id=v.player_id).values_list("player_id", flat=True), 3)
+    return [{"player": p, "rank": r} for p in soldiers for r in ("marshal", "general", "captain")]
+
+
+@_for("found_militia")
+def _found_militia(v):
+    return [{"name": f"Milícia {v.player_id}-{v.day}"}]
+
+
+@_for("request_militia")
+def _request_militia(v):
+    return [{"militia": m} for m in v.pick(Militia.objects.exclude(leader=None).values_list("pk", flat=True), 3)]
+
+
+@_for("decide_militia_request")
+def _decide_militia(v):
+    return [{"request": r, "approve": ok} for r in JoinRequest.objects.filter(militia__leader_id=v.player_id, status="pending").values_list("pk", flat=True) for ok in (True, False)]
+
+
+@_for("lead_militia")
+def _lead_militia(v):
+    others = Membership.objects.filter(militia__leader_id=v.player_id, ended_at__isnull=True).exclude(player_id=v.player_id).values_list("player_id", flat=True)
+    return [{"player": p, "act": a} for p in v.pick(others, 2) for a in ("remove", "successor", "transfer")]
+
+
+@_for("set_militia_anonymity")
+def _anonymity(v):
+    return [{"anonymous": not a} for a in Militia.objects.filter(leader_id=v.player_id).values_list("anonymous", flat=True)]
+
+
+@_for("donate_militia")
+def _donate_militia(v):
+    mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
+    return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.money, 1, 5)]
