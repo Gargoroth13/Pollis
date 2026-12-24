@@ -2,8 +2,7 @@ import json
 from pathlib import Path
 
 from django.core.management.base import BaseCommand
-from django.test.utils import get_runner
-from django.conf import settings
+from django.db import connection
 
 
 class Command(BaseCommand):
@@ -23,8 +22,8 @@ class Command(BaseCommand):
         from bots import population, rehearsal, scenario
         from core import clock as game_clock
         config = json.loads(Path(o["scenario"]).read_text(encoding="utf-8"))
-        runner = get_runner(settings)(verbosity=0, interactive=False)
-        databases = runner.setup_databases()
+        original = connection.settings_dict["NAME"]
+        connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
             with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)):
                 from core.models import WorldClock
@@ -35,7 +34,7 @@ class Command(BaseCommand):
                 run.refresh_from_db()
                 report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
         finally:
-            runner.teardown_databases(databases)
+            connection.creation.destroy_test_db(original, verbosity=0)
         if o["out"]:
             Path(o["out"]).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
