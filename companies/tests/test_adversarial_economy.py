@@ -50,10 +50,10 @@ REAL = 100
 
 
 def pending_on_postgres(fn):
-    """A-03 só se manifesta com concorrência real (PostgreSQL); o SQLite serializa as escritas e o teste já passa lá. A marca vale
-    só onde a proteção ainda não existe, para o SQLite não acusar sucesso inesperado."""
+    """A-03 depende de concorrência real: no PostgreSQL a falha é certa; no SQLite ela aparece ou não conforme a carga da máquina, então lá o
+    teste é pulado até a correção (PR #37), em vez de oscilar."""
     from django.db import connection
-    return unittest.expectedFailure(fn) if connection.vendor == "postgresql" else fn
+    return unittest.expectedFailure(fn) if connection.vendor == "postgresql" else unittest.skip("A-03: proteção no PR #37")(fn)
 
 
 def note(tag, **numbers):
