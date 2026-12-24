@@ -41,7 +41,7 @@ from skills.balance import get_skill_balance
 from skills.rules import production_multiplier
 from skills.services import get_levels, specialization_value
 
-from . import gates, params, stock
+from . import capacity, gates, params, stock
 from .constants import CompanyType, PositionKind, StockOperation
 from .jobs import current_job, relevant_skill
 from .models import Company, Position, ProductionChange, ProductionLine, StockItem, WorkWage
@@ -166,10 +166,10 @@ def effective_quality(company: Company, quality: Optional[Decimal]) -> Optional[
 
 
 def output_per_work(product_key: str, level: Decimal, specialization: Decimal, at: Optional[int] = None,
-                    engineering_bonus: Optional[Explained] = None) -> Explained:
+                    engineering_bonus: Optional[Explained] = None, administration: Optional[Explained] = None) -> Explained:
     """
     Unidades (fracionárias) por trabalho (02 §7, §9.1) com os fatores (20): base × skill × especialização × (1 + bônus diário do
-    Engenheiro) × rendimento do catálogo. Sem Engenheiro trabalhando no dia, o bônus é 0 e o fator é 1.
+    Engenheiro) × eficiência administrativa (25 §25.1) × rendimento do catálogo. Sem Engenheiro trabalhando no dia, o bônus é 0 e o fator é 1.
     """
     product = catalog.get_product(product_key)
     recipe = catalog.recipe_of(product_key)
@@ -183,6 +183,7 @@ def output_per_work(product_key: str, level: Decimal, specialization: Decimal, a
             .mul("specialization_production", 1 + Decimal(specialization) * params.SPECIALIZATION_PRODUCTION_PER_POINT)
             .mul("engineering_bonus", 1 + (Decimal(0) if engineering_bonus is None else engineering_bonus.value),
                  detail=engineering_bonus)
+            .mul("administrative_efficiency", 1 if administration is None else administration.value, detail=administration)
             .mul("catalog_yield", yield_q)
             .result(at))
 
@@ -235,6 +236,10 @@ def selection_refusal(player_id: int, company_id: Any, product_key: Any, now: Op
     if line is not None and line.product_id is not None:
         if line.product.key == product_key:
             return _refuse("ALREADY_PRODUCING", product=product_key)
+        from . import finance
+        in_default = finance.default_refusal(company_id, now)              # a troca EFETIVA fica bloqueada na inadimplência (25 §25.2)
+        if in_default is not None:
+            return in_default
         if line.cooldown_until is not None and now < line.cooldown_until:
             return _refuse("COOLDOWN_ACTIVE", until=line.cooldown_until, remaining=line.cooldown_until - now)
         if params.PRODUCTION_CHANGE_COST_CENTS > 0:
@@ -247,7 +252,7 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
     O Dono escolhe (primeira vez: livre e instantâneo) ou troca o produto (02 §5): troca = setup (fora de operação) + cooldown;
     o `carry` fracionário da produção anterior é descartado. Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, COMPANY_NOT_FOUND,
     NOT_OWNER, COMPANY_TYPE_CANNOT_PRODUCE, UNKNOWN_PRODUCT, PRODUCT_NOT_FOR_COMPANY_TYPE, MATRIX_SITE_UNDEFINED,
-    PRODUCT_OUTSIDE_TERRAIN_CATEGORY, PRODUCTION_NOT_READY, STARS_TOO_LOW, ALREADY_PRODUCING, COOLDOWN_ACTIVE,
+    PRODUCT_OUTSIDE_TERRAIN_CATEGORY, PRODUCTION_NOT_READY, STARS_TOO_LOW, ALREADY_PRODUCING, COMPANY_IN_DEFAULT, COOLDOWN_ACTIVE,
     PRODUCTION_CHANGE_COST_UNDEFINED.
     """
     if not Player.objects.filter(pk=player_id).exists():
@@ -398,7 +403,8 @@ def produce_on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     level = get_levels(player_id)[relevant_skill(PositionKind.WORKER)]
     spec = specialization_value(player_id, product.key)
     from . import support
-    per_work = output_per_work(product.key, level, spec, ctx.now, support.engineering_bonus(company.pk, ctx.now))
+    per_work = output_per_work(product.key, level, spec, ctx.now, support.engineering_bonus(company.pk, ctx.now),
+                               capacity.efficiency_of(company.pk, ctx.now))
     total = line.carry + per_work.value
     whole = int(total.to_integral_value(rounding=ROUND_FLOOR))
     out, limited_by = whole, []

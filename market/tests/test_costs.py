@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 from companies import services
+from core import ticks
 from ledger.models import Entry
 from market import costs
 from market.constants import NO_DATA, OK
@@ -99,6 +100,23 @@ class CostReportTests(MarketBase):
         by = {c["category"]: c for c in r["components"]}
         self.assertEqual(set(by), {"salaries"})                                     # o imposto estornado saiu; o estorno não vira custo
         self.assertEqual(by["salaries"]["last_7d_cents"] + by["salaries"]["previous_7d_cents"], 1_900)
+
+    def test_a_debt_paid_late_is_a_cost_of_the_day_it_is_paid_and_never_changes_a_closed_day(self):
+        """A-07 (achado no ensaio com Bots): o pagamento guarda a competência da dívida e alterava, na releitura, dias já fechados."""
+        res = services.found_company(self.third.pk, "retail", "Sem caixa", 2_000)
+        self.assertTrue(res.ok, res)
+        shop = res.detail["company"]
+        self.go(1, 0)
+        ticks.advance_world()                                                       # salário do Dono do dia 1 vence sem caixa: dívida
+        self.go(3)
+        ticks.advance_world()
+        closed = list(CompanyCostDay.objects.filter(company_id=shop).values_list("day", "category", "amount_cents"))
+        self.assertEqual(closed, [])
+        self.assertTrue(services.fund_company(self.third.pk, shop, 50_000).ok)      # o tick do dia 4 quita as dívidas dos dias 1 a 3
+        self.go(5)
+        ticks.advance_world()
+        days = {d for d, in CompanyCostDay.objects.filter(company_id=shop, category="salaries").values_list("day")}
+        self.assertEqual(days, {self.day0 + 4})                      # nada em dias fechados antes do pagamento; a auditoria final confere
 
     def test_the_report_aggregates_are_read_from_the_stored_days_not_the_raw_history(self):
         self.buy_wheat(10_000, day=3)

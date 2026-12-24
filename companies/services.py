@@ -25,7 +25,7 @@ from players.models import Player
 from players.services import ActionResult
 
 from . import params
-from .constants import FOUNDING_COST_CENTS, MAX_NAME_LENGTH, MAX_SALARY_CENTS, CompanyType, PositionKind
+from .constants import FOUNDING_COST_CENTS, MAX_NAME_LENGTH, MAX_SALARY_CENTS, CompanyStatus, CompanyType, PositionKind
 from .models import CapitalContribution, Company, Position
 
 _INT64 = 2 ** 63
@@ -47,8 +47,11 @@ def company_account(company_id: int):
 
 
 def owner_of(company_id: int) -> Optional[int]:
-    """Jogador que ocupa o cargo Dono (02 §16), ou None."""
-    return (Position.objects.filter(company_id=company_id, kind=PositionKind.OWNER.value)
+    """
+    Jogador que CONTROLA a empresa: o ocupante do cargo Dono (02 §16). None se ela não opera mais: decretada a falência, ninguém dá ordens em nome
+    dela (25 §25.5; F1/F2). Toda ação de Dono passa por aqui, então a regra vale para todas.
+    """
+    return (Position.objects.filter(company_id=company_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value)
             .values_list("holder_id", flat=True).first())
 
 
@@ -74,6 +77,10 @@ def founding_refusal(player_id: int, company_type: Any, name: Any, owner_salary:
         return _refuse("INVALID_NAME", max_length=MAX_NAME_LENGTH)
     if not _is_int(owner_salary) or not 0 <= owner_salary <= MAX_SALARY_CENTS:
         return _refuse("INVALID_SALARY", owner_salary=repr(owner_salary)[:40], max=MAX_SALARY_CENTS)
+    from . import finance
+    insolvent = finance.founder_refusal(player_id)                # Dono de empresa insolvente não funda outra (25 §25.6)
+    if insolvent is not None:
+        return insolvent
     cents = int(cost.value)
     funds = ledger.quote(ledger.player_account(player_id).pk, cents)
     if not funds.ok:
@@ -85,7 +92,7 @@ def found_company(player_id: int, company_type: Any, name: Any, owner_salary: An
     """
     Funda uma empresa: cobra o custo do tipo (02 §17) do fundador para o caixa federal, cria a empresa com a estrela inicial
     `[PROV]`, a conta `COMPANY` e o cargo Dono (02 §16) ocupado pelo fundador com o salário que ele definiu (centavos). Atômico.
-    Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, INVALID_COMPANY_TYPE, INVALID_NAME, INVALID_SALARY, INSUFFICIENT_FUNDS.
+    Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, INVALID_COMPANY_TYPE, INVALID_NAME, INVALID_SALARY, OWNER_COMPANY_INSOLVENT, INSUFFICIENT_FUNDS.
     O fundador pode fundar quantas empresas o dinheiro permitir (o design não limita) e continua livre para ter um emprego.
     """
     if not Player.objects.filter(pk=player_id).exists():

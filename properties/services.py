@@ -72,7 +72,10 @@ def _eligibility_refusal(kind: OwnerKind, entity_id: int, lot: Lot) -> Optional[
     return None
 
 
-def _record_title(lot: Lot, to_kind: OwnerKind, to_id: int, reason: TitleReason, price: int, ledger_key: str, ref_kind: str,
+eligibility_refusal = _eligibility_refusal              # a liquidação de empresas falidas usa as mesmas regras de quem pode adquirir
+
+
+def _record_title(lot: Lot, to_kind: OwnerKind, to_id: Optional[int], reason: TitleReason, price: int, ledger_key: str, ref_kind: str,
                   ref_id: Any, at: int) -> TitleEvent:
     """Transfere o título e registra a aquisição. O lote deve estar travado por quem chama."""
     from_kind, from_id = owner_of_lot(lot.pk)
@@ -234,6 +237,10 @@ def close_auction(auction_id: int, now: Optional[int] = None) -> ActionResult:
             if auction.status != AuctionStatus.OPEN.value or auction.ends_at > now:
                 return ActionResult(True, "OK", {"auction": auction_id, "closed": False, "status": auction.status})
             auction.closed_at = now
+            if parties and parties[0][0] is OwnerKind.COMPANY and company_services.owner_of(parties[0][1]) is None:      # faliu depois do lance (25 §25.5)
+                auction.status, auction.result_note = AuctionStatus.INVALIDATED.value, "COMPANY_NOT_OPERATING"
+                auction.save(update_fields=["status", "closed_at", "result_note"])
+                return ActionResult(True, "OK", {"auction": auction_id, "closed": True, "status": auction.status, "reason": auction.result_note})
             if auction.top_bid_cents is None:
                 auction.status = AuctionStatus.UNSOLD.value
                 auction.save(update_fields=["status", "closed_at"])
@@ -419,6 +426,38 @@ def buy_property(actor_id: Any, listing_id: Any, buyer: Any) -> ActionResult:
         listing.save(update_fields=["status", "closed_at", "buyer_kind", "buyer_id", "ledger_key"])
         return ActionResult(True, "OK", {"listing": listing.pk, "lot": lot.pk, "price_cents": listing.price_cents,
                                          "buyer": [kind.value, entity_id], "seller": [listing.seller_kind, listing.seller_id], **carried})
+
+
+# --- falência da empresa proprietária (25 §25.5) ---------------------------------------------------------------------------------
+
+def release_for_bankruptcy(company_id: int, now: int) -> Dict[str, Any]:
+    """
+    Solta o que prende os imóveis da empresa falida para que possam ir a leilão: retira os anúncios de venda e de aluguel, tira a empresa do lote e
+    cancela a obra em lote. Os contratos de aluguel já foram encerrados por `contracts`. Devolve os lotes que são dela, em ordem.
+    """
+    Listing.objects.filter(seller_kind=OwnerKind.COMPANY.value, seller_id=company_id, status=ListingStatus.OPEN.value) \
+        .update(status=ListingStatus.CANCELLED.value, closed_at=now)
+    rent.cancel_listings_of(OwnerKind.COMPANY, company_id, now)
+    ConstructionSite.objects.filter(company_id=company_id, status=SiteStatus.ACTIVE.value).update(status=SiteStatus.CANCELLED.value, completed_at=now)
+    location = CompanyLocation.objects.filter(company_id=company_id).values_list("lot_id", flat=True).first()
+    if location is not None:
+        sites.drop_location_of_lot(location)
+    lots = list(LotTitle.objects.filter(owner_kind=OwnerKind.COMPANY.value, owner_id=company_id).order_by("lot_id").values_list("lot_id", flat=True))
+    return {"lots": lots, "left_lot": location}
+
+
+def transfer_liquidated(lot_id: int, buyer: Optional[Tuple[OwnerKind, int]], price: int, ledger_key: str, reference_id: Any, now: int) -> None:
+    """Título de um imóvel da liquidação: ao arrematante (pago à empresa falida) ou, sem comprador ao fim do prazo, ao Município (F3)."""
+    lot = Lot.objects.select_for_update().get(pk=lot_id)
+    if buyer is None:
+        _record_title(lot, OwnerKind.GOVERNMENT, None, TitleReason.PUBLIC_TRANSFER, 0, f"liquidation:{reference_id}:public", "liquidation", reference_id, now)
+    else:
+        _record_title(lot, buyer[0], buyer[1], TitleReason.LIQUIDATION, price, ledger_key, "liquidation", reference_id, now)
+
+
+def last_paid_price(lot_id: int) -> Optional[int]:
+    """Último preço efetivamente pago pelo lote (com o que houver nele): a referência de mercado auditável de um imóvel. None = nunca foi vendido."""
+    return (TitleEvent.objects.filter(lot_id=lot_id, price_cents__gt=0).order_by("-sequence").values_list("price_cents", flat=True).first())
 
 
 # --- obra com lote (10 §5, §28) ----------------------------------------------------------------------------------------------

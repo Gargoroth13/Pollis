@@ -314,7 +314,7 @@ class JobsConcurrencyTests(TransactionTestCase):
         from skills.models import PlayerSkill
         from skills.services import ensure_skill_rows
         build = services.found_company(self.boss2.pk, "construction", "Obras", 0).detail["company"]
-        services.fund_company(self.boss2.pk, build, 20_000)
+        services.fund_company(self.boss2.pk, build, 200_000)                    # um dia de folha potencial da equipe (25 §25.3)
         for w in (self.w1, self.w2, self.w3):
             position = jobs.open_position(self.boss2.pk, build, "worker", 1_000, {}).detail["position"]
             self.assertTrue(jobs.approve_application(self.boss2.pk, self.applied(w, position)).ok)

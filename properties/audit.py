@@ -36,7 +36,7 @@ from ledger.audit import AuditReport
 from ledger.constants import AccountKind, Nature
 from ledger.models import Account, Entry, Transaction
 
-from . import params, uses
+from . import params, sites, uses
 from .constants import AuctionStatus, BuildingFamily, ListingStatus, OwnerKind, SiteStatus, TitleReason, UseChangeStatus
 from .constants import RentListingStatus
 from .models import (ActiveResidence, Auction, Building, CompanyLocation, ConstructionSite, Listing, LotTitle, RentListing, Tenancy, TitleEvent,
@@ -79,6 +79,10 @@ def _titles(report: AuditReport) -> None:
         reason = report.enum(TitleReason, e.reason, "TitleEvent", "reason", e.pk)
         last[e.lot_id] = e
         if reason is None:
+            continue
+        if reason is TitleReason.PUBLIC_TRANSFER:
+            if (e.to_kind, e.to_id, e.price_cents, e.ledger_key) != (OwnerKind.GOVERNMENT.value, None, 0, f"liquidation:{e.reference_id}:public"):
+                report.add(2, "PUBLIC_TRANSFER_INVALID", lot=e.lot_id, sequence=e.sequence)
             continue
         nature = Nature.AUCTION_PAYMENT if reason is TitleReason.AUCTION else Nature.SALE
         entry = _payment(e.ledger_key, nature)
@@ -296,7 +300,7 @@ def _locations(report: AuditReport) -> None:
             report.add(9, "LOCATION_LOT_HAS_BUILDING", company=loc.company_id, lot=loc.lot_id)
         elif building is not None and family is BuildingFamily.COMMERCIAL and (building.level or 0) < loc.company.stars:
             report.add(9, "LOCATED_COMPANY_BUILDING_LEVEL_TOO_LOW", company=loc.company_id, lot=loc.lot_id, level=building.level, stars=loc.company.stars)
-        elif building is None and family is not None and params.REQUIRE_BUILDING_FOR_LOCATION:
+        elif building is None and sites.needs_building(loc.company.type, loc.company.stars):
             report.add(9, "LOCATED_COMPANY_WITHOUT_BUILDING", company=loc.company_id, lot=loc.lot_id)
         use = params.COMPANY_SITE_USE.get(CompanyType(loc.company.type)) if loc.company.type in {t.value for t in CompanyType} else None
         if use is not None and uses.use_of_lot(loc.lot) is not use:

@@ -101,6 +101,10 @@ class Handler:
         """Valor total do objeto (para auditoria e limite de multa)."""
         raise NotImplementedError
 
+    def outflow(self, contract: Contract, sequence: int, side: Side) -> int:
+        """Centavos BRUTOS que a parte `side` paga na ocorrência `sequence`; 0 = quem recebe. Base dos compromissos a vencer."""
+        return 0
+
     def on_ended(self, contract: Contract, at: int, status: str) -> Dict[str, Any]:
         """O contrato acabou (`closed`/`broken`, inclusive por fusão das partes). Libera o que o tipo mantinha preso (ex.: a moradia)."""
         return {}
@@ -196,6 +200,9 @@ class SupplyHandler(Handler):
     def contract_value(self, contract):
         t = contract.terms
         return t["quantity"] * t["unit_price_cents"] * contract.occurrences
+
+    def outflow(self, contract, sequence, side):
+        return contract.terms["quantity"] * contract.terms["unit_price_cents"] if side is Side.B else 0
 
     def execute(self, contract, sequence, due_day, at):
         t = contract.terms
@@ -325,6 +332,9 @@ class LoanHandler(Handler):
 
     def contract_value(self, contract):
         return contract.terms["principal_cents"]
+
+    def outflow(self, contract, sequence, side):
+        return sum(self.parts(contract, sequence)) if side is Side.B else 0
 
     def activate(self, contract, at):
         t = contract.terms

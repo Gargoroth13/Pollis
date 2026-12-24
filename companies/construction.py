@@ -33,7 +33,7 @@ from skills.services import get_levels, specialization_value
 
 from catalog import services as catalog
 
-from . import params, production, stock, support
+from . import capacity, params, production, stock, support
 from .constants import CompanyType, PositionKind, ProjectStatus, StockOperation
 from .jobs import current_job, relevant_skill
 from .models import Company, ConstructionJob, ConstructionWork, StockItem, WorkWage
@@ -105,7 +105,7 @@ def active_project_key(company_id: int) -> Optional[str]:
 
 
 def progress_per_work(project_key: str, level: Decimal, specialization: Decimal, bonus: Optional[Explained] = None,
-                      at: Optional[int] = None) -> Explained:
+                      at: Optional[int] = None, administration: Optional[Explained] = None) -> Explained:
     """Pontos percentuais por trabalho, com os fatores (20)."""
     project = params.CONSTRUCTION_PROJECTS[project_key]
     skill = production.skill_factor(level, at)
@@ -113,6 +113,7 @@ def progress_per_work(project_key: str, level: Decimal, specialization: Decimal,
             .mul("skill_production", skill.value, detail=skill)
             .mul("specialization_production", 1 + Decimal(specialization) * params.SPECIALIZATION_PRODUCTION_PER_POINT)
             .mul("engineering_bonus", 1 + (Decimal(0) if bonus is None else bonus.value), detail=bonus)
+            .mul("administrative_efficiency", 1 if administration is None else administration.value, detail=administration)
             .result(at))
 
 
@@ -182,6 +183,16 @@ def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id
                                          "sequence": sequence, "work_units": project.work_units, "lot": lot_id})
 
 
+def cancel_for_bankruptcy(company_id: int, now: int) -> Optional[int]:
+    """A obra ativa para e não gera imóvel; o que foi trabalhado fica no histórico (25 §25.5). Devolve o id da obra, ou None."""
+    job = ConstructionJob.objects.select_for_update().filter(company_id=company_id, status=ProjectStatus.ACTIVE.value).first()
+    if job is None:
+        return None
+    job.status, job.completed_at = ProjectStatus.CANCELLED.value, None
+    job.save(update_fields=["status", "completed_at"])
+    return job.pk
+
+
 def status_of(company_id: int, now: Optional[int] = None) -> Dict[str, Any]:
     now = game_clock.now() if now is None else now
     job = active_job(company_id)
@@ -247,7 +258,8 @@ def build_on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
         return {"company": job.company_id, "project": obra.project, "progress_added": 0, "limited_by": ["CONSTRUCTION_NO_MATERIALS"], "missing": missing}
     level = get_levels(player_id)[relevant_skill(PositionKind.WORKER)]
     spec = specialization_value(player_id, specialization_key_of(obra.project))
-    gain = progress_per_work(obra.project, level, spec, support.engineering_bonus(job.company_id, ctx.now), ctx.now)
+    gain = progress_per_work(obra.project, level, spec, support.engineering_bonus(job.company_id, ctx.now), ctx.now,
+                             capacity.efficiency_of(job.company_id, ctx.now))
     before = obra.progress
     after = min(Decimal(100), (before + gain.value).quantize(_Q))
     added = after - before

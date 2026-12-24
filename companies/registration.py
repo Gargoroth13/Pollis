@@ -5,6 +5,7 @@ reais usam o mesmo caminho (CLAUDE.md §5.4).
 
   found_company  Fundar empresa   alvo = {"type": tipo, "name": texto, "owner_salary_cents": n}
   fund_company   Aportar capital  alvo = {"company": id, "amount_cents": n}
+  distribute_profit  Distribuir lucro  alvo = {"company": id, "amount_cents": n}   (02 complemento D)
 
 Cargos e mural (P1.04b; `jobs`): só o Dono abre/fecha vaga, aprova, rejeita e demite (GD 2026-10-19).
   open_position         Abrir vaga        alvo = {"company": id, "kind": cargo, "salary_cents": n, "requirements": {skill: nível}}
@@ -29,7 +30,7 @@ from typing import Any, Dict, Optional
 from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
 from players.services import ActionResult
 
-from . import construction, jobs, production, services
+from . import construction, jobs, production, profit, services
 
 FOUND_ID = "found_company"
 FUND_ID = "fund_company"
@@ -83,6 +84,30 @@ def _fund_execute(player_id: int, target: Any) -> ActionResult:
 
 def _fund_preview(player, now, bal, target) -> Dict[str, Any]:
     return {}
+
+
+PROFIT_ID = "distribute_profit"
+
+
+def _profit_check(player, now, bal, target) -> Optional[ActionResult]:
+    if target is None:
+        return None
+    p = _params(target, FUND_KEYS)
+    return _invalid(PROFIT_ID, FUND_KEYS, target) if p is None else profit.distribution_refusal(player.pk, p["company"], p["amount_cents"])
+
+
+def _profit_execute(player_id: int, target: Any) -> ActionResult:
+    p = _params(target, FUND_KEYS)
+    return _invalid(PROFIT_ID, FUND_KEYS, target) if p is None else profit.distribute_profit(player_id, p["company"], p["amount_cents"])
+
+
+def _profit_preview(player, now, bal, target) -> Dict[str, Any]:
+    """Quanto pode ser distribuído e por quê (só para o Dono da empresa informada)."""
+    p = _params(target, FUND_KEYS) if target is not None else None
+    if p is None or isinstance(p["company"], bool) or not isinstance(p["company"], int) or services.owner_of(p["company"]) != player.pk:
+        return {}
+    limit = profit.distributable(p["company"], now)
+    return {"distributable": limit, "distributable_cents": int(limit.value)}
 
 
 OPEN_ID, CLOSE_ID, APPLY_ID = "open_position", "close_position", "apply_position"
@@ -253,3 +278,9 @@ def register() -> None:
             requirements=("INVALID_PARAMS", "INVALID_AMOUNT", "COMPANY_NOT_FOUND", "NOT_OWNER", "INSUFFICIENT_FUNDS"),
             cost=("money",), target=TargetSpec(TARGET_PARAMS, required=True), effects=("capital_contributed",)),
         check=_fund_check, execute=_fund_execute, preview=_fund_preview)
+    register_action(
+        ActionDescriptor(
+            id=PROFIT_ID, name="Distribuir lucro da empresa",
+            requirements=("INVALID_PARAMS", "INVALID_AMOUNT", "COMPANY_NOT_FOUND", "NOT_OWNER", "COMPANY_IN_DEFAULT", "PROFIT_NOT_DISTRIBUTABLE"),
+            cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("profit_distributed", "income_tax_withheld")),
+        check=_profit_check, execute=_profit_execute, preview=_profit_preview)

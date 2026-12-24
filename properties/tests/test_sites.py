@@ -301,6 +301,7 @@ class TerrainTests(SitesBase):
         self.located(["iron"])
         self.assertTrue(production.set_production(self.boss.pk, self.matrix, "iron").ok)
         miner = self.new_player("miner")
+        self.assertTrue(company_services.fund_company(self.boss.pk, self.matrix, 100_000).ok)          # um dia de folha potencial (25 §25.3)
         self.hire(miner, company=self.matrix, salary=1_000)
         first = self.hook(miner)
         self.assertGreaterEqual(first["produced"], 0)

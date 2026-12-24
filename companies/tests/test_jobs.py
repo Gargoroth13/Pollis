@@ -8,6 +8,8 @@ from .base import CompanyTestCase
 
 
 class JobsBase(CompanyTestCase):
+    hiring_on_credit = True               # aqui o assunto é o mural; a capacidade de folha é de `test_finance`
+
     def setUp(self):
         super().setUp()
         self.boss = self.player                      # p1: Dono

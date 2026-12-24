@@ -296,15 +296,16 @@ def _process(req: RemunerationRequest, position: int, batch: str, at: int, count
     outcome: str
     paid = pending = 0
     obligation = None
-    # FILA (24 §24.9: competência mais antiga primeiro; A-04): quem declara PENDING e já deve de competência anterior ou igual
+    # FILA (24 §24.9: competência mais antiga primeiro, ou prioridade por natureza do 25 §25.4; A-04): quem declara PENDING e já deve de competência anterior ou igual
     # primeiro quita o que o caixa permite, na ordem; só o que sobrar paga o pedido novo. Se ainda restar dívida mais antiga
     # em aberto, o pedido novo NÃO passa na frente: vira obrigação, atrás das demais.
     queued = False
-    if recognized and policy == Policy.PENDING and obligations_mod.has_open_until(req.payer_id, req.competence_day):
-        settled = obligations_mod.settle_obligations(req.payer_id, batch_key=f"queue:{req.key}", at=at)
+    if recognized and policy == Policy.PENDING and obligations_mod.has_open_ahead(req.payer_id, nature, req.competence_day):
+        settled = obligations_mod.settle_obligations(req.payer_id, batch_key=f"queue:{req.key}", at=at,
+                                                     ahead_of=(nature, req.competence_day))
         if not settled.ok:
             raise ledger._Refuse(settled)
-        queued = obligations_mod.has_open_until(req.payer_id, req.competence_day)
+        queued = obligations_mod.has_open_ahead(req.payer_id, nature, req.competence_day)
         explained["queue"] = {"older_settled": settled.detail["total_gross"], "older_still_open": queued}
     if recognized == 0:
         outcome = "NO_ROOM"

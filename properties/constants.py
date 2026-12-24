@@ -19,6 +19,8 @@ class BuildingFamily(str, enum.Enum):
 class TitleReason(str, enum.Enum):
     AUCTION = "auction"                        # 10 §4: lote público arrematado
     SALE = "sale"                              # 10 §8: venda entre proprietários
+    LIQUIDATION = "liquidation"                # 25 F1/F2: leilão da empresa falida; paga à conta da empresa
+    PUBLIC_TRANSFER = "public_transfer"        # 25 F3: não vendido na liquidação, passa ao Município sem pagamento
 
 
 class AuctionStatus(str, enum.Enum):
@@ -37,6 +39,7 @@ class ListingStatus(str, enum.Enum):
 class SiteStatus(str, enum.Enum):
     ACTIVE = "active"
     COMPLETED = "completed"
+    CANCELLED = "cancelled"                    # a Construtora faliu (25 §25.5): o lote volta a ficar livre
 
 
 # Natureza do pagamento do leilão: `AUCTION_PAYMENT` (arrematante → Município do lote; 24 Q2). Venda de imóvel: `SALE` sem imposto (24 §24.7).

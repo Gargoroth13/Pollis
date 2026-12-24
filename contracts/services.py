@@ -383,6 +383,30 @@ def break_contract(actor_id: int, contract_id: Any, party: Any) -> ActionResult:
         return r.result
 
 
+def terminate_for_bankruptcy(company_id: int, now: int) -> Dict[str, List[int]]:
+    """
+    Encerra os contratos da empresa falida (25 §25.5) pelas regras de sempre: é uma quebra pedida por ela, então a multa prevista é devida à outra
+    parte (sem caixa, vira obrigação e entra na fila); proposta ainda não aceita é cancelada. Quem chama já travou jogadores e empresas das partes.
+    """
+    done: Dict[str, List[int]] = {"broken": [], "cancelled": []}
+    for contract_id in contracts_of(PartyKind.COMPANY, company_id):
+        c = Contract.objects.select_for_update().get(pk=contract_id)
+        side = _side_of(c, (PartyKind.COMPANY, company_id))
+        if Status(c.status) in RUNNING_STATUSES:
+            _event(c, EventKind.BREAK_REQUESTED, now, actor=c.party(side), data={"side": side.value, "cause": "bankruptcy"})
+            _charge_penalty(c, now, side, "bankruptcy")
+            _terminate_broken(c, now, f"bankruptcy_of_{side.value}", "bankruptcy")
+            done["broken"].append(c.pk)
+        elif c.status == Status.PROPOSED.value:
+            c.status, c.ended_at, c.end_reason = Status.CANCELLED.value, now, "bankruptcy"
+            _event(c, EventKind.WITHDRAWN if side.value == c.proposed_by else EventKind.DECLINED, now, actor=c.party(side), data={"cause": "bankruptcy"})
+            done["cancelled"].append(c.pk)
+        else:
+            continue
+        c.save()
+    return done
+
+
 def _ended(c: Contract, handler, now: int) -> Dict[str, Any]:
     """O contrato acabou: o tipo libera o que mantinha preso (ex.: a moradia do inquilino). O que ele fez vai ao histórico."""
     done = handler.on_ended(c, now, c.status)

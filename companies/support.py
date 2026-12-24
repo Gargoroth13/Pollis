@@ -37,7 +37,7 @@ from players.hooks import (ActionHookContext, ActionHookRefusal, register_action
 from players.models import Player
 from skills.services import get_levels, specialization_value
 
-from . import params, production
+from . import capacity, params, production
 from .constants import DAILY_EFFECT_KINDS, PositionKind
 from .jobs import current_job, relevant_skill
 from .models import Company, SupportWork, WorkWage
@@ -62,13 +62,16 @@ def specialization_key_of(kind: str, company_id: int, now: int) -> Optional[str]
     return None
 
 
-def contribution_of(kind: str, level: Decimal, specialization: Decimal, at: Optional[int] = None) -> Explained:
-    """Contribuição de UM trabalho ao efeito do dia (02 §9), com os fatores (20)."""
+def contribution_of(kind: str, level: Decimal, specialization: Decimal, at: Optional[int] = None,
+                    administration: Optional[Explained] = None) -> Explained:
+    """Contribuição de UM trabalho ao efeito do dia (02 §9), com os fatores (20). `administration`: só o Vendedor (25 §25.1; ver `capacity`)."""
     skill = production.skill_factor(level, at)
-    return (Calc(f"{kind}_base_per_work", _BASE[kind])
+    calc = (Calc(f"{kind}_base_per_work", _BASE[kind])
             .mul("skill_effect", skill.value, detail=skill)
-            .mul("specialization_effect", 1 + Decimal(specialization) * params.SPECIALIZATION_PRODUCTION_PER_POINT)
-            .result(at))
+            .mul("specialization_effect", 1 + Decimal(specialization) * params.SPECIALIZATION_PRODUCTION_PER_POINT))
+    if administration is not None:
+        calc.mul("administrative_efficiency", administration.value, detail=administration)
+    return calc.result(at)
 
 
 def daily_total(company_id: int, kind: str, day: int) -> Dict[str, Any]:
@@ -153,7 +156,8 @@ def record_support_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     level = get_levels(player_id)[relevant_skill(job.kind)]
     key = specialization_key_of(job.kind, job.company_id, ctx.now)
     spec = specialization_value(player_id, key) if key else Decimal(0)
-    contribution = contribution_of(job.kind, level, spec, ctx.now)
+    selling = job.kind == PositionKind.SALESPERSON.value
+    contribution = contribution_of(job.kind, level, spec, ctx.now, capacity.efficiency_of(job.company_id, ctx.now) if selling else None)
     sequence = WorkWage.objects.filter(player_id=player_id).count() + 1                     # o MESMO nº do salário desta ação
     work = SupportWork.objects.create(
         company_id=job.company_id, player_id=player_id, position=job, kind=job.kind, sequence=sequence,

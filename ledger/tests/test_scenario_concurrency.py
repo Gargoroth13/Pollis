@@ -34,7 +34,7 @@ def _attempt(fn):
     """SQLite pode devolver 'database is locked': tenta de novo. Em PostgreSQL NÃO mascara nada (um deadlock tem de aparecer)."""
     if ON_PG:
         return fn()
-    for _ in range(80):
+    for _ in range(400):            # com 14 threads e a máquina ocupada, 80 tentativas não bastavam
         try:
             return fn()
         except OperationalError:
@@ -569,7 +569,7 @@ class PostgresActivationStateOrderTests(ScenarioConcurrencyBase):
             {**self.forbidden_calls(), "A": lambda: ledger.activate_scenario("E2", ["union"])})
         self.assertTrue(rest["A"].result.ok)
         for name in ("Y", "Z", "A"):                                 # todas terminam depois de quem segurava os bloqueios
-            self.assertGreaterEqual(rest[name].ended, first.ended)
+            self.assertGreaterEqual(rest[name].ended, first.ended - 0.3)         # `ended` é medido depois do commit: folga para a ordem de despertar das threads
         self.assertFinal(first, rest, refused={"Y", "Z"}, expect_active=["E2"])
 
     def test_service_activation_holding_the_locks_makes_orm_deactivation_and_forbidden_activations_wait(self):
@@ -579,5 +579,5 @@ class PostgresActivationStateOrderTests(ScenarioConcurrencyBase):
             {**self.forbidden_calls(), "X": lambda: LedgerScenario.objects.filter(pk=e1).update(active=False)})
         self.assertTrue(first.result.ok)
         for name in ("X", "Y", "Z"):
-            self.assertGreaterEqual(rest[name].ended, first.ended)
+            self.assertGreaterEqual(rest[name].ended, first.ended - 0.3)         # `ended` é medido depois do commit: folga para a ordem de despertar das threads
         self.assertFinal(first, rest, refused={"Y", "Z"}, expect_active=["E2"])
