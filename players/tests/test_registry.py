@@ -76,6 +76,17 @@ ACTION_NAMES = {
     "vote": "Votar",
     "name_substitute": "Indicar substituto",
     "resign_office": "Renunciar ao cargo político",
+    "set_army_vacancies": "Abrir vagas no Exército",
+    "enlist": "Alistar-se no Exército",
+    "appoint_officer": "Nomear oficial",
+    "found_militia": "Fundar milícia",
+    "request_militia": "Pedir para entrar numa milícia",
+    "decide_militia_request": "Decidir pedido de entrada",
+    "lead_militia": "Administrar membros da milícia",
+    "set_militia_anonymity": "Ocultar ou mostrar os membros da milícia",
+    "donate_militia": "Doar ao banco de uma milícia",
+    "leave_army": "Deixar o Exército",
+    "leave_militia": "Sair da milícia",
 }
 
 
