@@ -9,8 +9,10 @@ from bots.policy import Context, HybridPolicy
 from catalog.loader import sync_catalog
 from catalog.models import Product
 from companies.models import Application, Company, Position, ProductionLine, StockItem
+from geography.models import Lot
 from market.models import Offer
 from players.tests.base import PlayerTestCase
+from properties.models import CompanyLocation
 
 
 class BehaviourTests(PlayerTestCase):
@@ -139,3 +141,12 @@ class OwnerTests(PlayerTestCase):
             self.assertIn("bread", options())
         Offer.objects.create(company=self.shop, product=Product.objects.get(key="bread"), unit_price_cents=1, quantity=50, remaining=50, created_by=1, created_at=0)
         self.assertNotIn("bread", business.in_short_supply())
+
+    def test_the_land_of_a_working_company_is_not_for_sale(self):
+        view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
+        lots = list(Lot.objects.order_by("pk")[:2])
+        titles = [{"lot": x.pk, "owner": {"kind": "company", "id": self.mill.pk}} for x in lots]
+        CompanyLocation.objects.create(company=self.mill, lot=lots[0], since=0)
+        with mock.patch.object(targets, "_titles", return_value=titles):
+            self.assertEqual({t["lot"] for t in targets.ENUMERATORS["list_property"](view)}, {lots[1].pk})
+            self.assertEqual({t["lot"] for t in targets.ENUMERATORS["change_lot_use"](view)}, {lots[1].pk})

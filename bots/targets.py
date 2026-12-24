@@ -487,9 +487,27 @@ def _titles(v) -> List[Dict[str, Any]]:
     return out
 
 
+def _spare_titles(v) -> List[Dict[str, Any]]:
+    """Os lotes que não abrigam empresa: vender (ou mudar o uso de) a terra da própria fazenda a faz parar."""
+    titles = _titles(v)
+    used = set(CompanyLocation.objects.filter(lot_id__in=[t["lot"] for t in titles]).values_list("lot_id", flat=True)) if titles else set()
+    return [t for t in titles if t["lot"] not in used]
+
+
+def _landless(v) -> List[Company]:
+    """Matrizes sem terreno: não produzem nada até comprar um lote rural."""
+    matrices = [c for c in v.companies if c.type == CompanyType.MATRIX.value]
+    placed = set(CompanyLocation.objects.filter(company__in=matrices).values_list("company_id", flat=True)) if matrices else set()
+    return [c for c in matrices if c.pk not in placed]
+
+
 @_for("bid_auction")
 def _bid_auction(v):
     out = []
+    for c in _landless(v)[:1]:
+        for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now, lot__category="rural"), 2):
+            price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
+            out.append({"auction": a.pk, "bidder": {"kind": "company", "id": c.pk}, "amount": price})
     for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now), 4):
         price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
         out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties()]
@@ -499,7 +517,7 @@ def _bid_auction(v):
 @_for("list_property")
 def _list_property(v):
     from properties.services import last_paid_price
-    return [{**t, "price": (last_paid_price(t["lot"]) or 100_000) * v.rng.choice((100, 120, 150)) // 100} for t in _titles(v)]
+    return [{**t, "price": (last_paid_price(t["lot"]) or 100_000) * v.rng.choice((100, 120, 150)) // 100} for t in _spare_titles(v)]
 
 
 @_for("unlist_property")
@@ -510,7 +528,9 @@ def _unlist(v):
 @_for("buy_property")
 def _buy_property(v):
     rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.money).values_list("pk", flat=True), 3)
-    return [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]
+    farms = [{"listing": li, "party": {"kind": "company", "id": c.pk}} for c in _landless(v)[:1]
+             for li in v.pick(Listing.objects.filter(status="open", lot__category="rural", price_cents__lte=v.cash(c)).values_list("pk", flat=True), 2)]
+    return farms + [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]
 
 
 def _own_units(v):
@@ -551,7 +571,7 @@ def _locate(v):
 
 @_for("change_lot_use")
 def _lot_use(v):
-    return [{"lot": t["lot"], "owner": t["owner"], "use": u} for t in v.pick(_titles(v), 2) for u in ("residential", "commercial", "industrial")]
+    return [{"lot": t["lot"], "owner": t["owner"], "use": u} for t in v.pick(_spare_titles(v), 2) for u in ("residential", "commercial", "industrial")]
 
 
 # --- política e governo --------------------------------------------------------------------------------------------------------------------
