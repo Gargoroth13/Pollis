@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from typing import Any, Callable, Dict, Optional
 
+from catalog import services as catalog
 from core import audits, clock as game_clock, experimental, ticks
 
 from . import behaviour, indicators, learning, monitor, population, runner, scenario, shocks
@@ -57,7 +58,8 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
         for _ in range(min(per_step, run.target_population - population.active_count(run))):
             population.create_bot(run)
         version = learning.ensure_active(run)
-        m = runner.run_due(run, HybridPolicy(version.weights, version.key))
+        with catalog.static_catalog():                       # um processo só: o catálogo não muda durante o ensaio
+            m = runner.run_due(run, HybridPolicy(version.weights, version.key))
         evaluated, errors = evaluated + m.evaluated, errors + m.errors
         latency += m.latencies
         if monitor.daily(run):

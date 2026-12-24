@@ -165,7 +165,12 @@ def missing(checks: List[Dict[str, Any]]) -> List[str]:
 
 
 def open_candidacy(player_id: int) -> Optional[Candidacy]:
-    return Candidacy.objects.filter(player_id=player_id, election__status__in=OPEN).select_related("election").first()
+    return first(_open_candidacy(player_id))
+
+
+@prepared
+def _open_candidacy(player_id):
+    return Candidacy.objects.filter(player_id=player_id, election__status__in=OPEN).select_related("election").order_by("pk")[:1]
 
 
 @prepared

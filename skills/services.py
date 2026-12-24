@@ -22,7 +22,7 @@ from players.hooks import ActionHookContext
 from players.models import Player
 from players.qol import qol_base
 from players.rules import q
-from core.prepared import prepared
+from core.prepared import prepared, update_row
 
 from . import rules
 from .balance import SkillBalance, get_skill_balance
@@ -50,9 +50,14 @@ def clear_initial_level_providers() -> None:  # para testes
 
 # --- criação e leitura -----------------------------------------------------
 
+@prepared
+def _skill_rows(player_id):
+    return PlayerSkill.objects.filter(player_id=player_id).order_by("pk")
+
+
 def ensure_skill_rows(player: Player) -> Dict[Skill, PlayerSkill]:
     """Garante os 3 registros do jogador (nunca mais, nunca menos) e os devolve."""
-    existing = {r.skill: r for r in PlayerSkill.objects.filter(player=player)}
+    existing = {r.skill: r for r in _skill_rows(player.pk)}
     sbal = get_skill_balance()
     rows: Dict[Skill, PlayerSkill] = {}
     for skill in SKILLS:
@@ -166,7 +171,7 @@ def on_action(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
             before = row.level
             explained = rules.skill_gain(_base_gain(ctx, skill, sbal), qol, school_quality, before, sbal, ctx.now)
             row.level = q(before + explained.value)
-            row.save(update_fields=["level"])
+            update_row(row, ("level",))
             gains[skill.value] = {"gain": explained, "level_before": before, "level_after": row.level}
     specialization = None
     if ctx.action is Action.WORK and act is not None and act.specialization_key is not None:

@@ -22,9 +22,11 @@ from decimal import Decimal
 from typing import Any, Dict, List, Optional, Sequence
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from core import clock as game_clock
 from core.instrument import QueryCounter
+from core.prepared import first, insert_row, prepared
 from core.timeline import SECONDS_PER_TEN_MINUTES, Tick
 from players import hooks as player_hooks, qol
 from players.models import Player
@@ -67,6 +69,21 @@ def _exact(value: Decimal) -> Decimal:
 
 # --- captura ao avançar o jogador (checkpoint do catch-up) --------------------------------------------------------------
 
+@prepared
+def _statuses(earlier, later):
+    return QolSnapshot.objects.filter(Q(reference_at=earlier) | Q(reference_at=later)).order_by().values_list("reference_at", "status")
+
+
+@prepared
+def _open_at(reference_at):
+    return QolSnapshot.objects.filter(reference_at=reference_at, status=QolSnapshot.OPEN)
+
+
+@prepared
+def _entry(snapshot_id, player_id):
+    return QolSnapshotEntry.objects.filter(snapshot_id=snapshot_id, player_id=player_id).values_list("pk")
+
+
 def _provider(player: Player, start: int, end: int) -> Sequence[int]:
     i = interval()
     first = (start // i + 1) * i
@@ -76,14 +93,12 @@ def _provider(player: Player, start: int, end: int) -> Sequence[int]:
     instants = [t for t in range(first, end + 1, i) if t > end - 2 * i]
     if player.created_at_game > max(instants, default=0):
         return []
-    open_refs = set(QolSnapshot.objects.filter(reference_at__in=instants, status=QolSnapshot.OPEN)
-                    .values_list("reference_at", flat=True))
-    known = set(QolSnapshot.objects.filter(reference_at__in=instants).values_list("reference_at", flat=True))
+    status = dict(_statuses(instants[0], instants[-1]))
     wanted = []
     for t in instants:
-        if t in open_refs:
+        if status.get(t) == QolSnapshot.OPEN:
             wanted.append(t)
-        elif t not in known:
+        elif t not in status:
             _open(t, game_clock.now())             # a referência ainda não tinha linha (tick atrasado): abre agora
             wanted.append(t)
     return [t for t in wanted if player.created_at_game <= t]
@@ -95,14 +110,14 @@ def _capture(player: Player, at: int, bal) -> None:
 
 def capture(player: Player, reference_at: int, bal=None, source: str = "advance") -> bool:
     """Grava a QoL do jogador em `reference_at` (o jogador JÁ processado até lá). Idempotente; só em snapshot ABERTA."""
-    snap = QolSnapshot.objects.filter(reference_at=reference_at, status=QolSnapshot.OPEN).first()
+    snap = first(_open_at(reference_at))
     if snap is None or player.created_at_game > reference_at:
         return False
     ex = qol.qol_current(player, reference_at, bal)
     value = _exact(ex.value)
     try:
         with transaction.atomic():
-            QolSnapshotEntry.objects.create(snapshot=snap, player_id=player.pk, qol=value, explained=ex.to_dict(), source=source)
+            insert_row(QolSnapshotEntry(snapshot=snap, player_id=player.pk, qol=value, explained=ex.to_dict(), source=source))
     except IntegrityError:
         return False                               # já havia entrada: o primeiro valor (exato) é o que vale
     return True
@@ -149,12 +164,13 @@ def finalize(reference_at: int, now: Optional[int] = None) -> QolSnapshot:
                 token = _source.set("sweep")
                 try:
                     p = sync_player_until(pk, reference_at)      # a captura acontece no checkpoint do catch-up
-                    if p.processed_until == reference_at:        # já estava exatamente na referência: nada a atravessar
+                    captured = bool(_entry(snap.pk, pk))
+                    if not captured and p.processed_until == reference_at:        # já estava exatamente na referência: nada a atravessar
                         with transaction.atomic():
                             capture(Player.objects.select_for_update().get(pk=pk), reference_at, source="sweep")
                 finally:
                     _source.reset(token)
-                if p.processed_until > reference_at and not QolSnapshotEntry.objects.filter(snapshot=snap, player_id=pk).exists():
+                if p.processed_until > reference_at and not captured:
                     skipped_beyond += 1                          # processado além da referência sem captura: irrecuperável
                 else:
                     swept += 1

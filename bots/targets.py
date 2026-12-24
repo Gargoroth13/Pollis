@@ -22,6 +22,7 @@ from companies import jobs, params as company_params, production, profit, servic
 from companies.constants import ApplicationStatus, CompanyStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, ProductionLine, StockItem
 from contracts.models import Contract
+from core.prepared import prepared
 from core import clock as game_clock
 from geography.models import City, Lot
 from insolvency import services as insolvency
@@ -59,6 +60,11 @@ SWITCH_WORKING_LINE = 0.01                             # heurística auxiliar (2
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
 
+@prepared
+def _owned_companies(player_id):
+    return Company.objects.filter(positions__holder_id=player_id, positions__kind=PositionKind.OWNER.value, status=CompanyStatus.OPERATING.value).order_by("pk")
+
+
 @dataclass
 class View:
     """O que o próprio jogador sabe e que vários enumeradores usam. Uma instância por decisão."""
@@ -69,8 +75,7 @@ class View:
     def __post_init__(self):
         self.day = competence_day_of(self.now)
         self.money = ledger.available_of(ledger.player_account(self.player_id).pk)
-        self.companies = list(Company.objects.filter(positions__holder_id=self.player_id, positions__kind=PositionKind.OWNER.value,
-                                                     status=CompanyStatus.OPERATING.value).order_by("pk"))
+        self.companies = _owned_companies(self.player_id)
         self.mandate = politics_rules.mandate_of(self.player_id)
 
     def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:

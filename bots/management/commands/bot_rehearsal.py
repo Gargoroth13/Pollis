@@ -1,10 +1,21 @@
+import contextlib
 import json
 from pathlib import Path
 
 from django.core.management.base import BaseCommand
 from django.conf import settings
 from django.db import connection
-from django.test.utils import override_settings
+
+
+@contextlib.contextmanager
+def _balance(changes):
+    """Números de `players.balance` trocados só enquanto o ensaio roda."""
+    before = getattr(settings, "POLIS_BALANCE", None)
+    settings.POLIS_BALANCE = {**(before or {}), **changes}
+    try:
+        yield
+    finally:
+        settings.POLIS_BALANCE = before
 
 
 class Command(BaseCommand):
@@ -39,7 +50,7 @@ class Command(BaseCommand):
         original = connection.settings_dict["NAME"]
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
-            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), override_settings(POLIS_BALANCE={**getattr(settings, "POLIS_BALANCE", {}), **balance}):
+            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), _balance(balance):
                 from core.models import WorldClock
                 WorldClock.load()
                 WorldClock.objects.update(world_processed_until=game_clock.now())

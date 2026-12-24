@@ -49,16 +49,14 @@ class RecordingInTheActionTransactionTests(RankingsTestCase):
 
     def test_failure_to_write_the_event_prevents_the_action_from_committing(self):
         before = Player.objects.get(pk=self.player.pk).energy
-        with mock.patch.object(outbox, "ActivityEvent") as fake:
-            fake.objects.create.side_effect = DatabaseError("falha ao gravar o evento")
+        with mock.patch.object(outbox, "insert_row", side_effect=DatabaseError("falha ao gravar o evento")):
             with self.assertRaises(DatabaseError):
                 registry.execute_action(self.player.pk, "leisure")
         self.assertEqual(ActivityEvent.objects.count(), 0)
         self.assertEqual(Player.objects.get(pk=self.player.pk).energy, before)          # nenhum efeito da ação sobrou
 
     def test_the_failed_action_can_be_retried_and_then_counts_once(self):
-        with mock.patch.object(outbox, "ActivityEvent") as fake:
-            fake.objects.create.side_effect = DatabaseError("x")
+        with mock.patch.object(outbox, "insert_row", side_effect=DatabaseError("x")):
             with self.assertRaises(DatabaseError):
                 registry.execute_action(self.player.pk, "leisure")
         act(self.player)

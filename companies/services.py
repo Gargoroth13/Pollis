@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from django.db import transaction
 
+from core.prepared import first, prepared
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from history import news as history_news
@@ -51,8 +52,14 @@ def owner_of(company_id: int) -> Optional[int]:
     Jogador que CONTROLA a empresa: o ocupante do cargo Dono (02 §16). None se ela não opera mais: decretada a falência, ninguém dá ordens em nome
     dela (25 §25.5; F1/F2). Toda ação de Dono passa por aqui, então a regra vale para todas.
     """
+    row = first(_owner(company_id))
+    return None if row is None else row[0]
+
+
+@prepared
+def _owner(company_id):
     return (Position.objects.filter(company_id=company_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value)
-            .values_list("holder_id", flat=True).first())
+            .order_by("pk").values_list("holder_id")[:1])
 
 
 # --- fundação (02 §17) --------------------------------------------------------------------------------------------------

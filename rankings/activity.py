@@ -13,7 +13,7 @@ from typing import Optional
 from django.db import IntegrityError, transaction
 
 from core import clock as game_clock
-from core.prepared import first, prepared
+from core.prepared import first, prepared, update_row
 
 from . import params, records
 from .models import ActivityStreak
@@ -47,6 +47,6 @@ def record_action(player_id: int, at: Optional[int] = None) -> ActivityStreak:
         length = at - streak.current_start
         if streak.current_start == streak.best_start or length > streak.best_length:
             streak.best_start, streak.best_end, streak.best_length = streak.current_start, at, length
-        streak.save()
+        update_row(streak)
         records.check_active_time_record(streak)
         return streak

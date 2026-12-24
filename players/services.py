@@ -23,7 +23,7 @@ from core import clock as game_clock
 from core.breakdown import D, Explained
 from core.readscope import once, read_scope
 from core.ticks import catch_up
-from core.prepared import first, prepared
+from core.prepared import first, prepared, update_row
 
 from . import hooks, rules
 from .balance import get_balance
@@ -74,7 +74,7 @@ def _save(player: Player) -> None:
     """Grava o jogador só se algo mudou desde a leitura: observar duas vezes no mesmo instante não reescreve a linha."""
     values = _values(player)
     if values != getattr(player, "_read", None):
-        player.save()
+        update_row(player)
         player._read = values
 
 
@@ -182,7 +182,7 @@ def sync_player_until(player_id: int, until: int) -> Player:
     player = _locked(player_id)
     if player.processed_until <= until:
         _catch_up(player, until, access_hooks=False)
-        player.save()
+        update_row(player)
     return player
 
 
@@ -294,7 +294,7 @@ def perform_action(player_id: int, action: Action, *, burnout_risk=None,
         player.refresh_from_db()
         return _refuse(refused.code, **refused.detail)
     transaction.savepoint_commit(savepoint)
-    player.save()
+    update_row(player)
     return ActionResult(True, "OK", {
         "energy": player.energy, "energy_spent": cost, "burnout": player.burnout,
         "burnout_active": player.burnout_active, "burnout_change": change, "hooks": hook_results,

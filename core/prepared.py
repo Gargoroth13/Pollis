@@ -17,11 +17,13 @@ na consulta. Argumento que não seja exatamente `int` ou `str` cai no ORM comum.
 from __future__ import annotations
 
 import functools
-from typing import Any, Callable, List
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from django.db import connections
+from django.db import DatabaseError, connections, transaction
+from django.db.models import Model
 from django.db.models.query import ModelIterable, ValuesListIterable, get_related_populators
 
+_INT64 = 2 ** 63
 _INT_MARK = 2_100_000_000          # cabe num inteiro de 32 bits: acima disso o Django descarta a comparação com um IntegerField como impossível
 
 
@@ -86,8 +88,8 @@ def prepared(build: Callable) -> Callable[..., List[Any]]:
 
     @functools.wraps(build)
     def call(*args) -> List[Any]:
-        if any(type(a) not in (int, str) for a in args):
-            return list(build(*args))       # `None`, enum, lixo...: o ORM normal decide o que fazer com eles
+        if any(type(a) not in (int, str) or (type(a) is int and not -_INT64 <= a < _INT64) for a in args):
+            return list(build(*args))       # `None`, enum, número fora de 64 bits, lixo...: o ORM normal decide o que fazer com eles
         connection = connections["default"]
         key = (connection.vendor, tuple(type(a) for a in args))
         plan = plans.get(key)
@@ -101,3 +103,63 @@ def prepared(build: Callable) -> Callable[..., List[Any]]:
 
 def first(rows: List[Any]) -> Any:
     return rows[0] if rows else None
+
+
+# --- gravação de UMA linha ---------------------------------------------------------------------------------------------------
+#
+# `Model.save()` e `objects.create()` montam o mesmo INSERT ou UPDATE a cada chamada. Aqui a forma é montada uma vez; os valores passam pelos mesmos `pre_save` e conversores de cada campo, e as
+# restrições do banco continuam valendo. Só serve a modelo simples: sem herança, sem `save()` próprio (validação ou imutabilidade não podem ser puladas) e sem expressão no valor.
+
+_writes: Dict[tuple, tuple] = {}
+
+
+def _writable(model, fields: Optional[Tuple[str, ...]], adding: bool) -> tuple:
+    connection = connections["default"]
+    key = (connection.vendor, model, fields, adding)
+    if key not in _writes:
+        meta, quote = model._meta, connection.ops.quote_name
+        if meta.parents or meta.proxy or model.save is not Model.save:
+            raise NotPreparable(f"{model.__name__} precisa do save() normal")
+        chosen = [f for f in meta.local_concrete_fields if not f.primary_key and (fields is None or f.name in fields or f.attname in fields)]
+        if fields is not None and len(chosen) != len(fields):
+            raise NotPreparable(f"campos desconhecidos em {fields}")
+        if any(hasattr(f, "get_placeholder") or f.generated or getattr(f, "db_returning", False) for f in chosen):
+            raise NotPreparable(f"{model.__name__} tem campo calculado pelo banco")
+        table, pk = quote(meta.db_table), quote(meta.pk.column)
+        if adding:
+            sql = f"INSERT INTO {table} ({', '.join(quote(f.column) for f in chosen)}) VALUES ({', '.join(['%s'] * len(chosen))}) RETURNING {pk}"
+        else:
+            sql = f"UPDATE {table} SET {', '.join(f'{quote(f.column)} = %s' for f in chosen)} WHERE {pk} = %s"
+        _writes[key] = (sql, tuple(chosen))
+    return _writes[key]
+
+
+def _values(obj: Model, chosen: tuple, adding: bool) -> list:
+    connection, out = connections["default"], []
+    for f in chosen:
+        value = f.pre_save(obj, adding)
+        if hasattr(value, "resolve_expression"):
+            raise NotPreparable(f"{f.name} é uma expressão")
+        out.append(f.get_db_prep_save(value, connection))
+    return out
+
+
+def update_row(obj: Model, fields: Optional[Tuple[str, ...]] = None) -> None:
+    """O mesmo que `obj.save()` (ou `save(update_fields=...)`) numa linha que já existe. Se ela não existe mais, é erro, nunca uma linha nova."""
+    sql, chosen = _writable(type(obj), fields, False)
+    with transaction.mark_for_rollback_on_error(using="default"), connections["default"].cursor() as cursor:
+        cursor.execute(sql, [*_values(obj, chosen, False), obj.pk])
+        if cursor.rowcount != 1:
+            raise DatabaseError(f"{type(obj).__name__} {obj.pk} não existe")
+
+
+def insert_row(obj: Model) -> Model:
+    """O mesmo que `obj.save()` de um objeto novo com chave automática."""
+    if obj.pk is not None:
+        raise NotPreparable("insert_row é para chave automática")
+    sql, chosen = _writable(type(obj), None, True)
+    with transaction.mark_for_rollback_on_error(using="default"), connections["default"].cursor() as cursor:
+        cursor.execute(sql, _values(obj, chosen, True))
+        obj.pk = cursor.fetchone()[0]
+    obj._state.adding, obj._state.db = False, "default"
+    return obj
