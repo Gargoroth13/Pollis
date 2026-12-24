@@ -29,3 +29,10 @@ class CostCategory:
     SALARIES = "salaries"
     TAXES = "taxes"
     INPUT_PREFIX = "input:"
+
+
+class OfferStatus(str, enum.Enum):
+    OPEN = "open"
+    SOLD_OUT = "sold_out"
+    CANCELLED = "cancelled"          # retirada pelo Dono
+    RELEASED = "released"            # a empresa faliu: o estoque vai à liquidação (25 §25.6)

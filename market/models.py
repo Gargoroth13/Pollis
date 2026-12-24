@@ -5,7 +5,7 @@ da empresa. O histórico é IMUTÁVEL; os agregados são derivados e podem ser r
 from django.db import models
 from django.db.models import F, Q
 
-from .constants import Channel, PartyKind
+from .constants import Channel, OfferStatus, PartyKind
 
 
 def _choices(enum_cls):
@@ -106,3 +106,28 @@ class RollupMark(models.Model):
 
     class Meta:
         ordering = ["day"]
+
+
+class Offer(models.Model):
+    """
+    Oferta de preço fixo de uma empresa (P1.05b). As unidades restantes ficam RESERVADAS no estoque dela: não viram insumo, não saem por contrato nem entram em outra
+    oferta. Varejo vende a jogadores; os demais tipos vendem a empresas.
+    """
+
+    company = models.ForeignKey("companies.Company", on_delete=models.PROTECT, related_name="offers")
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
+    unit_price_cents = models.BigIntegerField()
+    quantity = models.BigIntegerField()
+    remaining = models.BigIntegerField()
+    status = models.CharField(max_length=10, choices=_choices(OfferStatus), default=OfferStatus.OPEN.value)
+    created_by = models.BigIntegerField()
+    created_at = models.BigIntegerField()
+    closed_at = models.BigIntegerField(null=True, blank=True)
+    sales = models.PositiveIntegerField(default=0)                 # número de vendas: a chave de cada uma é (oferta, sequência)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=Q(quantity__gt=0, unit_price_cents__gt=0, remaining__gte=0, remaining__lte=F("quantity")), name="offer_values_valid"),
+            models.CheckConstraint(condition=Q(status="open", remaining__gt=0, closed_at__isnull=True) | (~Q(status="open") & Q(closed_at__isnull=False)), name="offer_open_has_units"),
+        ]
+        indexes = [models.Index(fields=["product", "status", "unit_price_cents"], name="offer_shelf"), models.Index(fields=["company", "product", "status"], name="offer_reserved")]

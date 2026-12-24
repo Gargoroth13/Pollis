@@ -87,6 +87,9 @@ ACTION_NAMES = {
     "donate_militia": "Doar ao banco de uma milícia",
     "leave_army": "Deixar o Exército",
     "leave_militia": "Sair da milícia",
+    "create_offer": "Anunciar produto da empresa",
+    "cancel_offer": "Retirar anúncio",
+    "buy_offer": "Comprar no mercado",
 }
 
 

@@ -13,7 +13,7 @@ só existem dentro de `production`.
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Callable, Any, Dict, List, Optional
 
 from django.db import transaction
 
@@ -68,6 +68,25 @@ def _blend(have: int, old: Optional[Decimal], add: int, new: Optional[Decimal]) 
     return ((old * have + new * add) / (have + add)).quantize(_QUANTUM)
 
 
+ReservationProvider = Callable[[int, int], int]
+_reservations: Dict[str, ReservationProvider] = {}
+
+
+def register_reservation_provider(name: str, fn: ReservationProvider) -> None:
+    """(empresa, produto) → unidades do estoque já prometidas por outro sistema (ofertas do Mercado): nenhuma outra saída pode tocá-las."""
+    if name in _reservations:
+        raise ValueError(f"provedor de reserva de estoque duplicado: {name}")
+    _reservations[name] = fn
+
+
+def unregister_reservation_provider(name: str) -> None:        # para testes
+    _reservations.pop(name, None)
+
+
+def reserved_of(company_id: int, product_id: int) -> int:
+    return sum(_reservations[name](company_id, product_id) for name in sorted(_reservations))
+
+
 def apply_locked(company: Company, product: Product, delta: int, operation: StockOperation, *, origin: str, destination: str,
                  key: str, reference_kind: str, reference_id, at: int, actor: Optional[int] = None,
                  quality: Optional[Decimal] = None, explained: Optional[Dict[str, Any]] = None) -> ActionResult:
@@ -86,6 +105,10 @@ def apply_locked(company: Company, product: Product, delta: int, operation: Stoc
     after = have + delta
     if after < 0:
         return _refuse("INSUFFICIENT_STOCK", have=have, required=-delta, product=product.key)
+    if delta < 0:
+        reserved = reserved_of(company.pk, product.pk)
+        if after < reserved:
+            return _refuse("INSUFFICIENT_STOCK", have=have, reserved=reserved, required=-delta, product=product.key)
     if delta > 0:
         capacity = capacity_of(company.stars)
         used = used_of(company.pk)

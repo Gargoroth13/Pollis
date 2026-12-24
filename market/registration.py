@@ -1,0 +1,25 @@
+"""
+Ações do Mercado no Action Registry (P1.05b; 21 §20).
+
+  create_offer  Anunciar estoque da empresa  alvo = {"company": id, "product": chave, "quantity": n, "unit_price_cents": n}
+  cancel_offer  Retirar o anúncio             alvo = {"offer": id}
+  buy_offer     Comprar                       alvo = {"offer": id, "quantity": n, "buyer": {"kind", "id"}}   (Varejo → jogador; demais → empresa do comprador)
+"""
+from __future__ import annotations
+
+from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
+
+from . import offers
+
+
+def register() -> None:
+    for action_id, name, refusal, execute, codes, cost, effect in (
+            ("create_offer", "Anunciar produto da empresa", offers.create_refusal, offers.create_offer,
+             ("INVALID_PARAMS", "INVALID_QUANTITY", "INVALID_PRICE", "NOT_OWNER", "UNKNOWN_PRODUCT", "PRODUCT_NOT_SOLD_HERE", "INSUFFICIENT_STOCK"), (), "offer_opened"),
+            ("cancel_offer", "Retirar anúncio", offers.cancel_refusal, offers.cancel_offer, ("INVALID_PARAMS", "OFFER_NOT_OPEN", "NOT_OWNER"), (), "offer_cancelled"),
+            ("buy_offer", "Comprar no mercado", offers.buy_refusal, offers.buy_offer,
+             ("INVALID_PARAMS", "INVALID_PARTY", "OFFER_NOT_OPEN", "QUANTITY_NOT_AVAILABLE", "RETAIL_SELLS_TO_PLAYERS", "BUYER_MUST_BE_OWN_COMPANY", "SAME_PARTY",
+              "SALES_CAPACITY_EXCEEDED", "STOCK_FULL", "INSUFFICIENT_FUNDS"), ("money",), "goods_bought")):
+        register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=cost, target=TargetSpec(TARGET_PARAMS, required=True), effects=(effect,)),
+                        check=lambda player, now, bal, target, fn=refusal: None if target is None else fn(player.pk, target, now),
+                        execute=execute, preview=lambda player, now, bal, target: {})

@@ -21,7 +21,7 @@ PROTOCOLO: jogadores (crescente) → empresas (crescente) → contratos/lotes �
 from __future__ import annotations
 
 from decimal import ROUND_CEILING, Decimal
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Callable, Any, Dict, Iterable, List, Optional, Tuple
 
 from django.db import transaction
 from django.db.models import Q
@@ -124,6 +124,15 @@ def _parties_to_lock(company_id: int) -> Tuple[List[int], List[int]]:
     return sorted(players), sorted(companies)
 
 
+_before_decree: List[Callable[[int, int], None]] = []
+
+
+def register_before_decree(fn: Callable[[int, int], None]) -> None:
+    """Outro sistema solta o que prendia da empresa antes da liquidação (as ofertas do Mercado liberam o estoque)."""
+    if fn not in _before_decree:
+        _before_decree.append(fn)
+
+
 def decree(company_id: int, now: int) -> Optional[Bankruptcy]:
     """Decreta a falência de UMA empresa que chegou ao prazo. Idempotente: já falida ou já regular → None."""
     with transaction.atomic():
@@ -136,6 +145,8 @@ def decree(company_id: int, now: int) -> Optional[Bankruptcy]:
         if company.status != CompanyStatus.OPERATING.value or finance.state_for(since, now) is not finance.FinancialState.BANKRUPTCY_DUE:
             return None
         owner_id = Position.objects.get(company_id=company_id, kind=PositionKind.OWNER.value).holder_id
+        for hook in _before_decree:
+            hook(company_id, now)
         ended = contracts.terminate_for_bankruptcy(company_id, now)
         staff = jobs.close_all_for_bankruptcy(company_id, now)
         works = construction.cancel_for_bankruptcy(company_id, now)

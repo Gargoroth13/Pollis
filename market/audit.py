@@ -54,6 +54,7 @@ def audit_market() -> AuditReport:
             report.add(1, "SALE_PAYMENT_REVERSED", tx=tx.pk, ledger_key=tx.ledger_key)
     report.stats["transactions"] = n
     _audit_aggregates(report)
+    _offers(report)
     return report
 
 
@@ -106,3 +107,23 @@ def _audit_aggregates(report: AuditReport) -> None:
         fresh_costs = {k: v for k, v in fresh["costs"].items() if v > 0}
         if stored_costs != fresh_costs:
             report.add(2, "COST_AGGREGATE_MISMATCH", day=day, stored=len(stored_costs), recomputed=len(fresh_costs))
+
+
+def _offers(report: AuditReport) -> None:
+    """8: toda unidade anunciada existe no estoque da empresa; o vendido de cada oferta é o que o histórico registrou, ao preço dela."""
+    from companies.models import StockItem
+    from .models import Offer
+    promised: Dict = {}
+    n = 0
+    for o in Offer.objects.all().iterator():
+        n += 1
+        if o.status == "open":
+            promised[(o.company_id, o.product_id)] = promised.get((o.company_id, o.product_id), 0) + o.remaining
+        rows = list(MarketTransaction.objects.filter(ledger_key__startswith=f"market_offer:{o.pk}:sale:").values_list("quantity", "unit_price_cents"))
+        if sum(q for q, _ in rows) != o.quantity - o.remaining or len(rows) != o.sales or any(p != o.unit_price_cents for _, p in rows):
+            report.add(8, "OFFER_SALES_MISMATCH", offer=o.pk)
+    for (company, product), units in promised.items():
+        have = StockItem.objects.filter(company_id=company, product_id=product).values_list("quantity", flat=True).first() or 0
+        if units > have:
+            report.add(8, "OFFER_WITHOUT_STOCK", company=company, product=product, promised=units, have=have)
+    report.stats["offers"] = n

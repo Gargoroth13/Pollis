@@ -10,6 +10,7 @@ SYSTEM_OF: Dict[str, str] = {
     "found_company": "companies", "fund_company": "companies", "distribute_profit": "companies", "open_position": "companies", "close_position": "companies",
     "approve_application": "companies", "reject_application": "companies", "dismiss_employee": "companies", "set_production": "companies",
     "start_construction": "companies", "set_company_location": "companies", "bid_liquidation": "companies",
+    "create_offer": "market", "cancel_offer": "market", "buy_offer": "market",
     "propose_contract": "contracts", "accept_contract": "contracts", "decline_contract": "contracts", "withdraw_contract": "contracts", "break_contract": "contracts",
     "bid_auction": "properties", "list_property": "properties", "unlist_property": "properties", "buy_property": "properties", "set_residence": "properties",
     "list_rent": "properties", "unlist_rent": "properties", "rent_unit": "properties", "change_lot_use": "properties",
@@ -22,7 +23,7 @@ SYSTEM_OF: Dict[str, str] = {
     "budget_transfer": "budget", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
 }
 SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
-                            "register_candidacy", "rent_unit", "buy_property", "cast_vote",
+                            "register_candidacy", "rent_unit", "buy_property", "cast_vote", "buy_offer",
                             "request_militia", "decide_militia_request", "donate_militia"})
 
 

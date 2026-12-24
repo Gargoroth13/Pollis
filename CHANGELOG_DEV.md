@@ -4,6 +4,17 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Mercado: ofertas de preço fixo (P1.05b) — PROPOSTA IMPLEMENTADA, AGUARDANDO O GD
+
+**Não aprovado.** Este PR implementa a proposta registrada em 2026-11-27 (D-02) para que o GD decida sobre algo que já funciona. **Não deve ser mergeado antes da decisão.**
+
+- O Dono anuncia estoque da empresa a preço fixo; as unidades ficam reservadas (não viram insumo, não saem por contrato). Varejo vende a jogadores, dentro da capacidade de venda; os demais tipos vendem a empresas que tenham uso para o produto.
+- Compra atômica: pagamento, imposto da lei em vigor retido do vendedor, estoque, inventário e histórico. Quantidade indisponível é recusada, sem entrega parcial.
+- Na falência as ofertas são liberadas antes da liquidação. Auditoria nova do Mercado (invariante 8). Oferta do `17` §17.5 = soma dos anúncios abertos.
+- Fora deste PR: anúncio por funcionário autorizado (não há regra de autorização), Mercado de Jogadores (`05` §13), ordens de compra (P1.05c).
+
+---
+
 ## 2026-12-24 — Militar, primeira fatia (P1.17a; `19` §19.1–19.4, §19.7, §19.9, §19.37)
 
 - App `military`: quartéis do cenário, vagas abertas pelo Presidente dentro do caixa federal, alistamento, incompatibilidades (emprego, empresa, cargo político), cadeia de comando, soldo diário (W × patente) pago pela União, milícias com liderança, sucessor designado, anonimato, banco e sucessão; consequência da tomada de poder. Ranking 9 (maior organização) ativo.
