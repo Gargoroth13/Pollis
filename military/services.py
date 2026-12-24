@@ -501,7 +501,8 @@ def seed_barracks(city_id: int, *, scenario: str, soldiers: Iterable[int] = (), 
     with transaction.atomic():
         soldiers = sorted(set(soldiers))
         _lock_players(soldiers)
-        lot = (Lot.objects.select_for_update().filter(neighborhood__city_id=city_id, occupation="empty", barracks__isnull=True, title__isnull=True, category__in=("institutional", "special"))
+        lot = (Lot.objects.select_for_update(of=("self",))          # só o lote: o PostgreSQL recusa travar o lado opcional do join
+               .filter(neighborhood__city_id=city_id, occupation="empty", barracks__isnull=True, title__isnull=True, category__in=("institutional", "special"))
                .order_by("category", "pk").first())
         if lot is None:
             return refuse("NO_FREE_LOT", city=city_id)
