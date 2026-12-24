@@ -25,4 +25,15 @@ MATERIAL_DECAY_RATE = Decimal("0.02")
 # 03 §8: materiais → qualidade base 1:1 (o exemplo: máximo de 1.000 materiais ↔ qualidade base máxima de 1.000).
 QUALITY_PER_MATERIAL = Decimal(1)
 
+# 03 §19: "a referência atual é aproximadamente 1 mês". `[PROV]`: 30 dias de jogo para os três cursos.
+COURSE_DAYS = 30
+# 03 §17/§28: o curso tem custo, mas o design não dá o valor nem quem recebe. None = não definido: nada é cobrado (P-08).
+COURSE_COST_CENTS = None
+
+# 03 §11: "a fórmula deve ser parametrizada; os valores serão definidos posteriormente". `[PROV]`: um professor de nível 100 rende 5 pontos de qualidade por Trabalho; a escola 1★ cheia de
+# materiais tem qualidade base 333, então quatro professores de nível 100 trabalhando 15 vezes no dia quase dobram a qualidade do dia seguinte.
+TEACHER_BASE_PER_WORK = Decimal(5)
+TEACHER_SKILL_HALF = Decimal(100)
+TEACHER_SPECIALIZATION_BONUS = Decimal("0.01")
+
 SOURCE = "03 REVIEW; valores [PROV]"

@@ -23,6 +23,7 @@ from ledger.constants import AccountKind, Nature, Policy
 from ledger.money import competence_day_of
 from players.models import Player
 from players.services import ActionResult
+from schools import staff as school_staff
 from politics import rules as politics, services as politics_services
 from politics.constants import Office
 from core.prepared import first, prepared
@@ -128,7 +129,7 @@ def _incompatible(player_id: int) -> Optional[ActionResult]:
     """19.1: militar não tem outro emprego, não é dono de empresa e não ocupa cargo político."""
     if soldier_of(player_id) is not None:
         return refuse("ALREADY_ENLISTED")
-    if jobs.current_job(player_id) is not None:
+    if jobs.current_job(player_id) is not None or school_staff.job_of(player_id) is not None:
         return refuse("HAS_JOB")
     if Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value).exclude(company__status=CompanyStatus.ARCHIVED.value).exists():
         return refuse("OWNS_COMPANY")

@@ -41,7 +41,8 @@ from politics import rules as politics_rules, seats as politics_seats
 from politics.constants import Office
 from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
-from schools.models import School
+from schools import staff as school_staff, university
+from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 from works import services as works
 from works.models import PublicWork
@@ -123,6 +124,54 @@ def _send_item(v):
 @_for("auto_consumption")
 def _auto(v):
     return [] if settings_of(v.player_id).get("enabled") else [{"enabled": True, "preferred": None}]
+
+
+@_for("enroll_course")
+def _enroll_course(v):
+    return [{"course": k} for k in university.COURSES]
+
+
+def _city_schools(v):
+    gov = _own_government(v)
+    return [] if gov is None or gov[0] is not Level.MUNICIPALITY else v.pick(School.objects.filter(kind="public", neighborhood__city_id=gov[1]).order_by("pk"), 3)
+
+
+@_for("set_school_allowance")
+def _school_allowance(v):
+    return [{"school": s.pk, "daily_cents": c} for s in _city_schools(v) for c in (15_000, 40_000) if s.daily_allowance_cents != c]
+
+
+@_for("appoint_director")
+def _appoint_director(v):
+    free = v.pick(Player.objects.exclude(pk=v.player_id).order_by("pk").values_list("pk", flat=True), 3)
+    return [{"school": s.pk, "player": p, "salary_cents": v.rng.choice(_SALARIES)} for s in _city_schools(v) for p in free]
+
+
+@_for("open_teacher_position")
+def _open_teacher(v):
+    job = school_staff.job_of(v.player_id)
+    if job is None or job.kind != "director" or StaffPosition.objects.filter(school_id=job.school_id, status="open").count() >= 3:
+        return []
+    return [{"school": job.school_id, "salary_cents": c} for c in _SALARIES]
+
+
+@_for("apply_teacher")
+def _apply_teacher(v):
+    return [{"position": p["position"]} for p in school_staff.openings(MAX_CANDIDATES)]
+
+
+@_for("hire_teacher")
+def _hire_teacher(v):
+    return [{"application": a} for a in StaffApplication.objects.filter(pending=True, position__status="open", position__school__staff__holder_id=v.player_id, position__school__staff__status="filled",
+                                                                       position__school__staff__kind="director").values_list("pk", flat=True)[:MAX_CANDIDATES]]
+
+
+@_for("dismiss_school_staff")
+def _dismiss_school(v):
+    job = school_staff.job_of(v.player_id)
+    mine = StaffPosition.objects.filter(school_id=job.school_id, kind="teacher").exclude(status="closed") if job is not None and job.kind == "director" else StaffPosition.objects.none()
+    directors = StaffPosition.objects.filter(school__in=[s.pk for s in _city_schools(v)], kind="director", status="filled")
+    return [{"position": p} for p in (*mine.values_list("pk", flat=True), *directors.values_list("pk", flat=True))]
 
 
 @_for("change_school")

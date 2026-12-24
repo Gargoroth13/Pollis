@@ -31,6 +31,7 @@ from politics.constants import Office
 from properties import public_land
 from rankings.live import net_worth_of
 from schools.quality import quality_of
+from schools import staff as school_staff, university
 from schools.services import current_enrollment
 from skills.services import get_skill_snapshot
 from works import services as works
@@ -101,6 +102,9 @@ def _n(x) -> str:
 CALC = {"base": "parte de", "add": "soma", "multiply": "multiplica por", "floor": "mínimo de", "cap": "máximo de"}
 
 
+SKILL_NAMES = {"intelligence": "Inteligência", "physical": "Físico", "charisma": "Carisma"}
+
+
 def _skills(snapshot) -> Dict[str, str]:
     names = {"intelligence": "Inteligência", "physical": "Físico", "charisma": "Carisma"}
     levels = getattr(snapshot, "levels", None) or {}
@@ -139,10 +143,17 @@ def career(p: int) -> Dict[str, Any]:
 
 def education(p: int) -> Dict[str, Any]:
     here = current_enrollment(p)
+    uni, job = university.view(p), school_staff.job_of(p)
+    study = {"Diplomas": [university.COURSES[c].name for c in uni["diplomas"]] or "Nenhum",
+             "Cursos universitários": [{"curso": c["name"], "duração": f"{c['days']} dias", "exige": ", ".join(f"{SKILL_NAMES[r['key']]} {r['need']} (você tem {_n(r['have'])})" for r in c["requirements"]),
+                                        "situação": "concluído" if c["graduated"] else f"em andamento, {c['days_done']} dias" if c["active"] else f"parado em {c['days_done']} dias" if c["days_done"] else "não iniciado"}
+                                       for c in uni["courses"]],
+             "Trabalho na escola": "Nenhum" if job is None else {"cargo": "Diretor" if job.kind == "director" else "Professor", "escola": job.school.name, "salário por Trabalhar": reais(job.salary)},
+             "Vagas de professor": [{"escola": o["school"], "cidade": o["city"], "salário": reais(o["salary"])} for o in school_staff.openings(50)]}
     if here is None:
-        return {"Escola": "Sem matrícula"}
+        return {"Escola": "Sem matrícula", **study}
     q = quality_of(here.school_id)
-    return {"Escola": {"nome": here.school.name, "bairro": here.school.neighborhood.name, "qualidade hoje": None if q is None else q.get("quality")}}
+    return {**study, "Escola": {"nome": here.school.name, "bairro": here.school.neighborhood.name, "qualidade hoje": None if q is None else q.get("quality")}}
 
 
 def firms(p: int) -> Dict[str, Any]:

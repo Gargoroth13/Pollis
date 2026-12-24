@@ -17,12 +17,13 @@ from typing import Dict, List
 from django.db.models import Sum
 
 from ledger.audit import AuditReport
+from ledger.models import RemunerationRequest
 from ledger.money import competence_day_of
 from players.models import Player
 
-from . import materials, params, quality
+from . import materials, params, quality, staff, university
 from .constants import EnrollmentEnd, MaterialOperation, SchoolKind
-from .models import Enrollment, MaterialMovement, QualityDay, School
+from .models import CourseEnrollment, Diploma, Enrollment, MaterialMovement, QualityDay, School, TeacherWork
 
 
 def audit_schools() -> AuditReport:
@@ -49,6 +50,7 @@ def audit_schools() -> AuditReport:
         if count > 1:
             report.add(1, "MANY_INITIAL_SCHOOLS", neighborhood=neighborhood, count=count)
     _audit_enrollments(report, {s.pk: s for s in schools})
+    _audit_staff_and_diplomas(report)
     return report
 
 
@@ -88,6 +90,9 @@ def _audit_quality(report: AuditReport, s: School) -> None:
         explained, base = quality.explain_quality(row.materials_snapshot, s.stars, row.teacher_bonus, row.computed_at)
         if row.base_quality != base.quantize(Decimal("0.000001")) or row.quality != explained.value.quantize(Decimal("0.000001")):
             report.add(4, "QUALITY_MISMATCH", school=s.pk, day=row.day, recorded=str(row.quality), expected=str(explained.value))
+        worked = staff.bonus_of(s.pk, row.day) if row.day != competence_day_of(s.created_at) else 0
+        if row.teacher_bonus != worked:
+            report.add(4, "TEACHER_BONUS_MISMATCH", school=s.pk, day=row.day, recorded=str(row.teacher_bonus), expected=str(worked))
         if row.teacher_bonus < 0:
             report.add(4, "NEGATIVE_BONUS", school=s.pk, day=row.day)
         if row.day != competence_day_of(s.created_at):
@@ -132,3 +137,21 @@ def _audit_enrollments(report: AuditReport, schools: Dict[int, School]) -> None:
         for r in rows:
             if r.school_id not in schools:
                 report.add(3, "SCHOOL_MISSING", enrollment=r.pk)
+
+
+def _audit_staff_and_diplomas(report: AuditReport) -> None:
+    """5: cada Trabalhar na escola tem o pedido de salário do cargo, pago pelo Município; 6: diploma só com o tempo do curso cumprido, e curso cumprido não fica em andamento."""
+    works = 0
+    for w in TeacherWork.objects.select_related("position", "school__neighborhood").iterator():
+        works += 1
+        r = RemunerationRequest.objects.select_related("payer").filter(key=w.request_key).first()
+        if r is None or (r.player_id, r.due, r.payer.kind, r.payer.owner_id) != (w.player_id, w.position.salary, "municipality", w.school.neighborhood.city_id):
+            report.add(5, "SCHOOL_WORK_WITHOUT_WAGE", work=w.pk)
+    report.stats["school_works"] = works
+    done = {(e.player_id, e.course): e for e in CourseEnrollment.objects.all()}
+    for d in Diploma.objects.all():
+        e = done.get((d.player_id, d.course))
+        need = university.COURSES[d.course].duration_days * 86_400
+        if e is None or e.seconds < need or e.active_since is not None:
+            report.add(6, "DIPLOMA_WITHOUT_COURSE", player=d.player_id, course=d.course)
+    report.stats["diplomas"] = Diploma.objects.count()

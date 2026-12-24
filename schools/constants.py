@@ -19,3 +19,14 @@ class MaterialOperation(str, enum.Enum):
 
 class EnrollmentEnd(str, enum.Enum):
     TRANSFER = "transfer"      # trocou de escola no mesmo bairro (03 §2)
+
+
+class StaffKind(str, enum.Enum):
+    DIRECTOR = "director"      # nomeado pelo Prefeito, que define o salário dele (03 §5.1; 06)
+    TEACHER = "teacher"        # contratado pelo Diretor (03 §10)
+
+
+class StaffStatus(str, enum.Enum):
+    OPEN = "open"
+    FILLED = "filled"
+    CLOSED = "closed"

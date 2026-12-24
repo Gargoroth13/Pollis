@@ -20,7 +20,7 @@ ordem, contadores (jogador, dia) e contas (id crescente) ANTES de liquidar — a
 from __future__ import annotations
 
 from decimal import ROUND_DOWN, Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from django.db import transaction
 
@@ -50,6 +50,14 @@ TICK_NAME = "companies_daily_payroll"
 
 # --- limites W / S / T --------------------------------------------------------------------------------------------------
 
+_wage_skills: Dict[str, Callable[[int], Optional[Skill]]] = {}
+
+
+def register_wage_skill(name: str, fn: Callable[[int], Optional[Skill]]) -> None:
+    """Empregador fora das empresas (escola pública): `fn(jogador)` → a skill relevante do cargo dele, ou None se ele não trabalha lá."""
+    _wage_skills[name] = fn
+
+
 def limits_for(player_id: int, nature: Nature, at: int) -> Tuple[int, int, Optional[int]]:
     """
     (W, S, T) em centavos (24 §24.12): `W` e `T` dos padrões das leis (11 §11.1); `S` = nível da skill relevante × 1,5 (01 §1.7) da
@@ -58,6 +66,10 @@ def limits_for(player_id: int, nature: Nature, at: int) -> Tuple[int, int, Optio
     """
     if nature == Nature.WAGE:
         job = current_job(player_id)
+        elsewhere = next((s for s in (fn(player_id) for fn in _wage_skills.values()) if s is not None), None) if job is None else None
+        if elsewhere is not None:
+            s_cents = int((Decimal(salary_cap(player_id, elsewhere)) * 100).to_integral_value(rounding=ROUND_DOWN))
+            return legal.minimum_wage(), s_cents, legal.wage_ceiling()
         if job is None:
             raise ValueError(f"limite de salário de trabalho sem emprego: jogador {player_id}")
         return caps_for(player_id, PositionKind(job.kind))
