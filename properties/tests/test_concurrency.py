@@ -372,7 +372,8 @@ class UseChangeConcurrencyTests(ConcurrencyBase):
         from properties.models import CompanyLocation, UseChange
         outcomes = set()
         with override_settings(POLIS_GEOGRAPHY={"zoning_permissions": zoning.BOT_TEST_ZONING}), \
-                mock.patch.object(params, "REQUIRE_BUILDING_FOR_LOCATION", False):          # o prédio em si é testado à parte: aqui só o uso do lote
+                mock.patch("companies.params.MAX_COMPANIES_OF_TYPE", 100), \
+                mock.patch.object(params, "REQUIRE_BUILDING_FOR_LOCATION", False):          # várias lojas do mesmo Dono (sem a lei antitruste); o prédio em si é testado à parte: aqui só o uso do lote
             for n in range(6):
                 retail = company_services.found_company(self.boss.pk, "retail", f"Loja{n}", 0).detail["company"]
                 self.assertTrue(company_services.fund_company(self.boss.pk, retail, 2_000_000).ok)
