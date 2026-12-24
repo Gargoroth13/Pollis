@@ -11,4 +11,7 @@ urlpatterns = [
     path("sair/", LogoutView.as_view(), name="logout"),
     path("jogo/<slug:slug>/", views.section, name="section"),
     path("jogo/<slug:slug>/agir/<str:form_id>/", views.act, name="act"),
+    path("empresa/<int:pk>/", views.company, name="company"), path("produto/<slug:key>/", views.product, name="product"), path("jogador/<int:pk>/", views.player, name="player"),
+    path("governo/<slug:level>/<int:territory>/", views.government, name="government"), path("contrato/<int:pk>/", views.contract, name="contract"),
+    path("falencias/", views.bankruptcies, name="bankruptcies"), path("extrato/", views.statement, name="statement"), path("busca/", views.search, name="search"),
 ]

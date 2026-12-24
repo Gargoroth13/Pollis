@@ -61,7 +61,7 @@ class GameTests(PlayerTestCase):
         self.assertContains(res, "feito.")
         self.assertContains(res, "Padaria da Ana")
         res = self.act("empresas", "fund_company", company=json.dumps(fields.my_companies(self.ana.pk)[0].pk), amount_cents="999.999.999,00")
-        self.assertContains(res, "Dinheiro insuficiente.")
+        self.assertContains(res, "Dinheiro insuficiente (precisa de")
 
     def test_eating_uses_the_scalar_target(self):
         self.assertTrue(inventory.credit(self.ana.pk, "bread", 2, operation=Operation.PURCHASE, origin="test", key="k", reference_kind="test", reference_id=1).ok)

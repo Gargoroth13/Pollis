@@ -1,15 +1,13 @@
 {% extends "web/base.html" %}{% load bot_tree %}
 {% block title %}{{ current.title }} — Polis{% endblock %}
 {% block body %}<div class="shell">
-<nav aria-label="Áreas do jogo"><ul>
-{% for s in sections %}<li><a href="{% url 'web:section' s.slug %}"{% if s.slug == current.slug %} aria-current="page"{% endif %}>{{ s.title }}</a></li>{% endfor %}
-<li><a href="{% url 'rankings:index' %}">Rankings</a></li>
-<li><form method="post" action="{% url 'web:logout' %}">{% csrf_token %}<button class="link">Sair</button></form></li></ul></nav>
+{% include "web/nav.html" %}
 <main>
-<div class="state"><span>Dinheiro <b>{{ state.money }}</b></span><span>Energia <b>{{ state.energy|floatformat:0 }}%</b></span><span>Saúde <b>{{ state.health|floatformat:0 }}%</b></span><span>Nutrição <b>{{ state.nutrition|floatformat:0 }}%</b></span><span>QoL <b>{{ state.qol }}</b></span><span>{{ state.when }}</span></div>
+{% include "web/state.html" %}
 {% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
 {% for a in state.alerts %}<p class="msg error">{{ a }}</p>{% endfor %}
 <h1>{{ current.title }}</h1>
+{% include "web/links.html" %}
 {% if market %}{% include "web/market.html" %}{% endif %}
 {% if cards %}<h2>O que você pode fazer</h2><div class="cards">
 {% for c in cards %}<section class="card"><h3>{{ c.name }}</h3>

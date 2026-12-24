@@ -17,7 +17,7 @@ from players import registry
 from players.models import Player
 from players.services import create_player
 
-from . import fields, market, nav, panels
+from . import details, fields, market, nav, panels
 from .texts import reason
 
 
@@ -76,7 +76,7 @@ def section(request, player_id, slug):
     cards = [_card(player_id, f, available) for f in current.actions]
     return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
                                                 "cards": [c for c in cards if c["available"]], "blocked": [c for c in cards if not c["available"]],
-                                                "market": market.view(player_id, request.GET) if slug == "mercado" else None})
+                                                "market": market.view(player_id, request.GET) if slug == "mercado" else None, "links": details.section_links(player_id, slug)})
 
 
 @require_POST
@@ -98,3 +98,63 @@ def act(request, player_id, slug, form_id):
     else:
         messages.error(request, reason(result.code, result.detail))
     return redirect("web:section", slug=slug)
+
+
+def _page_number(request) -> int:
+    raw = request.GET.get("pagina", "1")
+    return max(1, int(raw)) if raw.isdigit() and len(raw) < 6 else 1
+
+
+def _detail(request, player_id, page):
+    """Página de detalhe. Conteúdo ausente e conteúdo que o jogador não pode ver dão a MESMA resposta."""
+    if page is None:
+        raise Http404("não encontrado")
+    return render(request, "web/detail.html", {"sections": nav.SECTIONS, "state": panels.state(player_id), "page": page})
+
+
+@require_GET
+@with_player
+def company(request, player_id, pk):
+    return _detail(request, player_id, details.company(player_id, pk, _page_number(request)))
+
+
+@require_GET
+@with_player
+def product(request, player_id, key):
+    return _detail(request, player_id, details.product(key))
+
+
+@require_GET
+@with_player
+def player(request, player_id, pk):
+    return _detail(request, player_id, details.player(pk))
+
+
+@require_GET
+@with_player
+def government(request, player_id, level, territory):
+    return _detail(request, player_id, details.government(level, territory))
+
+
+@require_GET
+@with_player
+def contract(request, player_id, pk):
+    return _detail(request, player_id, details.contract(player_id, pk))
+
+
+@require_GET
+@with_player
+def bankruptcies(request, player_id):
+    return _detail(request, player_id, details.bankruptcies())
+
+
+@require_GET
+@with_player
+def statement(request, player_id):
+    return _detail(request, player_id, details.my_statement(player_id, _page_number(request)))
+
+
+@require_GET
+@with_player
+def search(request, player_id):
+    return _detail(request, player_id, details.search(request.GET.get("q", "")))
