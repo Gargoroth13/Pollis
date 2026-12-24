@@ -52,3 +52,8 @@ Escolhas **técnicas** do agente de teste (21 §21.31, §21.59). Não mudam regr
 | Padaria sem farinha com R$ 32 mil em caixa; moinho com farinha sem anunciar | O Dono não via o que a empresa pedia | A observação conta empresas com mercadoria parada e com equipe sem insumo; heurística do negócio | `bots/business.py`, `tuning.business` |
 | Um jogador com 70 Pães e o vizinho sem nenhum | Compra sem limite | Não compra comida com 8 ou mais unidades em casa (cerca de 3 dias) | `targets.FULL_PANTRY` |
 | 45 empresas sem nenhum funcionário | Fundar outra dava reward e não exigia nada | Só pensa em fundar outra quando as que tem já têm gente | `targets._found` |
+| Lojas com comida e nenhum Vendedor; candidatos sem resposta | O Dono não percebia que faltava gente | A observação conta empresas sem quem produza ou venda, e se há candidato esperando | `bots/business.py` |
+| Empregado trabalhava 3 vezes por dia e vivia do dinheiro inicial | R$ 5 por Trabalhar quase não mudava o reward | Heurística do emprego: ponto de partida pequeno | `tuning.job` |
+| Hospitalizado consultava o jogo inteiro a cada avaliação (4 decisões por segundo) | Procurava alvo para toda ação possível | Limite de 12 consultas; depois espera | `policy.MAX_CONSULTED` |
+
+Medida do efeito do aprendizado: `docs/simulacoes/`, ensaios `nolearn_*` (mesma semente, mesmo agente, modelo neutro do começo ao fim).

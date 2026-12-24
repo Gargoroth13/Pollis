@@ -8,7 +8,7 @@ from bots.models import BotDecisionLog
 from bots.policy import Context, HybridPolicy
 from catalog.loader import sync_catalog
 from catalog.models import Product
-from companies.models import Company, Position, ProductionLine, StockItem
+from companies.models import Application, Company, Position, ProductionLine, StockItem
 from market.models import Offer
 from players.tests.base import PlayerTestCase
 
@@ -104,16 +104,21 @@ class OwnerTests(PlayerTestCase):
 
     def test_what_the_owner_notices(self):
         both = [self.mill.pk, self.shop.pk]
-        self.assertEqual(business.needs(both), (set(), {self.mill.pk}))          # moinho com gente e sem trigo; loja sem Vendedor não precisa repor
+        self.assertEqual(business.needs(both), (set(), {self.mill.pk}, {self.shop.pk}, set()))          # moinho com gente e sem trigo; loja sem Vendedor precisa contratar, não repor
         self.put(self.mill, "wheat", 100)
-        self.assertEqual(business.needs(both), (set(), set()))                   # insumo não é mercadoria
+        self.assertEqual(business.needs(both)[:2], (set(), set()))                   # insumo não é mercadoria
         self.put(self.mill, "flour", 30)
-        self.assertEqual(business.needs(both), ({self.mill.pk}, set()))
-        self.assertEqual(business.needs([]), (set(), set()))
+        self.assertEqual(business.needs(both)[:2], ({self.mill.pk}, set()))
+        self.assertEqual(business.needs([]), (set(),) * 4)
+        vacancy = Position.objects.create(company=self.shop, kind="salesperson", status="open", salary=1, created_at=0)
+        self.assertEqual(business.needs(both)[2:], (set(), set()))                   # a vaga está aberta: é esperar
+        Application.objects.create(position=vacancy, applicant=self.staff, created_at=0)
+        self.assertEqual(business.needs(both)[2:], (set(), {self.shop.pk}))          # há candidato: é responder
 
     def test_noticing_pushes_towards_offering_and_buying(self):
-        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({}, "create_offer"))],
-                         [tuning.get("business"), tuning.get("business"), 0.0])
+        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({"companies_to_hire": 1}, "open_position"), ({}, "create_offer"))],
+                         [tuning.get("business")] * 3 + [0.0])
+        self.assertEqual((tuning.instinct({"employed": True}, "work"), tuning.instinct({"employed": False}, "work")), (tuning.get("job"), 0.0))
 
     def test_inputs_are_not_offered_for_sale(self):
         self.put(self.mill, "wheat", 100)

@@ -1,19 +1,19 @@
 """
-O que o Dono vê nas próprias empresas e que pede uma providência: mercadoria parada sem anúncio e gente trabalhando sem insumo (ou loja com Vendedor e prateleira vazia). É a informação da página
+O que o Dono vê nas próprias empresas e que pede uma providência: mercadoria parada sem anúncio, equipe sem insumo e falta de quem produza ou venda. É a informação da página
 "Empresas" do jogador, resumida; nada de empresa alheia. Alimenta a observação e a heurística auxiliar `business` (21 §21.59).
 """
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, FrozenSet, List, Set, Tuple
+from typing import Dict, FrozenSet, List, NamedTuple, Set, Tuple
 
 from django.db.models import Sum
 
 from catalog import services as catalog
 from catalog.models import Product
 from companies import production, stock
-from companies.constants import CompanyType, PositionKind, PositionStatus
-from companies.models import Company, Position, StockItem, StockMovement
+from companies.constants import ApplicationStatus, CompanyType, PositionKind, PositionStatus
+from companies.models import Application, Company, Position, StockItem, StockMovement
 from core.readscope import memo
 from market.models import Offer, PurchaseOrder
 
@@ -30,20 +30,32 @@ def inputs_of(company_id: int) -> Set[str]:
     return {i.key for i in recipe.inputs} if recipe is not None else set()
 
 
-def needs(owned: List[int]) -> Tuple[Set[int], Set[int]]:
-    """(empresas com mercadoria parada, empresas que precisam repor)."""
+ESSENTIAL = {CompanyType.RETAIL.value: PositionKind.SALESPERSON.value, CompanyType.MATRIX.value: PositionKind.WORKER.value, CompanyType.INDUSTRIAL.value: PositionKind.WORKER.value}
+
+
+class Needs(NamedTuple):
+    sell: Set[int]                  # mercadoria parada sem anúncio
+    supply: Set[int]                # equipe sem insumo, ou loja com Vendedor e prateleira vazia
+    hire: Set[int]                  # sem ninguém que produza ou venda, e sem vaga aberta para isso
+    choose: Set[int]                # o mesmo, mas já há candidato esperando resposta
+
+
+def needs(owned: List[int]) -> Needs:
     if not owned:
-        return set(), set()
+        return Needs(set(), set(), set(), set())
     kinds = dict(Company.objects.filter(pk__in=owned).values_list("pk", "type"))
     staff: Dict[int, Set[str]] = defaultdict(set)
-    for pk, kind in Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).values_list("company_id", "kind"):
-        staff[pk].add(kind)
+    vacancies: Dict[int, Set[str]] = defaultdict(set)
+    for pk, kind, status in Position.objects.filter(company_id__in=owned, status__in=(PositionStatus.FILLED.value, PositionStatus.OPEN.value)).values_list("company_id", "kind", "status"):
+        (staff if status == PositionStatus.FILLED.value else vacancies)[pk].add(kind)
     have: Dict[int, Dict[str, Tuple[int, int]]] = defaultdict(dict)
     for pk, key, product_id, quantity in StockItem.objects.filter(company_id__in=owned, quantity__gt=0).values_list("company_id", "product__key", "product_id", "quantity"):
         have[pk][key] = (product_id, quantity)
-    idle, short = set(), set()
+    idle, short, hire, choose = set(), set(), set(), set()
     for pk in owned:
-        inputs = inputs_of(pk)
+        inputs, essential = inputs_of(pk), ESSENTIAL.get(kinds[pk])
+        if essential is not None and essential not in staff[pk]:
+            (choose if essential in vacancies[pk] else hire).add(pk)
         if any(q >= TO_SELL and q - stock.reserved_of(pk, product_id) >= TO_SELL for key, (product_id, q) in have[pk].items() if key not in inputs):
             idle.add(pk)
         if kinds[pk] == CompanyType.RETAIL.value:
@@ -51,7 +63,10 @@ def needs(owned: List[int]) -> Tuple[Set[int], Set[int]]:
                 short.add(pk)
         elif inputs and PositionKind.WORKER.value in staff[pk] and any(have[pk].get(k, (0, 0))[1] < LOW_STOCK for k in inputs):
             short.add(pk)
-    return idle, short
+    if choose:
+        waiting = set(Application.objects.filter(position__company_id__in=choose, position__status=PositionStatus.OPEN.value, status=ApplicationStatus.PENDING.value).values_list("position__company_id", flat=True))
+        choose &= waiting
+    return Needs(idle, short, hire, choose)
 
 
 @memo
