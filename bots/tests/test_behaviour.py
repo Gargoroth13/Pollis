@@ -65,7 +65,7 @@ class AgentTests(PlayerTestCase):
         sync_catalog()
         visible.forget()
         owner = self.new_player("dona")
-        company = Company.objects.create(name="Padaria", type="retail", stars=1, founder_id=owner.pk, founded_at=0, founding_cost=0, founding_sequence=1)
+        company = Company.objects.create(name="Padaria", type="retail", stars=1, founder_id=owner.pk, founded_at=0, founding_cost=1, founding_sequence=1)
         offer = Offer.objects.create(company=company, product=Product.objects.get(key="bread"), unit_price_cents=1, quantity=1, remaining=1, created_by=1, created_at=0)
         target = {"offer": offer.pk, "quantity": 1, "buyer": {"kind": "player", "id": 1}}
         self.assertEqual(model.target_features(visible.enrich(target)), {"good=bread": 1.0, "quantity~": model._money(1)})
