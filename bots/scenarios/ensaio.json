@@ -1,6 +1,6 @@
 {
   "name": "ensaio-tecnico",
-  "note": "Valores de ENSAIO para exercitar o sistema num banco descartavel. NAO sao valores de balanceamento e NAO estao aprovados para o Bot Test: os do cenario oficial dependem do Game Director (DECISOES_PENDENTES.md, D-09).",
+  "note": "Valores de ENSAIO para exercitar o sistema num banco descartavel. NAO sao valores de balanceamento e NAO estao aprovados para o Bot Test: os do cenario oficial dependem do Game Director (DECISOES_PENDENTES.md, D-05).",
   "grants": {
     "player": 5000000,
     "union": 1000000000,

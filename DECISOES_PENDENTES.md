@@ -6,6 +6,7 @@ Registro consolidado (mandato do GD de 2026-12-23). Cada item bloqueia **somente
 
 | Id | Decisão | Regra anterior | Bloqueia |
 |---|---|---|---|
+| D-20 | **Abastecimento inicial de comida e saída da hospitalização por fome.** Alternativas: (A) o cenário dá comida inicial explícita a cada conta e empresas de alimento já em operação; (B) o hospital alimenta quem está internado, para que possa voltar a trabalhar; (C) as duas | `04` §14–17 (sem comida a Saúde chega a 0; hospitalizado não trabalha); `21` (dotação explícita de itens só é prevista para o Exército) | **todo o Bot Test:** nos ensaios, 100% dos Bots ficam hospitalizados a partir do 1º dia |
 | D-01 | **Progressão de estrelas 1→5.** Proposta: custos 0,5/1/2/4 × o custo de fundação, natureza `COMPANY_UPGRADE`, destino União | `02` §14 (sem valores); `CHANGELOG_DEV.md` 2026-11-27 ("continua proposta") | melhoria de empresa; toda a cadeia de produtos ≥ 2★ |
 | D-02 | **Mercado.** Propostas: imposto recolhido do vendedor; anúncio pelo Dono ou funcionário autorizado; reserva dura do estoque anunciado; recusa de quantidade indisponível; estorno só administrativo/contratual | `17`, `17a` (lacunas 1–6); `CHANGELOG_DEV.md` 2026-11-27 | P1.05b, P1.05c. **Sem mercado ninguém compra comida:** no ensaio técnico os Bots não conseguem se alimentar |
 | D-05 | **Valores do cenário oficial:** dotação por jogador, União, Estado e Município; crédito de serviço inicial; mundo (estados/cidades) | `24` §24.11; `21` (cenário inicial). R$ 25/50/100 mil são experimentais | início oficial do Bot Test |

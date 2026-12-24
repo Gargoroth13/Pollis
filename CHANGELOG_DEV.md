@@ -4,6 +4,15 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Ensaio técnico: a economia para no primeiro dia (D-20)
+
+- **Achado (BLOQUEADOR para o Bot Test):** num ensaio de 6 dias de jogo com 40 Bots, **todos** estavam hospitalizados na virada do primeiro dia (cerca de 10 minutos reais) e assim ficaram até o fim. Não existe comida no começo do mundo: o Pão, o alimento de cadeia mais curta, pede Matriz, moinho, padaria e Varejo de donos diferentes. Sem comida a Saúde chega a zero, o hospitalizado não trabalha, e ninguém mais produz. Com o Mercado do PR #45 o resultado é o mesmo: não houve nenhuma venda em 9 dias.
+- As regras funcionam como escritas; o que falta é decisão de design. Registrado como **D-20** em `DECISOES_PENDENTES.md`. Nada foi mudado no jogo.
+- O ensaio agora mostra a cada dia quantos Bots estão sem nutrição e hospitalizados, e o relatório traz a seção `hardship`.
+- **Vazão medida** (80 Bots, PostgreSQL local, 2 núcleos): 7 a 9 decisões/s com um processo e cerca de 25/s com dois. Mil Bots no relógio acelerado pedem perto de 100/s.
+
+---
+
 ## 2026-12-24 — Mercado: ofertas de preço fixo (P1.05b) — PROPOSTA IMPLEMENTADA, AGUARDANDO O GD
 
 **Não aprovado.** Este PR implementa a proposta registrada em 2026-11-27 (D-02) para que o GD decida sobre algo que já funciona. **Não deve ser mergeado antes da decisão.**

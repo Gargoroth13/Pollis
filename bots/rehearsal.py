@@ -28,6 +28,13 @@ def audit_everything() -> Dict[str, Any]:
     return out
 
 
+def hardship(run: BotRun) -> Dict[str, Any]:
+    """Quantos Bots estão com fome, hospitalizados ou sem poder trabalhar na última observação: mostra se o mundo consegue se sustentar."""
+    rows = [o for o in Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).values_list("last_observation", flat=True) if o]
+    return {"observed": len(rows), "no_nutrition": sum(float(o["nutrition"]) <= 0 for o in rows), "hospitalized": sum(bool(o["hospitalized"]) for o in rows),
+            "work_blocked": sum(bool(o["work_blocked_by"]) for o in rows), "with_food": sum(int(o.get("food_units") or 0) > 0 for o in rows)}
+
+
 def dashboard_models():
     from .dashboard import models_view
     return models_view()
@@ -50,11 +57,12 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
             population.snapshot_population(run)
             trained = learning.cycle(run, minimum=train_every)
             if progress is not None:
-                progress(f"dia {(clock.now() - run.started_game_at) // 86_400}: {population.active_count(run)} bots, {evaluated} decisões, {errors} erros, {time.perf_counter() - started:.0f}s"
+                h = hardship(run)
+                progress(f"dia {(clock.now() - run.started_game_at) // 86_400}: {population.active_count(run)} bots, {evaluated} decisões, {errors} erros, {h['no_nutrition']} sem nutrição, {h['hospitalized']} hospitalizados, {time.perf_counter() - started:.0f}s"
                          + (f", {trained.key} {trained.status}" if trained else ""))
     seconds = time.perf_counter() - started
     codes = Counter(BotDecisionLog.objects.filter(bot__run=run).values_list("chosen_action", "result_code"))
     return {"bots": Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).count(), "decisions": evaluated, "errors": errors, "seconds": round(seconds, 1),
             "decisions_per_second": round(evaluated / seconds, 2) if seconds else None,
             "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
-            "vacant_offices": scenario.inoperative(), "audits": audit_everything()}
+            "hardship": hardship(run), "vacant_offices": scenario.inoperative(), "audits": audit_everything()}

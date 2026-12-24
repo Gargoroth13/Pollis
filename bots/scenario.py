@@ -6,7 +6,7 @@ garante é a forma: governos ocupados por contas reais de Bots, com residência 
 
     {"name": "...", "grants": {"player": c, "union": c, "state": c, "municipality": c},        # centavos; 0 explícito vale
      "governments": true, "service_credit": {"governor": n, "mayor": n} | {},                     # crédito excepcional de serviço (registrado e auditável)
-     "auctions": [{"category": "...", "per_city": n, "min_bid_cents": c}],                         # quem abre leilões no jogo ainda é decisão aberta (D-10)
+     "auctions": [{"category": "...", "per_city": n, "min_bid_cents": c}],                         # quem abre leilões no jogo ainda é decisão aberta (D-06)
      "army": {"soldiers_per_state_capital": n, "vacancies": n},                                     # quartéis nas capitais estaduais com contas reais (19 §19.46)
      "militias": [{"name": "...", "members": n}],                                                  # com `grants.militia_bank` explícito
      "world": {"seed": n, "states": n, "cities_per_state": n}}                                    # só se o mundo ainda não existe

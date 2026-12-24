@@ -4,11 +4,13 @@
 >
 > **What this is not:** it is **subordinate to `CLAUDE.md` and to the `design/` documents**. It is **not a source of gameplay rules**, not a task queue (`TASK.md` / `TASK_QUEUE.md`), and not a decision log (`CHANGELOG_DEV.md`). Whenever this guide mentions a mechanic, it only *points* to where the rule lives; the rule itself is whatever `CLAUDE.md`, the design document or an explicit GD decision says. If this guide ever disagrees with any of them, **they win and this guide must be corrected**.
 >
-> **Last reconciled:** 2026-11-27 (after the GD's design-25 decisions and the Wave 1 audit). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
+> **Last reconciled:** 2026-12-24 (after the GD's extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
 
 ## 1. Order of authority and how to use this guide
 
-Order of authority (it follows `CLAUDE.md` §1; this guide sits **below all of it**):
+**Since 2026-12-23 the GD fixed this hierarchy for decisions:** (1) the most recent explicit GD decision; (2) the original approved decisions recorded on GitHub; (3) approved technical specifications; (4) planning and queue; (5) existing code; (6) agent proposals. Code, green tests or an open PR never prove that a mechanic was approved: when code and design disagree, fix the code.
+
+Order of authority of the documents (it follows `CLAUDE.md` §1; this guide sits **below all of it**):
 
 1. `CLAUDE.md` (permanent development rules);
 2. explicit, consolidated decisions of the GD;
@@ -52,9 +54,11 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 
 ### 2.5 PRs, merges and history
 
-- **Never merge a PR without explicit GD authorization for that specific PR.** "Looks good", "ready" or green tests are not authorization. Authorization for some PRs does not extend to others.
-- No rebase, no force push, and published commits are not altered. Bring a base branch in with a merge commit; retargeting a PR's base is done only when the GD's instructions call for it.
-- Do not start new systems (for example P1.04f, P1.05b) while the GD's priority is auditing and consolidating what already exists.
+- **Standing merge authorization (GD, 2026-12-23):** existing and future PRs may be merged when they are entirely aligned with approved design and meet the quality criteria: dependencies satisfied, relevant tests passed, integration validated, no known regression, consistent migrations, updated docs, and **no unauthorized gameplay decision inside the PR**. A PR that implements an unapproved mechanic stays open as a draft, marked "[AGUARDA GD: D-xx]".
+- Full SQLite **and** PostgreSQL suites at every integration milestone. PostgreSQL catches what SQLite hides (row locks, outer joins, real concurrency).
+- No rebase, no force push, and published commits are not altered. Bring a base branch in with a merge commit.
+- No destructive operation on persistent data, no external release, and **no official Bot Test start** without specific authorization. `manage.py bot_rehearsal` is allowed: it uses a throwaway database.
+- Pending GD decisions live in `DECISOES_PENDENTES.md`. An unspecified value stays `None` and the action is refused with `PARAM_UNSPECIFIED`; never invent a temporary number to unblock code.
 
 ## 3. Execution notes (technical; no gameplay rules)
 
@@ -66,32 +70,25 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 - **Design 25 is binding where the GD approved it.** `design/25-Insolvencia-Recuperacao-Falencia-REVIEW.md` (PR #34) stays in `REVIEW` for integration details, but its explicitly approved decisions (administrative capacity, financial states, wage protection, creditor priority, bankruptcy, liquidation, ownership transfer, cumulative cooldown; F1–F10) are binding and are not reopened. Its open points are listed in its §25.8 and must be proposed to the GD before the affected parts are implemented. Do not build temporary mechanisms that conflict with it (audit findings A-01 and A-06 wait for it).
 - **Locking protocol.** Lock order is player → company → (stock / work) → ledger; PostgreSQL guarantees (`SELECT … FOR UPDATE`) are tested on PostgreSQL, because SQLite serializes writes differently and some tests are PostgreSQL-only.
 
-## 4. Repository snapshot (2026-11-27)
+## 4. Repository snapshot (2026-12-24)
 
 This is a **dated snapshot**, not a substitute for checking GitHub live.
 
-**`main` = `6b66a83`.** Integrated with GD authorization on 2026-11-27, by merge commit and in this order: PR #12 (P1.02 Inventário), PR #14 (P1.02a Auto-consumo), PR #32 (P1.15a Rankings, slice 1 of 5; `b1ed17a`), then PR #35 (`run_together` context propagation; `effb2a6`), PR #33 (documentation reconciliation; `1684767`) and PR #34 (`design/25`, REVIEW with binding approved decisions; `6b66a83`). Verification of `main` after #35: 1293 tests OK on PostgreSQL 16 and on SQLite (SQLite skips 16 PostgreSQL-only tests); #33 and #34 are documentation only (`manage.py check` clean, no code files changed). Earlier foundations (#8–#11) were merged before them.
+All PRs from #12 to #38 are merged, and so are #39 to #48 except **#45**. `main` holds: time, player state, skills, geography, catalog, ledger, inventory, companies (including design 25), market transparency, schools (core), contracts, properties, budget (including public debt), legislation with parametric laws, politics, rankings, world history, military (people and organization), bots (RL model, dashboards, gap detection, scenario, rehearsal) and the player UI.
 
-**Open PRs (each needs its own GD authorization; none authorized yet except as listed above):**
-
-| PR | Content | Notes |
+| Open PR | Content | Waits for |
 |---|---|---|
-| #13 | this guide | docs only, independent |
-| #36 | adversarial economic audit of Wave 1 | tests only; stacked on #19; protections not yet implemented are `expectedFailure` tests, so no test fixes an exploit as a requirement |
-| #37 | Wave 1 fixes A-02..A-05 (A-01/A-06 left to design 25) | stacked on #36; removes the `expectedFailure` marks of A-02..A-05; A-01/A-06 stay marked and are mandatory before the Bot Test |
-| #15 → #16 → #17 → #18 → #19 | Empresas (core; positions/wages; production/stock; Engineer/Lawyer support; Retail/Construtora) | **Wave 1**, under adversarial audit |
-| #20 → #21 → … → #31 | Market transparency, Schools, Contracts, Properties (+ transfer, housing, location, building use), Budget, Legislation, Bot infrastructure, World history | stacked on #19; each branch conflicts with `main` only in `CHANGELOG_DEV.md`, `TASK.md`, `polis/settings.py` |
+| #45 (draft) | Market offers (P1.05b) | GD decision D-02. Do not merge before it |
 
-GD decision of 2026-11-27 on the former `01`/`03` header conflict: `design/01` becomes `FINAL — BOT TEST` (salary multiplier 1.5 [PROV] per skill, not changeable by law) and `design/03` stays `REVIEW`; the document amendments are prepared in a separate documentation PR.
+Known technical follow-ups: throughput for 1,000 Bots (run several `bot_step --worker i/n` processes on PostgreSQL and measure), object detail pages in the UI, charts in the Bot dashboards.
 
 ## 5. Execution direction (strategy, not a second queue)
 
-Current GD priority: **audit and consolidate the existing implementations before starting new systems.** Individual task definitions and acceptance criteria stay in `TASK_QUEUE.md`.
-
-1. Close documentation and test infrastructure (#35, #33, #34 done; #13 is this guide) — no merge without GD authorization.
-2. Audit the stacked PRs in waves, bottom-up (Wave 1 = Empresas #15–#19). Each audit is adversarial: it tries to break conservation, concurrency and limits, separates real risks from risks already prevented, and classifies findings as BLOCKER / MAJOR / MINOR / DEFERRED with executed evidence.
-3. Resolve open design points through GD decisions (section 2.4), then continue the dependency-driven roadmap in `TASK_QUEUE.md` (Market, Schools, real estate, Contracts, budget, politics, feedback, history, remaining Rankings slices, UI shell, military, Bot Test engine/training/monitoring).
-4. Do not stop at foundations while committed Bot Test systems remain unimplemented; keep every in-scope system visible until delivered.
+1. Apply the GD's answers to `DECISOES_PENDENTES.md` (section A first: they block the Bot Test). **D-20 comes before everything else:** in the rehearsals every Bot is hospitalized by hunger from game day 1 and the economy stops.
+2. Merge #45 if D-02 is approved as implemented; then P1.05c (purchase orders) and P1.04f (star progression, D-01).
+3. Military P1.17b after D-07 and D-08; schools P1.06b/c after D-09.
+4. Run longer rehearsals (`bot_rehearsal`, more Bots and days) after each integration: the audits at the end are the cheapest integration test available, and they already found real defects.
+5. Official scenario values (D-05) and only then ask for authorization to start the Bot Test.
 
 ## 6. Standard loop for a task
 
@@ -99,16 +96,16 @@ Current GD priority: **audit and consolidate the existing implementations before
 2. Implement in small, verifiable steps, with tests for normal path, limits, permissions, invalid states, economic effects, state transitions, idempotency and time cycles (`CLAUDE.md` §10), including concurrency tests where relevant.
 3. Run relevant tests and, when appropriate, the full suite on PostgreSQL and SQLite; report exact commands, results and skips.
 4. Update `TASK.md`, `TASK_QUEUE.md` and `CHANGELOG_DEV.md` truthfully, with real commits and PR links.
-5. Leave the PR open; deliver one consolidated report ending with the decisions section (2.4).
+5. Merge when the criteria of section 2.5 are met; otherwise leave the PR open and say why. Deliver one consolidated report ending with the decisions section (2.4).
 
 ## 7. Practical environment notes
 
 - Tests: `SECRET_KEY=dev python -B manage.py test … --noinput`; SQLite with `DATABASE_URL` unset; PostgreSQL with `DATABASE_URL=postgres://…` and `POLIS_EXPECT_DB=postgresql`. Never run two PostgreSQL suites against the same cluster at once.
-- GitHub via REST (`gh api`): comments, base retargeting and merges are API calls; merging is done only on explicit GD authorization.
+- GitHub via REST (`gh api`): comments, base retargeting and merges are API calls; merging follows section 2.5.
 - Commits end with the `Co-Authored-By` and `Claude-Session` lines; PR descriptions end with the generated-with line and the session URL.
 
 ## 8. Handoff template
 
 Adapt to the live state before using:
 
-> Read `CLAUDE.md`, `TASK.md` and `AI_CONTINUITY_GUIDE.md`, then check the live repository. Continue the GD's current priority (audit and consolidation before new systems). Do not merge, rebase or force push without explicit authorization; do not reduce Bot Test scope; do not reopen approved decisions; do not invent mechanics or add artificial limits. Report real evidence, and put genuine questions only in the final section "Decisões necessárias do Game Director".
+> Read `CLAUDE.md`, `TASK.md`, `DECISOES_PENDENTES.md` and `AI_CONTINUITY_GUIDE.md`, then check the live repository. Continue from section 5. Do not force push or rewrite published history; do not reduce Bot Test scope; do not reopen approved decisions; do not invent mechanics or values. Report real evidence, and put genuine questions at the end.

@@ -9,9 +9,18 @@
 
 # Objetivo atual
 
-Preparar o repositório para iniciar a implementação do **primeiro Bot Test**, preservando as decisões de design consolidadas e evitando que o desenvolvimento avance sobre especificações ainda ambíguas.
+Preparar o **primeiro Bot Test**. Estado em 2026-12-24: a maior parte dos sistemas com regra aprovada está implementada e integrada na `main`. O que falta está abaixo; as decisões do Game Director estão em `DECISOES_PENDENTES.md` (a seção A bloqueia o Bot Test).
 
-O projeto já possui o núcleo de design amplamente consolidado. A prioridade agora é transformar as decisões estáveis em código incrementalmente testável.
+| Próximo passo | Depende de |
+|---|---|
+| **Comida no começo do mundo e saída da hospitalização por fome: sem isto a economia para no 1º dia** | D-20 |
+| Integrar o Mercado (PR #45, rascunho) e fazer as ordens de compra (P1.05c) | D-02 |
+| Progressão de estrelas (P1.04f) | D-01 |
+| Militar P1.17b (treinamento, ações, combate) | D-07, D-08 |
+| Escolas P1.06b/c (cursos, diplomas) | D-09 |
+| Projetos e contratos governamentais (P1.08c, P1.09b) | D-04 para os materiais; o restante é técnico |
+| Vazão para 1.000 Bots: vários processos em PostgreSQL, medir | técnico |
+| Valores do cenário oficial e início do Bot Test | D-05, D-06 e autorização específica |
 
 ---
 
@@ -53,7 +62,7 @@ O projeto já possui o núcleo de design amplamente consolidado. A prioridade ag
 
 ## Registro monetário
 
-- `24 — Registro Monetário` *(FINAL — BOT TEST; aprovado pelo Game Director em 2026-10-15; implementação na P0.07b)*
+- `24 — Registro Monetário` *(FINAL — BOT TEST; aprovado pelo Game Director em 2026-10-15; implementada)*
 
 O catálogo de `22` deve ser tratado como fonte central de Produtos e Receitas e revisado quanto à consistência antes de depender dele em larga escala.
 
