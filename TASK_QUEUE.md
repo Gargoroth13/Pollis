@@ -338,7 +338,7 @@ Depois de `11` FINAL, implementar o motor de parâmetros legais.
 
 # P1 — Camadas de informação
 
-## [ ] P1.13 — Feedback estruturado
+## [~] P1.13 — Feedback estruturado  *(todas as fórmulas compostas devolvem `Explained`; a interface mostra a conta em Meu personagem e Dia a dia; faltam as demais áreas)*
 
 Implementar o padrão arquitetural de `20` para fórmulas compostas.
 
