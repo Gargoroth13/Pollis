@@ -993,3 +993,11 @@ As decisões de política deste documento foram aprovadas pelo Game Director. Fi
 | Dono | implementação do salário do cargo Dono | P1.04 |
 | R-BT-01 | o cenário inicial não pode deixar territórios inoperantes: contas reais de bots com residências, sem NPC e sem exceção de elegibilidade | P1.18 (cenário) |
 | Teto de déficit | parâmetro de `11` ainda sem proposta | após P0.07a |
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Presença física:** a inscrição de candidatura exige estar na sede do governo correspondente ao cargo.
+- **Skills por cargo e perda de mandato por inatividade:** aprovadas; entram quando os parâmetros forem aprovados. A sucessão existente é preservada.
+- **Diploma do Presidente:** mantido, sem dispensa temporária.

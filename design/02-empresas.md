@@ -885,3 +885,11 @@ distribuível = max(0, min(LD,  caixa − reservas/retenções − obrigações 
 | Natureza não listada | entrada: nunca é lucro; saída: é despesa (regra conservadora) |
 
 O detalhamento retornado (`Explained`) mostra LO, distribuições anteriores, LD, caixa, reservas, obrigações e folha potencial usados, e o valor final com o fator que limitou. A auditoria recalcula LD a partir do ledger e confere cada distribuição. A devolução de capital aportado **não** faz parte desta regra (aporte não é lucro) e está **fora do primeiro Bot Test** (GD, 2026-12-23).
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Progressão de estrelas [PROV]:** 1→2★ 50%, 2→3★ 100%, 3→4★ 200%, 4→5★ 400% do custo de fundação; natureza `COMPANY_UPGRADE`; destino União. Preserva os requisitos de imóvel (`10` §16) e o bloqueio por inadimplência; uma melhoria por vez.
+- **Troca de produção [PROV]:** 1% do custo de fundação em troca efetiva; natureza `PRODUCTION_CHANGE_FEE`; escolher de novo o mesmo produto não cobra; operação recusada não cobra; cobrança e troca são um só ato. O destinatário não estava definido em decisão anterior (ver `DECISOES_PENDENTES.md`, P-01).
+- **Renúncia do Dono à remuneração futura:** voluntária, só para a frente, registrada; não cancela salário já reconhecido, não muda dívidas com terceiros nem as regras de lucro.

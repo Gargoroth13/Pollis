@@ -59,3 +59,12 @@ Não decidir silenciosamente esses itens. Apresentar propostas ao GD antes de im
 
 ## 25.9. Critérios de aceitação
 Testar limites temporais, pagamento parcial e integral, contratação concorrente, acumulação de salários, retiradas disfarçadas, recuperação, prioridade e conservação de dinheiro e bens, falência idempotente, prazo e conclusão da liquidação, cooldown e transferência. Testar integração com produção, estoque, imóveis, mercado, contratos, rankings, histórico, ticks e Action Registry compartilhado por humanos e bots. Medir concentração de emprego, produtividade, dívidas, recuperação e falências no Bot Test. Não criar NPCs econômicos, atalhos para bots ou reputação artificial.
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Relógio da inadimplência:** conta da obrigação vencida mais antiga ainda existente e não quitada. Continua, sem reiniciar, quando a dívida foi substituída, rolada artificialmente ou trocada por operação equivalente. Cancelamento legítimo por erro não mantém a empresa inadimplente.
+- **Avaliação na liquidação:** referência de mercado válida; senão, avaliação parametrizada do imóvel com as edificações atuais; produtos sem referência usam o preço-base do catálogo. O último preço pago não é avaliação automática. Prazos, percentuais e destinos não mudam.
+- **Salário do Dono:** segue como obrigação e pode contribuir para a falência; a renúncia vale só para remunerações futuras.
+- **Varejo insolvente:** não gera capacidade de venda nova; a liquidação legítima do estoque é preservada.
