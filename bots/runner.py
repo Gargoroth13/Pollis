@@ -47,11 +47,11 @@ def _jsonable(value: Any) -> Any:
 def _claim(bot_id: int) -> Optional[Bot]:
     """
     Reserva a avaliação em uma transação curta: conta a avaliação e já agenda a próxima. Dois processos nunca avaliam o mesmo Bot vencido, e nenhuma trava fica aberta
-    enquanto o Bot observa, decide e age. (Manter a do próprio jogador durante a ação quebraria a ordem global de travas e daria deadlock entre Bots que se relacionam.)
+    enquanto o Bot observa, decide e age. (Manter a do próprio jogador durante a ação quebraria a ordem global de travas: dois Bots agindo um sobre o outro poderiam se travar.)
     Se o processo cair no meio, o Bot só volta na hora agendada, com uma decisão sem resultado no log: a falha aparece, não se esconde.
     """
     with transaction.atomic():
-        bot = Bot.objects.select_for_update().select_related("run").filter(pk=bot_id).first()
+        bot = Bot.objects.select_for_update(of=("self",)).select_related("run").filter(pk=bot_id).first()
         now = game_clock.now()
         if bot is None or bot.status != BotStatus.ACTIVE.value or bot.next_eval_at > now:
             return None
