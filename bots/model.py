@@ -41,7 +41,7 @@ def state_features(obs: Mapping[str, Any]) -> Features:
     for key in ("employed", "enrolled", "candidate", "in_militia", "hospitalized", "burnout_active", "health_critical"):
         f[key] = float(bool(obs.get(key)))
     f["in_office"], f["has_food"] = float(bool(obs.get("office"))), float(int(obs.get("food_units") or 0) > 0)
-    for key, scale in (("companies_owned", 3), ("company_stars", 5), ("company_staff", 10), ("companies_in_default", 1), ("companies_insolvent", 1), ("properties", 3),
+    for key, scale in (("companies_owned", 3), ("company_stars", 5), ("company_staff", 10), ("companies_in_default", 1), ("companies_insolvent", 1), ("companies_to_sell", 1), ("companies_to_supply", 1), ("properties", 3),
                        ("contracts_active", 5), ("army_rank", 4)):
         f[key] = min(1.0, float(obs.get(key) or 0) / scale)
     return {k: v for k, v in f.items() if v}

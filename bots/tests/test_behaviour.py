@@ -2,12 +2,12 @@
 import random
 from collections import Counter
 
-from bots import behaviour, memory, model, population, tuning, visible
+from bots import behaviour, business, memory, model, population, targets, tuning, visible
 from bots.models import BotDecisionLog
 from bots.policy import Context, HybridPolicy
 from catalog.loader import sync_catalog
 from catalog.models import Product
-from companies.models import Company
+from companies.models import Company, Position, ProductionLine, StockItem
 from market.models import Offer
 from players.tests.base import PlayerTestCase
 
@@ -77,3 +77,45 @@ class AgentTests(PlayerTestCase):
         self.assertEqual(tuning.active(), tuning.DEFAULTS)
         with self.assertRaises(ValueError), tuning.override({"sorte": 1}):
             pass
+
+
+class OwnerTests(PlayerTestCase):
+    """O Dono percebe mercadoria parada e equipe sem insumo; a heurística leva a anunciar e a repor, e o aprendizado pode vencê-la."""
+
+    def setUp(self):
+        super().setUp()
+        sync_catalog()
+        self.owner, self.staff = self.new_player("dona"), self.new_player("empregado")
+        self.mill = self.company("industrial", 1, "flour", "worker")
+        self.shop = self.company("retail", 2, None, "salesperson")
+
+    def company(self, kind, sequence, product, position):
+        c = Company.objects.create(name=kind, type=kind, stars=1, founder_id=self.owner.pk, founded_at=0, founding_cost=1, founding_sequence=sequence)
+        Position.objects.create(company=c, kind="owner", status="filled", holder=self.owner, salary=0, created_at=0)
+        if product:
+            ProductionLine.objects.create(company=c, product=Product.objects.get(key=product), changes=1)
+        if kind == "industrial":                                    # um jogador só ocupa um cargo pago: a loja começa sem Vendedor
+            Position.objects.create(company=c, kind=position, status="filled", holder=self.staff, salary=1, created_at=0, hired_at=0)
+        return c
+
+    def put(self, company, product, quantity):
+        StockItem.objects.create(company=company, product=Product.objects.get(key=product), quantity=quantity)
+
+    def test_what_the_owner_notices(self):
+        both = [self.mill.pk, self.shop.pk]
+        self.assertEqual(business.needs(both), (set(), {self.mill.pk}))          # moinho com gente e sem trigo; loja sem Vendedor não precisa repor
+        self.put(self.mill, "wheat", 100)
+        self.assertEqual(business.needs(both), (set(), set()))                   # insumo não é mercadoria
+        self.put(self.mill, "flour", 30)
+        self.assertEqual(business.needs(both), ({self.mill.pk}, set()))
+        self.assertEqual(business.needs([]), (set(), set()))
+
+    def test_noticing_pushes_towards_offering_and_buying(self):
+        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({}, "create_offer"))],
+                         [tuning.get("business"), tuning.get("business"), 0.0])
+
+    def test_inputs_are_not_offered_for_sale(self):
+        self.put(self.mill, "wheat", 100)
+        self.put(self.mill, "flour", 30)
+        view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
+        self.assertEqual({t["product"] for t in targets.ENUMERATORS["create_offer"](view)}, {"flour"})
