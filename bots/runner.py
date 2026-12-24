@@ -153,6 +153,7 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
     started, cpu_started = time.perf_counter(), time.process_time()
     now = game_clock.now()
     evaluated = acted = errors = 0
+    latencies: List[float] = []
     db = {"n": 0, "seconds": 0.0}
 
     def timed(execute, sql, params, many, context):
@@ -165,6 +166,7 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
 
     with connection.execute_wrapper(timed):
         for bot_id in scheduler.due(now, limit=limit, run_id=run.pk, shard=shard):
+            began = time.perf_counter()
             try:
                 res = evaluate(bot_id, policy)
             except Exception:                                       # noqa: BLE001 - falha de infraestrutura: contada e registrada, a passada continua
@@ -174,10 +176,13 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
             if res is None:
                 continue
             evaluated += 1
+            latencies.append(time.perf_counter() - began)
             acted += int(res["acted"])
             errors += int(res["result"] in ("EXCEPTION", "POLICY_EXCEPTION", "POLICY_ILLEGAL_ACTION"))
         backlog = scheduler.backlog(now, run.pk)
-    return BotTickMetric.objects.create(run=run, game_at=now, real_seconds=time.perf_counter() - started, created=created, evaluated=evaluated, acted=acted,
+    metric = BotTickMetric.objects.create(run=run, game_at=now, real_seconds=time.perf_counter() - started, created=created, evaluated=evaluated, acted=acted,
                                         errors=errors, backlog_after=backlog, db_queries=db["n"], db_seconds=db["seconds"],
                                         cpu_seconds=time.process_time() - cpu_started,
                                         rss_mb=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)
+    metric.latencies = latencies                       # só em memória: quem mede um ensaio agrega os percentis
+    return metric

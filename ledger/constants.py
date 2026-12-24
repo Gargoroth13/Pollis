@@ -34,6 +34,10 @@ GRANT_ROLE_KINDS = {
     "state": frozenset({AccountKind.STATE}),
     "municipality": frozenset({AccountKind.MUNICIPALITY}),
     "militia_bank": frozenset({AccountKind.MILITIA_BANK}),
+    # capital de empresas estabelecidas no cenário inicial (D-20, GD 2026-12-24): uma linha por tipo, sempre explícita
+    "matrix_company": frozenset({AccountKind.COMPANY}),
+    "industrial_company": frozenset({AccountKind.COMPANY}),
+    "retail_company": frozenset({AccountKind.COMPANY}),
 }
 
 

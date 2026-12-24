@@ -2,6 +2,7 @@
 Auditoria das Empresas (design/02 §16-17; 24). Só LÊ. Invariantes (numeração própria deste app):
   1  toda empresa tem exatamente um cargo Dono ocupado (02 §16) e uma conta `COMPANY` no registro monetário
   2  a fundação tem o lançamento `COMPANY_FOUNDING` (fundador → União) com o valor cobrado; o valor cobrado é positivo
+     (empresa estabelecida no cenário inicial: não há cobrança, e a origem aponta um cenário existente)
   3  cada aporte tem o lançamento `DONATION` (jogador → conta da empresa) com o mesmo valor, e o aporte vem do Dono
   4  cargos e vagas: status coerente com o ocupante; cargo permitido ao tipo da empresa; ocupante de vaga tem evento de contratação;
      vaga aberta tem evento de abertura; um só emprego contratado por jogador (o Dono não conta); o Dono não ocupa vaga da própria empresa
@@ -45,7 +46,7 @@ from ledger.constants import AccountKind, Nature, ObligationStatus, RequestStatu
 from ledger.models import Account, Entry, Obligation, RemunerationRequest
 from ledger.money import competence_day_of
 
-from . import params
+from . import params, scenario
 from .constants import (DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind, PositionKind,
                         PositionStatus, ProjectStatus)
 from .models import (Application, CapitalContribution, Company, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayrollSuspension,
@@ -65,6 +66,11 @@ def audit_companies() -> AuditReport:
         account = Account.objects.filter(kind=AccountKind.COMPANY.value, owner_id=c.pk).first()
         if account is None:
             report.add(1, "COMPANY_ACCOUNT_MISSING", company=c.pk)
+        if c.founding_key.startswith("scenario:"):                     # estabelecida no cenário inicial (D-20): sem cobrança, com origem declarada
+            problem = scenario.founding_problem(c)
+            if problem is not None:
+                report.add(2, "SCENARIO_FOUNDING_INVALID", company=c.pk, **problem)
+            continue
         entry = Entry.objects.filter(transaction__key=c.founding_key, nature=Nature.COMPANY_FOUNDING.value).first()
         if entry is None:
             report.add(2, "FOUNDING_ENTRY_MISSING", company=c.pk)

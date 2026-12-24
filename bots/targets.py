@@ -222,13 +222,13 @@ def _bid_liquidation(v):
 
 @_for("create_offer")
 def _create_offer(v):
-    """Anuncia o que a empresa tem livre, perto do preço-base público (o Bot aprende que margem vende)."""
+    """Anuncia o que a empresa tem livre, a uma fração do preço-base público (referência, 17 §20): o Bot aprende que margem vende."""
     out = []
     for c in v.companies:
         for item in StockItem.objects.filter(company=c).select_related("product"):
             free = item.quantity - stock.reserved_of(c.pk, item.product_id)
             if free > 0 and item.product.base_price is not None:
-                out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": max(1, int(item.product.base_price * v.rng.choice((90, 110, 130, 160))))})
+                out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": max(1, int(item.product.base_price * v.rng.choice((40, 60, 80, 100, 120, 150))))})
     return out
 
 

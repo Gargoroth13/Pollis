@@ -11,6 +11,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--scenario", default=str(Path(__file__).resolve().parents[2] / "scenarios" / "ensaio.json"))
+        parser.add_argument("--build", default=None, help='monta o cenário por `bots.experiments`: objeto JSON com os parâmetros, ex. \'{"player_reais": 25000}\'')
+        parser.add_argument("--experiment", default=None, help="objeto JSON de parâmetros experimentais (`core.experimental`)")
+        parser.add_argument("--no-learning", action="store_true", help="mantém o modelo neutro do começo ao fim (grupo de controle)")
+        parser.add_argument("--shock", default=None, help='objeto JSON com choques: [{"day": n, "kind": "..."}] (`bots.shocks`)')
         parser.add_argument("--bots", type=int, default=40)
         parser.add_argument("--days", type=float, default=5)
         parser.add_argument("--step", type=int, default=900, help="segundos de jogo por passo")
@@ -21,20 +25,28 @@ class Command(BaseCommand):
     def handle(self, *args, **o):
         from bots import population, rehearsal, scenario
         from core import clock as game_clock
-        config = json.loads(Path(o["scenario"]).read_text(encoding="utf-8"))
+        from bots import experiments, shocks
+        from catalog.loader import sync_catalog
+        from core import experimental
+        experiment = json.loads(o["experiment"]) if o["experiment"] else {}
+        planned = shocks.parse(json.loads(o["shock"]) if o["shock"] else [])
         original = connection.settings_dict["NAME"]
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
-            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)):
+            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment):
                 from core.models import WorldClock
                 WorldClock.load()
                 WorldClock.objects.update(world_processed_until=game_clock.now())
+                sync_catalog()
+                config = json.loads(Path(o["scenario"]).read_text(encoding="utf-8")) if o["build"] is None else experiments.config(o["bots"], **json.loads(o["build"]))
                 run = population.start_run("ensaio", target_population=o["bots"], creation_interval_real_seconds=1, global_seed=o["seed"])
                 self.stdout.write(json.dumps(scenario.apply(run, config), ensure_ascii=False))
                 run.refresh_from_db()
-                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
+                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], learn=not o["no_learning"], planned=planned, progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
         finally:
             connection.creation.destroy_test_db(original, verbosity=0)
+        report["parameters"] = {"bots": o["bots"], "days": o["days"], "step": o["step"], "seed": o["seed"], "train_every": o["train_every"], "learning": not o["no_learning"], "build": o["build"],
+                                "experiment": experiment, "shocks": o["shock"], "scenario": config}
         if o["out"]:
             Path(o["out"]).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
         self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "hardship", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
