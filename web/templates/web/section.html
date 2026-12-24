@@ -1,0 +1,26 @@
+{% extends "web/base.html" %}{% load bot_tree %}
+{% block title %}{{ current.title }} — Polis{% endblock %}
+{% block body %}<div class="shell">
+<nav aria-label="Áreas do jogo"><ul>
+{% for s in sections %}<li><a href="{% url 'web:section' s.slug %}"{% if s.slug == current.slug %} aria-current="page"{% endif %}>{{ s.title }}</a></li>{% endfor %}
+<li><a href="{% url 'rankings:index' %}">Rankings</a></li>
+<li><form method="post" action="{% url 'web:logout' %}">{% csrf_token %}<button class="link">Sair</button></form></li></ul></nav>
+<main>
+<div class="state"><span>Dinheiro <b>{{ state.money }}</b></span><span>Energia <b>{{ state.energy|floatformat:0 }}%</b></span><span>Saúde <b>{{ state.health|floatformat:0 }}%</b></span><span>Nutrição <b>{{ state.nutrition|floatformat:0 }}%</b></span><span>QoL <b>{{ state.qol }}</b></span><span>{{ state.when }}</span></div>
+{% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
+{% for a in state.alerts %}<p class="msg error">{{ a }}</p>{% endfor %}
+<h1>{{ current.title }}</h1>
+{% if cards %}<h2>O que você pode fazer</h2><div class="cards">
+{% for c in cards %}<section class="card"><h3>{{ c.name }}</h3>
+<form method="post" action="{% url 'web:act' current.slug c.id %}">{% csrf_token %}
+{% for f in c.fields %}{% with fid=c.id|add:"-"|add:f.name %}
+{% if f.kind == "bool" %}<label><input type="checkbox" name="{{ f.name }}"> {{ f.label }}</label>
+{% else %}<label for="{{ fid }}">{{ f.label }}{% if not f.required %} (opcional){% endif %}</label>
+{% if f.kind == "choice" %}<select id="{{ fid }}" name="{{ f.name }}">{% if not f.required %}<option value="">—</option>{% endif %}{% for v, t in f.options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+{% else %}<input id="{{ fid }}" name="{{ f.name }}"{% if f.kind == "int" or f.kind == "day" %} type="number" step="1"{% elif f.kind == "money" %} inputmode="decimal"{% endif %}{% if f.required %} required{% endif %}>{% endif %}
+{% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}{% endif %}{% endwith %}{% endfor %}
+<button>{{ c.name }}</button></form>
+</section>{% endfor %}</div>{% endif %}
+{% if blocked %}<h2>Indisponível agora</h2><ul class="blocked">{% for c in blocked %}<li><b>{{ c.name }}:</b> {{ c.blocked|join:" " }}</li>{% endfor %}</ul>{% endif %}
+{% for name, value in panel.items %}<h2>{{ name }}</h2><div class="scroll">{{ value|tree }}</div>{% endfor %}
+</main></div>{% endblock %}

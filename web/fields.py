@@ -1,0 +1,455 @@
+"""
+Formulários das ações do jogador (SITEMAP §1.3). Cada ação do Action Registry que exige alvo tem aqui os CAMPOS que montam esse alvo. É só apresentação: as opções são
+atalhos do que o jogador pode ver, e quem valida é o registro, com a mesma regra dos Bots. Dinheiro é digitado em reais e vira centavos aqui.
+"""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from catalog.models import Product
+from catalog import services as catalog
+from companies import jobs, params as company_params, production, stock
+from companies.constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
+from companies.models import Application, Company, Position
+from contracts.models import Contract
+from core import clock as game_clock
+from geography.models import City, Lot, State
+from insolvency import services as insolvency
+from inventory.models import InventoryItem
+from ledger.money import competence_day_of
+from legislation import catalog as laws_catalog, laws
+from legislation.models import Proposal, Suggestion
+from market import offers
+from market.models import Offer
+from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
+from players.models import Player
+from politics.models import Candidacy, Election
+from properties.models import Auction, Listing, LotTitle, RentListing, Unit
+from schools.models import School
+from schools.services import current_enrollment
+
+Option = Tuple[Any, str]
+MAX_OPTIONS = 300
+
+
+@dataclass(frozen=True)
+class Field:
+    name: str
+    label: str
+    kind: str = "int"                                   # choice | int | money | text | bool | json
+    options: Optional[Callable[[int], List[Option]]] = None
+    required: bool = True
+    help: str = ""
+
+
+def reais(cents: Any) -> str:
+    value = f"{Decimal(int(cents or 0)) / 100:,.2f}"
+    return "R$ " + value.replace(",", "·").replace(".", ",").replace("·", ".")
+
+
+def player_name(player_id: int) -> str:
+    return Player.objects.filter(pk=player_id).values_list("user__username", flat=True).first() or f"jogador {player_id}"
+
+
+def party_name(kind: str, pk: int) -> str:
+    return (Company.objects.filter(pk=pk).values_list("name", flat=True).first() or f"empresa {pk}") if kind == "company" else player_name(pk)
+
+
+def my_companies(p: int) -> List[Company]:
+    return list(Company.objects.filter(positions__holder_id=p, positions__kind=PositionKind.OWNER.value, status=CompanyStatus.OPERATING.value).order_by("name", "pk"))
+
+
+# --- opções ------------------------------------------------------------------------------------------------------------------------------
+
+def _companies(p):
+    return [(c.pk, c.name) for c in my_companies(p)]
+
+
+def _shelf(p):
+    """Varejo para qualquer jogador; atacado só para quem tem empresa."""
+    rows = offers.shelf(retail_only=None if my_companies(p) else True, limit=MAX_OPTIONS)
+    return [(r["offer"], f"{catalog.get_product(r['product']).name} · {reais(r['unit_price_cents'])} · {r['remaining']} un. · {r['company_name']}") for r in rows]
+
+
+def _stocked(p):
+    out = {}
+    for c in my_companies(p):
+        for r in stock.stock_of(c.pk):
+            out[r["product"]] = r["name"]
+    return sorted(out.items(), key=lambda kv: kv[1])
+
+
+def _my_offers(p):
+    return [(o.pk, f"{o.company.name} · {o.product.name} · {reais(o.unit_price_cents)} · {o.remaining} un.")
+            for o in Offer.objects.filter(company__in=my_companies(p), status="open").select_related("company", "product")]
+
+
+def _builders(p):
+    return [(c.pk, c.name) for c in my_companies(p) if c.type == CompanyType.CONSTRUCTION.value]
+
+
+def _me_or_companies(p):
+    return [({"kind": "player", "id": p}, "Eu")] + [({"kind": "company", "id": c.pk}, c.name) for c in my_companies(p)]
+
+
+def _players(p):
+    return list(Player.objects.exclude(pk=p).order_by("user__username").values_list("pk", "user__username")[:MAX_OPTIONS])
+
+
+def _lots(p):
+    rows = Lot.objects.select_related("neighborhood__city").order_by("neighborhood__city__name", "neighborhood__name", "pk")
+    return [(x.pk, f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk} ({x.category})") for x in rows[:MAX_OPTIONS]]
+
+
+def _my_items(p, **flt):
+    return [(i.product.key, f"{i.product.name} ({i.quantity})") for i in InventoryItem.objects.filter(player_id=p, quantity__gt=0, **flt).select_related("product")]
+
+
+def _food(p):
+    return _my_items(p, product__is_consumable=True)
+
+
+def _positions(status, owner=False):
+    def read(p):
+        rows = Position.objects.filter(company__in=my_companies(p), status=status).select_related("company", "holder__user")
+        rows = rows if owner else rows.exclude(kind=PositionKind.OWNER.value)
+        return [(x.pk, f"{x.company.name} · {x.kind} · {reais(x.salary)}" + (f" · {x.holder.user.username}" if x.holder_id else "")) for x in rows]
+    return read
+
+
+def _mural(p):
+    return [(r["position"], f"{r['company_name'] if 'company_name' in r else party_name('company', r['company'])} · {r['kind']} · {reais(r['salary_cents'] if 'salary_cents' in r else r['salary'])}")
+            for r in jobs.mural(p) if not r.get("applied")][:MAX_OPTIONS]
+
+
+def _applications(p):
+    return [(r["application"], f"{c.name} · {player_name(r['applicant'] if 'applicant' in r else r['player'])}") for c in my_companies(p) for r in jobs.pending_applications(p, c.pk)]
+
+
+def _my_applications(p):
+    return [(a.pk, f"{a.position.company.name} · {a.position.kind}") for a in Application.objects.filter(applicant_id=p, status="pending").select_related("position__company")]
+
+
+def _products(p):
+    out = {}
+    for c in my_companies(p):
+        for r in production.producible_products(c.pk):
+            if r["available"]:
+                out[r["product"]] = catalog.get_product(r["product"]).name
+    return sorted(out.items(), key=lambda kv: kv[1])
+
+
+def _all_products(p):
+    return list(Product.objects.order_by("name").values_list("key", "name"))
+
+
+def _projects(p):
+    return [(k, getattr(v, "name", k)) for k, v in company_params.CONSTRUCTION_PROJECTS.items()]
+
+
+def _contracts(*statuses):
+    def read(p):
+        mine = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
+        rows = []
+        for c in Contract.objects.filter(status__in=statuses).order_by("-pk")[:MAX_OPTIONS]:
+            if (c.party_a_kind, c.party_a_id) in mine or (c.party_b_kind, c.party_b_id) in mine:
+                rows.append((c.pk, f"#{c.pk} {c.type}: {party_name(c.party_a_kind, c.party_a_id)} ↔ {party_name(c.party_b_kind, c.party_b_id)}"))
+        return rows
+    return read
+
+
+def _auctions(p):
+    return [(a.pk, f"Lote {a.lot_id} · mínimo {reais(a.min_bid_cents)} · lance atual {reais(a.top_bid_cents) if a.top_bid_cents else 'nenhum'}")
+            for a in Auction.objects.filter(status="open", ends_at__gt=game_clock.now()).order_by("ends_at")[:MAX_OPTIONS]]
+
+
+def _liquidation(p):
+    return [(r["lot"], f"{r.get('product') or 'terreno'} · mínimo {reais(r['min_bid_cents'])}") for r in insolvency.open_lots()]
+
+
+def _my_lots(p):
+    companies_ = [c.pk for c in my_companies(p)]
+    rows = LotTitle.objects.filter(owner_kind="player", owner_id=p) | LotTitle.objects.filter(owner_kind="company", owner_id__in=companies_)
+    return [(t.lot_id, f"Lote {t.lot_id} ({party_name(t.owner_kind, t.owner_id)})") for t in rows]
+
+
+def _my_units(p):
+    return [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index}") for u in Unit.objects.filter(building__lot_id__in=[pk for pk, _ in _my_lots(p)]).select_related("building")]
+
+
+def _residences(p):
+    leased = [c.terms.get("lot") for c in Contract.objects.filter(type="rent", status="active", party_b_kind="player", party_b_id=p)]
+    rented = [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index} (alugada)") for u in Unit.objects.filter(building__lot_id__in=[x for x in leased if x]).select_related("building")]
+    return [(None, "Moradia inicial")] + _my_units(p) + rented
+
+
+def _listings(mine):
+    def read(p):
+        parties = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
+        return [(x.pk, f"Lote {x.lot_id} · {reais(x.price_cents)}") for x in Listing.objects.filter(status="open").order_by("price_cents")[:MAX_OPTIONS]
+                if ((x.seller_kind, x.seller_id) in parties) == mine]
+    return read
+
+
+def _rentals(mine):
+    def read(p):
+        parties = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
+        return [(x.pk, f"Unidade {x.unit_id} · {reais(x.amount_cents)} · {x.frequency}") for x in RentListing.objects.filter(status="open")[:MAX_OPTIONS]
+                if ((x.landlord_kind, x.landlord_id) in parties) == mine]
+    return read
+
+
+def _schools(p):
+    here = current_enrollment(p)
+    return [] if here is None else list(School.objects.filter(neighborhood_id=here.school.neighborhood_id).exclude(pk=here.school_id).values_list("pk", "name"))
+
+
+def _elections(status):
+    return lambda p: [(e.pk, f"{e.office} · território {e.territory}") for e in Election.objects.filter(status=status).order_by("office", "territory")]
+
+
+def _candidates(p):
+    return [(c.player_id, f"{c.player.user.username} ({c.election.office} · {c.election.territory})")
+            for c in Candidacy.objects.filter(election__status="voting").select_related("player__user", "election")]
+
+
+def _law_changes(p):
+    """Um parâmetro por vez, mostrando o valor em vigor; os outros parâmetros da mesma lei seguem como estão."""
+    return [({"law": s.key, "param": x.name}, f"{s.name}" + (f" · {x.name}" if len(s.params) > 1 else "") + f" (em vigor: {'sem limite' if laws.value(s.key, x.name) is None else laws.value(s.key, x.name)})")
+            for s in laws_catalog.all_laws() for x in s.params]
+
+
+def _my_drafts(p):
+    return [({"proposal": x.pk, "param": k}, f"#{x.pk} {x.law_key} · {k} = {v}") for x in Proposal.objects.filter(author_id=p, status="discussion") for k, v in (x.params or {}).items()]
+
+
+def _company_parties(p):
+    return [({"kind": "company", "id": c.pk}, c.name) for c in my_companies(p)]
+
+
+def _other_companies(p):
+    mine = {c.pk for c in my_companies(p)}
+    return [({"kind": "company", "id": pk}, name) for pk, name in Company.objects.filter(status=CompanyStatus.OPERATING.value).order_by("name").values_list("pk", "name")[:MAX_OPTIONS] if pk not in mine]
+
+
+def _player_parties(p):
+    return [({"kind": "player", "id": pk}, name) for pk, name in _players(p)]
+
+
+def _proposals(*statuses):
+    return lambda p: [(x.pk, f"#{x.pk} {x.law_key}") for x in Proposal.objects.filter(status__in=statuses).order_by("-pk")[:MAX_OPTIONS]]
+
+
+def _suggestions(p):
+    return [(s.pk, f"#{s.pk} {s.law_key}") for s in Suggestion.objects.filter(status="pending").order_by("-pk")[:MAX_OPTIONS]]
+
+
+def _governments(p):
+    return [({"level": "union", "id": 0}, "União")] + [({"level": "state", "id": pk}, n) for pk, n in State.objects.order_by("name").values_list("pk", "name")] + [
+        ({"level": "municipality", "id": pk}, n) for pk, n in City.objects.order_by("name").values_list("pk", "name")]
+
+
+def _cities(p):
+    return list(City.objects.order_by("name").values_list("pk", "name"))
+
+
+def _barracks(p):
+    return [(b.pk, f"{b.city.name} · {b.vacancies} vaga(s)") for b in Barracks.objects.select_related("city")]
+
+
+def _soldiers(p):
+    return [(s.player_id, f"{s.player.user.username} ({s.rank})") for s in Soldier.objects.filter(ended_at__isnull=True).select_related("player__user")[:MAX_OPTIONS]]
+
+
+def _militias(p):
+    return list(Militia.objects.order_by("name").values_list("pk", "name")[:MAX_OPTIONS])
+
+
+def _militia_requests(p):
+    return [(r.pk, r.player.user.username) for r in JoinRequest.objects.filter(militia__leader_id=p, status="pending").select_related("player__user")]
+
+
+def _militia_members(p):
+    return [(m.player_id, m.player.user.username) for m in Membership.objects.filter(militia__leader_id=p, ended_at__isnull=True).exclude(player_id=p).select_related("player__user")]
+
+
+def fixed(*pairs: Option):
+    return lambda p: list(pairs)
+
+
+FREQUENCY = fixed(("daily", "Por dia"), ("weekly", "Por semana"), ("monthly", "Por mês"))
+TYPES = fixed(("matrix", "Matriz"), ("industrial", "Industrial"), ("retail", "Varejo"), ("construction", "Construtora"), ("services", "Serviços"))
+KINDS = fixed(("worker", "Funcionário"), ("salesperson", "Vendedor"), ("engineer", "Engenheiro"), ("lawyer", "Advogado"))
+USES = fixed(("residential", "Residencial"), ("commercial", "Comercial"), ("industrial", "Industrial"), ("institutional", "Institucional"), ("special", "Especial"), ("rural", "Rural"))
+
+
+def C(name, label, options, **kw):
+    return Field(name, label, "choice", options, **kw)
+
+
+def M(name, label, **kw):
+    return Field(name, label, "money", **kw)
+
+
+_LAW = (C("change", "O que mudar", _law_changes), Field("value", "Novo valor", "text"), Field("description", "Justificativa", "text", required=False))
+_SCHEDULE = (C("frequency", "Frequência", fixed(("once", "Uma vez"), ("daily", "Por dia"), ("weekly", "Por semana"), ("monthly", "Por mês"))),
+             Field("starts_on", "Começa em (dias a partir de hoje)", "day"), Field("ends_on", "Termina em (dias a partir de hoje)", "day", required=False),
+             M("penalty_cents", "Multa por quebra (R$)", required=False))
+
+# Ações cujo alvo é um valor simples: o único campo é o próprio alvo.
+SCALAR = {"travel": C("lot", "Destino", _lots), "consume": C("product", "Item", _food)}
+
+FIELDS: Dict[str, Tuple[Field, ...]] = {
+    "send_item": (C("recipient", "Para", _players), C("product", "Item", _my_items), Field("quantity", "Quantidade")),
+    "auto_consumption": (Field("enabled", "Ligar", "bool"), C("preferred", "Alimento preferido", lambda p: [(None, "Sem preferência")] + _food(p))),
+    "change_school": (C("school", "Escola", _schools),),
+    "found_company": (C("type", "Tipo", TYPES), Field("name", "Nome", "text"), M("owner_salary_cents", "Salário do Dono por dia (R$)")),
+    "fund_company": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
+    "distribute_profit": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
+    "open_position": (C("company", "Empresa", _companies), C("kind", "Cargo", KINDS), M("salary_cents", "Salário por Trabalhar (R$)"),
+                      Field("requirements", "Requisitos", "json", required=False, help='Ex.: {"physical": 10}. Vazio = sem requisitos')),
+    "close_position": (C("position", "Vaga", _positions(PositionStatus.OPEN.value)),),
+    "dismiss_employee": (C("position", "Funcionário", _positions(PositionStatus.FILLED.value)),),
+    "apply_position": (C("position", "Vaga", _mural),), "withdraw_application": (C("application", "Candidatura", _my_applications),),
+    "approve_application": (C("application", "Candidato", _applications),), "reject_application": (C("application", "Candidato", _applications),),
+    "set_production": (C("company", "Empresa", _companies), C("product", "Produto", _products)),
+    "start_construction": (C("company", "Construtora", _builders), C("project", "Projeto", _projects), C("lot", "Lote", _my_lots, required=False)),
+    "set_company_location": (C("company", "Empresa", _companies), C("lot", "Lote", lambda p: [(None, "Sem local")] + _my_lots(p))),
+    "bid_liquidation": (C("lot", "Ativo", _liquidation), C("bidder", "Em nome de", _me_or_companies), M("amount_cents", "Lance (R$)")),
+    "propose_contract:supply": (C("role", "Você vai", fixed(("seller", "Fornecer"), ("buyer", "Comprar"))), C("proposer", "Sua empresa", _company_parties),
+                                C("counterparty", "Com a empresa", _other_companies), C("product", "Produto", _all_products), Field("quantity", "Quantidade por entrega"),
+                                M("unit_price_cents", "Preço por unidade (R$)"), *_SCHEDULE),
+    "propose_contract:loan": (C("role", "Você vai", fixed(("lender", "Emprestar"), ("borrower", "Tomar emprestado"))), C("counterparty", "Com", _player_parties),
+                              M("principal_cents", "Valor (R$)"), Field("interest_pct", "Juros totais (%)", "text"), Field("installments", "Parcelas"),
+                              C("frequency", "Frequência", FREQUENCY)),
+    "buy_offer": (C("offer", "Oferta", _shelf), Field("quantity", "Quantidade"), C("buyer", "Para", _me_or_companies)),
+    "create_offer": (C("company", "Empresa", _companies), C("product", "Produto", _stocked), Field("quantity", "Quantidade"), M("unit_price_cents", "Preço por unidade (R$)")),
+    "cancel_offer": (C("offer", "Oferta", _my_offers),),
+    "accept_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
+    "decline_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
+    "withdraw_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
+    "break_contract": (C("contract", "Contrato", _contracts("active", "defaulted")), C("party", "Em nome de", _me_or_companies)),
+    "bid_auction": (C("auction", "Leilão", _auctions), C("bidder", "Em nome de", _me_or_companies), M("amount", "Lance (R$)")),
+    "list_property": (C("lot", "Lote", _my_lots), C("owner", "Dono", _me_or_companies), M("price", "Preço (R$)")),
+    "unlist_property": (C("listing", "Anúncio", _listings(True)), C("party", "Em nome de", _me_or_companies)),
+    "buy_property": (C("listing", "Imóvel", _listings(False)), C("party", "Em nome de", _me_or_companies)),
+    "set_residence": (C("unit", "Moradia", _residences),),
+    "list_rent": (C("unit", "Unidade", _my_units), C("owner", "Dono", _me_or_companies), M("amount", "Aluguel (R$)"), C("frequency", "Cobrança", FREQUENCY)),
+    "unlist_rent": (C("listing", "Anúncio", _rentals(True)), C("owner", "Dono", _me_or_companies)),
+    "rent_unit": (C("listing", "Anúncio", _rentals(False)), C("tenant", "Inquilino", _me_or_companies),
+                  Field("starts_on", "Começa em (dias a partir de hoje)", "day"), Field("ends_on", "Termina em (dias a partir de hoje)", "day")),
+    "change_lot_use": (C("lot", "Lote", _my_lots), C("owner", "Dono", _me_or_companies), C("use", "Novo uso", USES)),
+    "register_candidacy": (C("election", "Eleição", _elections("registration")),),
+    "vote": (C("election", "Eleição", _elections("voting")), C("candidate", "Candidato", _candidates)),
+    "name_substitute": (C("player", "Substituto", lambda p: [(None, "Ninguém")] + _players(p)),),
+    "propose_law": _LAW, "suggest_law": _LAW,
+    "edit_proposal": (C("change", "O que mudar", _my_drafts), Field("value", "Novo valor", "text"), Field("description", "Justificativa", "text", required=False)),
+    "withdraw_proposal": (C("proposal", "Proposta", _proposals("discussion")),),
+    "cast_vote": (C("proposal", "Proposta", _proposals("voting", "override_voting")), C("choice", "Voto", fixed(("yes", "Sim"), ("no", "Não"), ("abstain", "Abstenção")))),
+    "sanction_proposal": (C("proposal", "Proposta", _proposals("sanction")),),
+    "veto_proposal": (C("proposal", "Proposta", _proposals("sanction")), Field("justification", "Justificativa", "text", required=False)),
+    "adopt_suggestion": (C("suggestion", "Sugestão", _suggestions),), "dismiss_suggestion": (C("suggestion", "Sugestão", _suggestions),),
+    "budget_transfer": (C("from", "De", _governments), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
+    "set_budget_plan": (C("city", "Cidade", _cities), Field("lines", "Linhas", "json", help="Centavos por área, em JSON")),
+    "confirm_budget_plan": (C("city", "Cidade", _cities),),
+    "set_army_vacancies": (C("barracks", "Quartel", _barracks), Field("quantity", "Vagas")),
+    "enlist": (C("barracks", "Quartel", _barracks),),
+    "appoint_officer": (C("player", "Militar", _soldiers), C("rank", "Patente", fixed(("marshal", "Marechal"), ("general", "General"), ("captain", "Capitão")))),
+    "found_militia": (Field("name", "Nome", "text"),), "request_militia": (C("militia", "Milícia", _militias),),
+    "decide_militia_request": (C("request", "Pedido", _militia_requests), Field("approve", "Aprovar", "bool")),
+    "lead_militia": (C("player", "Membro", _militia_members), C("act", "Ato", fixed(("remove", "Remover"), ("successor", "Designar sucessor"), ("transfer", "Passar a liderança")))),
+    "set_militia_anonymity": (Field("anonymous", "Ocultar membros", "bool"),),
+    "donate_militia": (C("militia", "Milícia", _militias), M("amount_cents", "Valor (R$)")),
+}
+
+
+class BadInput(ValueError):
+    pass
+
+
+def fields_of(action_id: str) -> Tuple[Field, ...]:
+    return (SCALAR[action_id],) if action_id in SCALAR else FIELDS.get(action_id, ())
+
+
+def dump(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def rendered(player_id: int, action_id: str) -> List[Dict[str, Any]]:
+    """Os campos prontos para o template, com as opções deste jogador."""
+    return [{"name": f.name, "label": f.label, "kind": f.kind, "required": f.required, "help": f.help,
+             "options": [(dump(v), label) for v, label in f.options(player_id)] if f.options else []} for f in fields_of(action_id)]
+
+
+def _read(f: Field, raw: Optional[str]) -> Any:
+    if f.kind == "bool":
+        return raw is not None
+    if raw is None or not raw.strip():
+        if f.required:
+            raise BadInput(f"Preencha “{f.label}”.")
+        return None
+    raw = raw.strip()
+    try:
+        if f.kind in ("choice", "json"):
+            return json.loads(raw)
+        if f.kind == "money":
+            cents = Decimal(raw.replace("R$", "").strip().replace(".", "").replace(",", ".") if "," in raw else raw) * 100
+            if cents != cents.to_integral_value():
+                raise BadInput(f"“{f.label}”: use no máximo duas casas decimais.")
+            return int(cents)
+        if f.kind == "int":
+            return int(raw)
+        if f.kind == "day":
+            return competence_day_of(game_clock.now()) + int(raw)
+    except (InvalidOperation, ValueError) as e:
+        if isinstance(e, BadInput):
+            raise
+        raise BadInput(f"“{f.label}” não é um valor válido.") from None
+    return raw
+
+
+def _number(raw: str) -> Any:
+    raw = raw.strip().replace(",", ".")
+    return int(raw) if raw.lstrip("-").isdigit() else raw
+
+
+def _shape(form_id: str, out: Dict[str, Any], player_id: int) -> Dict[str, Any]:
+    """Junta os campos amigáveis no alvo que a ação espera."""
+    if form_id == "propose_contract:supply":
+        terms = {k: out.pop(k) for k in ("product", "quantity", "unit_price_cents")}
+        return {"type": "supply", "terms": terms, **out}
+    if form_id == "propose_contract:loan":
+        terms = {k: out.pop(k) for k in ("principal_cents", "interest_pct", "installments")}
+        try:
+            terms["interest_rate"] = str(Decimal(str(_number(terms.pop("interest_pct")))) / 100)
+        except InvalidOperation:
+            raise BadInput("“Juros totais (%)” não é um valor válido.") from None
+        return {"type": "loan", "proposer": {"kind": "player", "id": player_id}, "terms": terms, **out}
+    if "change" in out:
+        change, value = out.pop("change"), _number(out.pop("value"))
+        if "law" in change:
+            base, key = {x.name: laws.value(change["law"], x.name) for x in laws_catalog.get(change["law"]).params}, {"law": change["law"]}
+        else:
+            row = Proposal.objects.filter(pk=change["proposal"]).first()
+            base, key = dict(row.params or {}) if row else {}, {"proposal": change["proposal"]}
+        return {**key, "params": {**base, change["param"]: value}, **out}
+    return out
+
+
+def target_from(action_id: str, data, player_id: int) -> Any:
+    """Monta o alvo a partir do formulário. Não valida regra de jogo: isso é do Action Registry."""
+    if action_id in SCALAR:
+        return _read(SCALAR[action_id], data.get(SCALAR[action_id].name))
+    out: Dict[str, Any] = {}
+    for f in FIELDS.get(action_id, ()):
+        value = _read(f, data.get(f.name))
+        blank = not (data.get(f.name) or "").strip()
+        if value is None and not f.required and blank:
+            if action_id == "open_position":
+                out[f.name] = {}
+            continue
+        out[f.name] = value
+    return _shape(action_id, out, player_id)

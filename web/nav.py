@@ -1,0 +1,40 @@
+"""Navegação do jogador (SITEMAP §2): as 16 áreas e as ações de cada uma. Toda ação registrada aparece em pelo menos uma área (um teste confere)."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Dict, List, Tuple
+
+
+@dataclass(frozen=True)
+class Section:
+    slug: str
+    title: str
+    actions: Tuple[str, ...] = ()
+
+
+SECTIONS: List[Section] = [
+    Section("inicio", "Início"),
+    Section("personagem", "Meu personagem"),
+    Section("dia-a-dia", "Dia a dia", ("work", "study", "leisure", "consume", "auto_consumption", "travel")),
+    Section("inventario", "Inventário", ("consume", "auto_consumption", "send_item")),
+    Section("trabalho", "Trabalho", ("work", "apply_position", "withdraw_application", "resign")),
+    Section("educacao", "Educação", ("study", "change_school")),
+    Section("empresas", "Empresas", ("found_company", "fund_company", "distribute_profit", "set_production", "start_construction", "set_company_location", "open_position", "close_position",
+                                     "approve_application", "reject_application", "dismiss_employee", "bid_liquidation")),
+    Section("mercado", "Mercado", ("buy_offer", "create_offer", "cancel_offer")),
+    Section("imoveis", "Imóveis", ("bid_auction", "buy_property", "list_property", "unlist_property", "set_residence", "rent_unit", "list_rent", "unlist_rent", "change_lot_use")),
+    Section("geografia", "Geografia", ("travel",)),
+    Section("politica", "Política", ("register_candidacy", "vote", "name_substitute", "resign_office", "propose_law", "edit_proposal", "withdraw_proposal", "cast_vote", "sanction_proposal",
+                                     "veto_proposal", "suggest_law", "adopt_suggestion", "dismiss_suggestion", "budget_transfer", "set_budget_plan", "confirm_budget_plan")),
+    Section("militar", "Militar", ("enlist", "leave_army", "appoint_officer", "set_army_vacancies", "request_militia", "found_militia", "decide_militia_request", "lead_militia",
+                                   "set_militia_anonymity", "donate_militia", "leave_militia")),
+    Section("contratos", "Contratos", ("propose_contract:supply", "propose_contract:loan", "accept_contract", "decline_contract", "withdraw_contract", "break_contract")),
+    Section("noticias", "Notícias"),
+    Section("ajuda", "Ajuda"),
+]
+BY_SLUG: Dict[str, Section] = {s.slug: s for s in SECTIONS}
+FORM_TITLES = {"propose_contract:supply": "Propor fornecimento", "propose_contract:loan": "Propor empréstimo"}
+
+
+def action_of(form_id: str) -> str:
+    return form_id.split(":")[0]

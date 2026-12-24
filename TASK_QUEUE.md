@@ -352,7 +352,7 @@ Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empi
 
 Implementar `14`. Fatia 1 (P1.15a) implementada e **integrada na `main`** (PR #32, 2026-11-27); as fatias 2–5 continuam pendentes. Restam: fatia 2 (empresa/empregador/produção/recorde de empresa, após #15–#17), 3 (escola, #21), 4 (organização, P1.17), 5 (recorde presidencial, P1.11) A sequência de atividade usa outbox durável (implementada e integrada, PR #32; eventos processados mantidos sem poda durante o Bot Test — decisão do GD; reavaliar após as medições, preservando a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`). QoL: implementada por snapshots (PR #32, integrada).
 
-## [ ] P1.16 — Sitemap / UI shell
+## [~] P1.16 — Sitemap / UI shell  *(navegação, estado e todas as ações implementados em 2026-12-24; faltam páginas de detalhe e refinamento visual)*
 
 Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear ajustes de UX posteriores.
 

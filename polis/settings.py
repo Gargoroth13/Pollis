@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "budget",  # orçamento público: repasses, plano municipal, pisos, visão fiscal (design/09)
     "politics",  # cargos, eleições, sucessão e salário político (design/06)
     "military",  # Exército, hierarquia, soldo e milícias: pessoal e organização (design/19)
+    "web",  # interface do jogador: entrar, navegação e ações (design/SITEMAP)
     "insolvency",  # falência, liquidação e cooldown de empresas (design/25)
 ]
 
@@ -112,6 +113,9 @@ else:
 
 
 AUTH_USER_MODEL = "accounts.Usuario"
+LOGIN_URL = "web:login"
+LOGIN_REDIRECT_URL = "web:index"
+LOGOUT_REDIRECT_URL = "web:login"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

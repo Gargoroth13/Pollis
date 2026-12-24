@@ -13,6 +13,19 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 - Na falência as ofertas são liberadas antes da liquidação. Auditoria nova do Mercado (invariante 8). Oferta do `17` §17.5 = soma dos anúncios abertos.
 - Fora deste PR: anúncio por funcionário autorizado (não há regra de autorização), Mercado de Jogadores (`05` §13), ordens de compra (P1.05c).
 
+## 2026-12-24 — Bots em vários processos (P1.18b)
+
+- **A-08 (defeito corrigido, ALTO para o Bot Test):** a avaliação de um Bot mantinha travadas a linha da execução inteira e a do próprio jogador até o fim da ação. Na prática só um processo avaliava Bots por vez. Soltar apenas a trava da execução abriria espaço para deadlock entre Bots que agem um sobre o outro. A avaliação agora é reservada numa transação curta e a ação trava na ordem global. O teste novo falha com o código anterior (o segundo processo fica parado).
+- `bot_step --worker i/n`: cada processo avalia uma fatia dos Bots; só o primeiro avança o mundo, cria Bots, mede e treina.
+
+---
+
+## 2026-12-24 — Interface do jogador (P1.16; `SITEMAP-REVIEW`)
+
+- App `web`: entrar, criar conta, 15 áreas do SITEMAP e Rankings. Cada área mostra o estado, as ações disponíveis com formulário e as indisponíveis com o motivo. Toda ação registrada é alcançável por alguma tela (há teste).
+- As ações passam pelo Action Registry, o mesmo caminho dos Bots. Números compostos mostram a conta que os formou (`20`).
+- O refinamento visual e as páginas de detalhe por objeto (SITEMAP §1.2) ficam para depois. O SITEMAP continua REVIEW.
+
 ---
 
 ## 2026-12-24 — Militar, primeira fatia (P1.17a; `19` §19.1–19.4, §19.7, §19.9, §19.37)

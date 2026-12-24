@@ -1,0 +1,5 @@
+{% extends "web/base.html" %}
+{% block title %}Entrar — Polis{% endblock %}
+{% block body %}<main class="auth"><h1>Polis</h1><p>Uma cidade feita pelos jogadores.</p>
+<form method="post">{% csrf_token %}{{ form.as_div }}<input type="hidden" name="next" value="{{ next|default:'' }}"><button>Entrar</button></form>
+<p><a href="{% url 'web:signup' %}">Criar uma conta</a></p></main>{% endblock %}
