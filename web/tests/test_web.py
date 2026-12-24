@@ -56,7 +56,7 @@ class GameTests(PlayerTestCase):
         self.assertIn(reverse("web:login"), res.url)
 
     def test_acting_goes_through_the_registry_and_a_refusal_says_why(self):
-        self.assertContains(self.act("dia-a-dia", "study"), "Estudar: feito.")
+        self.assertContains(self.act("dia-a-dia", "study"), "Estudar: feito. Energia −")
         res = self.act("empresas", "found_company", type=json.dumps("retail"), name="Padaria da Ana", owner_salary_cents="0")
         self.assertContains(res, "feito.")
         self.assertContains(res, "Padaria da Ana")

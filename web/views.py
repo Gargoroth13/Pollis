@@ -15,7 +15,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 from accounts.models import Usuario
 from players import registry
 from players.models import Player
-from players.services import create_player
+from ledger import services as ledger
+from players.services import create_player, get_snapshot
 
 from . import details, fields, market, nav, panels
 from .texts import reason
@@ -79,6 +80,23 @@ def section(request, player_id, slug):
                                                 "market": market.view(player_id, request.GET) if slug == "mercado" else None, "links": details.section_links(player_id, slug)})
 
 
+def _measure(player_id):
+    """O que o jogador acompanha no topo da página, para dizer o que a ação mudou (20: feedback depois da ação)."""
+    snap = get_snapshot(player_id)
+    return {"Energia": snap.energy, "Saúde": snap.health, "Nutrição": snap.nutrition, "Burnout": snap.burnout, "Dinheiro": ledger.available_of(ledger.player_account(player_id).pk)}
+
+
+def _changes(before, after) -> str:
+    out = []
+    for name, now in after.items():
+        change = now - before[name]
+        if name == "Dinheiro" and change:
+            out.append(f"{name} {'+' if change > 0 else '−'} {fields.reais(abs(change))}")
+        elif name != "Dinheiro" and round(change, 1):
+            out.append(f"{name} {'+' if change > 0 else '−'}{f'{abs(change):.1f}'.rstrip('0').rstrip('.').replace('.', ',')}")
+    return f" {'; '.join(out)}." if out else ""
+
+
 @require_POST
 @with_player
 def act(request, player_id, slug, form_id):
@@ -92,9 +110,10 @@ def act(request, player_id, slug, form_id):
         messages.error(request, str(e))
         return redirect("web:section", slug=slug)
     action_id = nav.action_of(form_id)
+    before = _measure(player_id)
     result = registry.execute_action(player_id, action_id, target)
     if result.ok:
-        messages.success(request, f"{nav.FORM_TITLES.get(form_id, registry.get_descriptor(action_id).name)}: feito.")
+        messages.success(request, f"{nav.FORM_TITLES.get(form_id, registry.get_descriptor(action_id).name)}: feito.{_changes(before, _measure(player_id))}")
     else:
         messages.error(request, reason(result.code, result.detail))
     return redirect("web:section", slug=slug)

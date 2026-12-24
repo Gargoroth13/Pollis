@@ -1,11 +1,14 @@
 """Páginas de detalhe: abrem, mostram gráfico e tabela, e não vazam o que é privado."""
 import re
+from decimal import Decimal
+from pathlib import Path
 
 from bots import population, scenario
 from bots.tests.test_monitor import CONFIG
 from catalog.loader import sync_catalog
-from companies import services as companies
+from companies import jobs, services as companies
 from contracts import services as contracts
+from django.conf import settings
 from django.test import Client, SimpleTestCase
 from django.urls import reverse
 from ledger import services as ledger
@@ -14,7 +17,9 @@ from players import registry
 from players.models import Player
 from players.tests.base import PlayerTestCase
 from core import charts
-from web import details, texts
+from core.breakdown import Calc
+from politics.models import Mandate
+from web import details, explain, nav, texts
 
 
 class TextTests(PlayerTestCase):
@@ -28,6 +33,32 @@ class TextTests(PlayerTestCase):
     def test_the_refusal_shows_the_numbers_that_matter(self):
         self.assertEqual(texts.reason("INSUFFICIENT_FUNDS", {"required": 150_000, "available": 1_050}), "Dinheiro insuficiente (precisa de R$ 1.500,00; há R$ 10,50).")
         self.assertEqual(texts.reason("NOT_LEADER", {"required": 1}), "Só o líder da milícia pode fazer isso.")
+
+
+    def test_every_factor_of_a_formula_has_a_name(self):
+        """As chaves saem do código das regras: uma conta nova sem nome aparece aqui, não na tela do jogador."""
+        used, root = set(), Path(settings.BASE_DIR)
+        for path in root.glob("*/*.py"):
+            source = path.read_text(encoding="utf-8")
+            if path.parent.name not in ("core", "simulations", "bots", "web") and "breakdown" in source:
+                used |= {k for k in re.findall(r"(?:Calc|\.add|\.mul|\.floor|\.cap)\(\s*f?\"([a-z_{][a-zA-Z_:{}.]*)\"", source) if not k.startswith("{")}
+        heads = {k.split(":")[0].split("{")[0].rstrip("_") for k in used} - {"base"}
+        self.assertGreater(len(heads), 80)
+        self.assertEqual({h for h in heads if texts.factor(h) == h.replace("_", " ")}, set())
+        self.assertEqual(texts.factor("position:7:worker"), "salário do dia: Funcionário")
+        self.assertEqual(texts.factor("rate_to_3_stars"), "taxa até a próxima estrela")
+
+    def test_an_explanation_shows_each_step_and_only_the_limits_that_acted(self):
+        ex = Calc("operating_revenue", 5000).add("operating_expenses", -7000, detail=Calc("due", -7000).result()).floor("no_negative", 0).cap("room_T", 10 ** 6).result()
+        for source in (ex, ex.to_dict()):
+            shown = explain.explained(source, explain.money)
+            self.assertIn("<summary>R$ 0,00</summary>", shown)
+            self.assertIn("<b>− R$ 70,00</b> gastos da operação<ul><li><b>R$ -70,00</b> valor devido</li></ul>", shown)
+            self.assertIn("<b>no mínimo R$ 0,00</b> nunca menos que zero", shown)
+            self.assertNotIn("teto do dia", shown)
+
+    def test_a_law_value_has_its_unit_and_none_is_not_zero(self):
+        self.assertEqual([texts.law_value(*v) for v in (("cents", 5000), ("percent", 10), ("cents", None), ("multiplier", Decimal("2.5")))], ["R$ 50,00", "10%", "sem limite", "2,5 salários mínimos"])
 
 
 class ChartTests(SimpleTestCase):
@@ -68,6 +99,23 @@ class PageTests(PlayerTestCase):
         city = details.City.objects.order_by("pk").first()
         self.assertContains(self.get("ana", "government", "municipality", city.pk), city.name)
         self.assertContains(self.get("ana", "government", "state", city.state_id), "Quem governou")
+
+    def test_the_owner_sees_how_the_company_numbers_are_formed_and_nobody_else_does(self):
+        mine = self.get("ana", "company", self.shop)
+        for text in ("As contas da empresa", "receitas da operação", "pessoas que a empresa administra bem"):
+            self.assertContains(mine, text)
+        self.assertNotContains(self.get("beto", "company", self.shop), "As contas da empresa")
+
+    def test_no_page_shows_an_internal_code(self):
+        jobs.open_position(self.ana.pk, self.shop, "salesperson", 1000)
+        president = Mandate.objects.get(office="president", ended_at__isnull=True).holder
+        as_president = Client()
+        as_president.force_login(president.user)
+        codes = r"\b[a-z]+_[a-z_]+\b|\b(?:worker|owner|salesperson|president|mayor|retail|soldier|captain|voting|daily|percent)\b"
+        for client in (self.clients_["ana"][0], as_president):
+            for url in [reverse("web:section", args=[s.slug]) for s in nav.SECTIONS] + [reverse("web:company", args=[self.shop]), reverse("web:government", args=["union", 0])]:
+                shown = re.sub(r"<(script|style)\b.*?</\1>|<[^>]+>", " ", client.get(url).content.decode(), flags=re.S)
+                self.assertEqual(re.findall(codes, shown), [], url)
 
     def test_what_does_not_exist_is_404(self):
         for name, args in (("company", [10 ** 9]), ("product", ["nada"]), ("player", [10 ** 9]), ("government", ["union", 1]), ("government", ["municipality", 0]), ("government", ["bairro", 1]), ("contract", [10 ** 9])):
