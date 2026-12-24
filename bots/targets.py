@@ -55,7 +55,7 @@ from . import business
 
 MAX_CANDIDATES = 6
 FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
-SWITCH_WORKING_LINE = 0.05                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
+SWITCH_WORKING_LINE = 0.01                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
 
