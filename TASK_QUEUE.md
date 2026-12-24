@@ -249,7 +249,7 @@ Implementar `02` utilizando `22` como fonte de produtos/receitas. **Fatias** (or
 **Decisões do GD (2026-10-19):** estrelas começam em 1★ `[PROV]` e sobem por melhorias pagas pelo caixa (proposta em `design/02a`); salários sem caixa usam `PENDING`; só o Dono aprova candidatos. **Dependência registrada:** a lei antitruste de `11` §11.1 (máximo de empresas do mesmo tipo por proprietário, padrão 1) precisa de um ponto de recusa em `found_company` quando P1.12 existir.
 
 
-## [ ] P1.05 — Mercado e transparência
+## [~] P1.05 — Mercado e transparência
 
 **Depende de P0.07.**
 
