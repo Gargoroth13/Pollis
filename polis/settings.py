@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "ledger",  # registro monetário: contas, lançamentos, reservas, obrigações, remuneração (design/24)
     "inventory",  # inventário pessoal: posse de produtos, consumo, correio (design/05)
     "rankings",  # rankings ao vivo e históricos (design/14)
+    "companies",  # empresas: núcleo (fundação, cargo Dono, aporte de capital; design/02)
 ]
 
 MIDDLEWARE = [
