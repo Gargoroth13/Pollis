@@ -287,7 +287,7 @@ Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na
 Implementar `10`, em etapas (lacunas em `design/10a`):
 
 - **[x] P1.07a — Propriedade, leilões, venda e obra com lote** (branch `dev/p1.07a-propriedade-leiloes`, PR empilhado sobre o #22; `CHANGELOG_DEV.md`, 2026-10-25).
-- **[ ] P1.07b — Unidades, residência ativa, Aluguel e QoL**: ocupação por unidade, residência ativa (`05`), Aluguel como handler `RENT` do motor de contratos (P1.08b), venda de imóvel alugado mantendo o contrato, QoL estrutural, moradia inicial (decisão G9 da `10a`).
+- **[x] P1.07b — Unidades, residência ativa, Aluguel e QoL** (branch `dev/p1.07b-moradia-aluguel`, PR empilhado sobre o #24; `CHANGELOG_DEV.md`, 2026-10-26; lacunas H1–H10 em `design/10a` §7). G9 resolvida pelo texto do design.
 - **[ ] P1.07c — Empresas e Matriz**: localização de empresas, tipos comercial/industrial (G5), terreno da Matriz (`production.register_site_provider`), mudança de uso (G6).
 
 ## [~] P1.08 — Contratos
@@ -297,7 +297,7 @@ Implementar `10`, em etapas (lacunas em `design/10a`):
 Implementar `18`.
 
 - **[x] P1.08a — Motor, Fornecimento e Empréstimo** (branch `dev/p1.08a-contratos`, PR empilhado sobre o #21; `CHANGELOG_DEV.md`, 2026-10-23; lacunas em `design/18a`).
-- **[~] P1.08b — Aluguel** (handler; chega com P1.07b) e contratos de obra da Construtora. **Preparação feita:** cessão de parte e gancho de fim de contrato (`design/18a` §6; branch `dev/p1.08b-cessao-de-parte`).
+- **[~] P1.08b — Aluguel** **feito** (handler residencial, P1.07b; PR #24 traz a cessão de parte e o gancho de fim de contrato, `design/18a` §6). Restam: aluguel comercial/empresa inquilina (P1.07c) e contratos de obra da Construtora.
 - **[ ] P1.08c — Governamental** (handler; chega com P1.09).
 - **[ ] P1.08d — Fluxos militares A e B** (`18` 18.14; chega com P1.17).
 
