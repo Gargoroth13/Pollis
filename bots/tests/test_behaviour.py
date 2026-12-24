@@ -1,6 +1,7 @@
 """A medida de comportamento conta só as situações em que o Bot podia escolher, e separa "não aconteceu" de "não fez"."""
 import random
 from collections import Counter
+from unittest import mock
 
 from bots import behaviour, business, memory, model, population, targets, tuning, visible
 from bots.models import BotDecisionLog
@@ -119,3 +120,17 @@ class OwnerTests(PlayerTestCase):
         self.put(self.mill, "flour", 30)
         view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
         self.assertEqual({t["product"] for t in targets.ENUMERATORS["create_offer"](view)}, {"flour"})
+
+    def test_a_working_line_is_kept_and_an_idle_one_follows_the_shortage(self):
+        """Padaria parada, sem Pão à venda e com Farinha anunciada: a escolha é um alimento que dá para fazer já."""
+        ProductionLine.objects.filter(company=self.mill).update(selected_at=self.clk.now())
+        options = lambda: {t["product"] for seed in range(5) for t in targets.ENUMERATORS["set_production"](targets.View(self.owner.pk, random.Random(seed), self.clk.now())) if t["company"] == self.mill.pk}
+        self.assertEqual(options(), set())                                       # acabou de escolher: não se mexe
+        self.clk.advance(days=3)
+        Offer.objects.create(company=self.shop, product=Product.objects.get(key="flour"), unit_price_cents=1, quantity=50, remaining=50, created_by=1, created_at=0)
+        self.assertIn("bread", business.in_short_supply())
+        with mock.patch.object(targets, "FOLLOW_SHORTAGE", 1):
+            self.assertEqual(options(), {k for k in business.in_short_supply() if business.can_start(k) and k != "flour"} & options())
+            self.assertIn("bread", options())
+        Offer.objects.create(company=self.shop, product=Product.objects.get(key="bread"), unit_price_cents=1, quantity=50, remaining=50, created_by=1, created_at=0)
+        self.assertNotIn("bread", business.in_short_supply())

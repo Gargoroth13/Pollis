@@ -47,7 +47,8 @@ Escolhas **técnicas** do agente de teste (21 §21.31, §21.59). Não mudam regr
 | Toda ação já usada parecia pior do que uma nunca tentada no hospital | A ação levava a culpa da situação | Valor da situação separado da vantagem da ação | `bots/model.py` |
 | 55% das decisões sem ação | Desistia depois de quatro ações sem alvo | Procura até achar uma ação possível | `bots/policy.py` |
 | Compra no anúncio mais barato falhava sempre | Loja sem Vendedor não atende (02 §11.2) | O Mercado mostra quem vende agora, para humanos e Bots | `market/search.py` |
-| A única fazenda de trigo virou café; a única padaria virou queijaria | Bot trocava de produto só para experimentar | Trocar uma linha que já produz é proposto em 1% das vezes | `targets.SWITCH_WORKING_LINE` |
+| A única fazenda de trigo virou café; a única padaria virou queijaria | Bot trocava de produto só para experimentar | Trocar uma linha que está produzindo é proposto em 0,1% das vezes; empresa parada há dois dias pode trocar sempre | `targets.SWITCH_WORKING_LINE`, `business.idle` |
+| As duas padarias mudaram de produto e ninguém ocupou o lugar, com o Pão a R$ 30 e dinheiro sobrando | Quem escolhia produto não olhava o Mercado | Em 80% das vezes, escolhe entre o que falta: alimento sem anúncio, produto pedido em ordem de compra e os insumos deles (informação pública) | `business.in_short_supply` |
 | Padaria sem farinha com R$ 32 mil em caixa; moinho com farinha sem anunciar | O Dono não via o que a empresa pedia | A observação conta empresas com mercadoria parada e com equipe sem insumo; heurística do negócio | `bots/business.py`, `tuning.business` |
 | Um jogador com 70 Pães e o vizinho sem nenhum | Compra sem limite | Não compra comida com 8 ou mais unidades em casa (cerca de 3 dias) | `targets.FULL_PANTRY` |
 | 45 empresas sem nenhum funcionário | Fundar outra dava reward e não exigia nada | Só pensa em fundar outra quando as que tem já têm gente | `targets._found` |

@@ -56,7 +56,8 @@ from . import business
 
 MAX_CANDIDATES = 6
 FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
-SWITCH_WORKING_LINE = 0.01                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
+SWITCH_WORKING_LINE = 0.001                            # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido (empresa parada pode trocar sempre)
+FOLLOW_SHORTAGE = 0.8                                  # com que frequência quem vai escolher um produto olha primeiro o que falta no Mercado
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
 
@@ -272,9 +273,12 @@ def _set_production(v):
     for c in v.companies:
         line = production.line_of(c.pk)
         now = line.product.key if line is not None and line.product_id else None
-        if now is not None and v.rng.random() >= SWITCH_WORKING_LINE:
+        if now is not None and not business.idle(c.pk, v.now) and v.rng.random() >= SWITCH_WORKING_LINE:
             continue                                       # a empresa já produz: trocar para a produção, perde os insumos e deixa os clientes sem fornecedor
-        out += [{"company": c.pk, "product": r["product"]} for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
+        possible = [r["product"] for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
+        short = [p for p in possible if p in business.in_short_supply()] if v.rng.random() < FOLLOW_SHORTAGE else []
+        short = [p for p in short if business.can_start(p)] or short              # o que falta e dá para fazer já, senão o que falta
+        out += [{"company": c.pk, "product": p} for p in short or possible]
     return out
 
 
