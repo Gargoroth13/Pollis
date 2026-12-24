@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from core import clock as game_clock
 
-from . import model
+from . import model, tuning, visible
 from .actions import system_of
 from .constants import ModelStatus
 from .models import BotDecisionLog, BotRun, ModelVersion
@@ -49,7 +49,7 @@ def ensure_active(run: Optional[BotRun] = None) -> ModelVersion:
 def _new_version(run, parent, weights, training, status, **extra) -> ModelVersion:
     number = ModelVersion.objects.aggregate(m=Max("number"))["m"] or 0        # `number` é único: dois treinos simultâneos não gravam o mesmo
     return ModelVersion.objects.create(number=number + 1, parent=parent, run=run, status=status.value, weights=weights, training=training,
-                                       hyperparameters={"discount": model.DISCOUNT, "learning_rate": model.LEARNING_RATE, "epochs": EPOCHS, "holdout": HOLDOUT},
+                                       hyperparameters={"discount": tuning.get("discount"), "learning_rate": tuning.get("learning_rate"), "epochs": EPOCHS, "holdout": HOLDOUT},
                                        created_real_at=timezone.now(), created_game_at=game_clock.now(), **extra)
 
 
@@ -75,15 +75,18 @@ def _samples(first: int, last: int, run: BotRun) -> List[Dict[str, Any]]:
         out.append({"id": r["pk"], "goal": r["goal"], "archetype": r["bot__archetype"], "bot": r["bot_id"], "action": r["chosen_action"], "target": r["chosen_target"], "reward": r["reward"],
                     "ok": r["result_code"] == "OK", "phi": model.state_features(r["observation"]), "next": model.state_features(r["next_observation"]),
                     "actions": [a for a, ok in r["available_actions"].items() if ok]})
+    visible.prefetch(s["target"] for s in out)
     ahead: Dict[int, float] = {}
+    for s in out:
+        s["target"] = visible.enrich(s["target"])
     for s in reversed(out):                                  # retorno descontado que o Bot de fato teve dali em diante, dentro do lote
-        s["return"] = ahead[s["bot"]] = s["reward"] + model.DISCOUNT * ahead.get(s["bot"], 0.0)
+        s["return"] = ahead[s["bot"]] = s["reward"] + tuning.get("discount") * ahead.get(s["bot"], 0.0)
     return out
 
 
 def _target_value(weights, s) -> float:
     """O conjunto de ações da avaliação seguinte é aproximado pelo desta (muda pouco de uma avaliação para outra)."""
-    return s["reward"] + model.DISCOUNT * model.best_value(weights, s["goal"], s["next"], s["actions"])
+    return s["reward"] + tuning.get("discount") * model.best_value(weights, s["goal"], s["next"], s["actions"])
 
 
 # --- treino ----------------------------------------------------------------------------------------------------------------------------------
@@ -99,14 +102,14 @@ def train(run: BotRun, *, minimum: int = MIN_BATCH, maximum: int = MAX_BATCH) ->
     learn = [s for s in samples if s["action"] and s["id"] % HOLDOUT]
     weights = copy.deepcopy(parent.weights)
     rng = random.Random(derive_seed(run.global_seed, "training", ids[-1]))
-    losses = []
+    losses, rate = [], tuning.get("learning_rate")
     for _ in range(EPOCHS):
         frozen = copy.deepcopy(weights)                      # alvo fixo dentro da época (estabilidade)
         rng.shuffle(learn)
         total = 0.0
         for s in learn:
             error = _target_value(frozen, s) - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])
-            model.update(weights, s["goal"], s["action"], s["phi"], s["target"], error)
+            model.update(weights, s["goal"], s["action"], s["phi"], s["target"], error, rate)
             total += error * error
         losses.append(round(total / max(1, len(learn)), 6))
     weights = {b: {k: round(v, 6) for k, v in sorted(w.items())} for b, w in sorted(weights.items())}

@@ -11,8 +11,6 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-DISCOUNT = 0.9                      # peso do futuro: permite valorizar investimento (estudar, abrir empresa)
-LEARNING_RATE = 0.05
 WEIGHT_LIMIT = 50.0                 # trava numérica contra divergência
 ID_KEYS = frozenset({"bond", "government", "id", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
                      "recipient", "school", "offer", "order", "buyer", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
@@ -80,7 +78,7 @@ def best_value(weights: Weights, goal: str, phi: Features, actions: Iterable[str
     return max((score(weights, goal, a, phi) for a in actions), default=0.0)
 
 
-def update(weights: Weights, goal: str, action: str, phi: Features, target: Any, error: float, rate: float = LEARNING_RATE) -> None:
+def update(weights: Weights, goal: str, action: str, phi: Features, target: Any, error: float, rate: float = 0.05) -> None:
     """Um passo de TD semi-gradiente, normalizado pelo tamanho do vetor (estável com qualquer número de fatores)."""
     psi = target_features(target)
     step = rate * error / (1.0 + sum(v * v for v in phi.values()) + sum(v * v for v in psi.values()))
