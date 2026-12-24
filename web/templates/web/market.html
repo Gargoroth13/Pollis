@@ -1,0 +1,16 @@
+<h2>Procurar ofertas</h2>
+<form method="get" class="card"><div class="cards">
+<div><label for="m-text">Nome do produto</label><input id="m-text" name="text" value="{{ market.raw.text }}"></div>
+{% for s in market.selects %}<div><label for="m-{{ s.name }}">{{ s.label }}</label><select id="m-{{ s.name }}" name="{{ s.name }}">{% if s.any %}<option value="">Todos</option>{% endif %}{% for v, t, on in s.options %}<option value="{{ v }}"{% if on %} selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>{% endfor %}
+<div><label for="m-min">Preço mínimo (R$)</label><input id="m-min" name="min_price" inputmode="decimal" value="{{ market.raw.min_price }}"></div>
+<div><label for="m-max">Preço máximo (R$)</label><input id="m-max" name="max_price" inputmode="decimal" value="{{ market.raw.max_price }}"></div>
+<div><label for="m-q">Quantidade mínima</label><input id="m-q" name="min_quantity" type="number" min="0" value="{{ market.raw.min_quantity }}"></div>
+</div><button>Procurar</button> <a href="?">Limpar filtros</a></form>
+{% if market.error %}<p class="msg error" role="alert">{{ market.error }}</p>{% endif %}
+<h2>{{ market.total }} oferta{{ market.total|pluralize }}</h2>
+{% if market.offers %}<div class="scroll"><table><tr><th scope="col">Nº</th><th scope="col">Produto</th><th scope="col">Preço</th><th scope="col">Disponível</th><th scope="col">Vendedor</th><th scope="col">Onde</th><th scope="col">Comprar</th></tr>
+{% for o in market.offers %}<tr><td>{{ o.offer }}</td><td>{{ o.product_name }}</td><td>{{ o.price }}</td><td>{{ o.remaining }}</td><td>{{ o.company_name }}</td><td>{% if o.city %}{{ o.neighborhood }}, {{ o.city }}{% else %}Sem endereço{% endif %}</td>
+<td>{% if market.buyers %}<form method="post" class="inline" action="{% url 'web:act' 'mercado' 'buy_offer' %}">{% csrf_token %}<input type="hidden" name="offer" value="{{ o.offer }}">
+<input name="quantity" type="number" min="1" max="{{ o.remaining }}" value="1" aria-label="Quantidade de {{ o.product_name }}"><select name="buyer" aria-label="Comprar para">{% for v, t in market.buyers %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select><button>Comprar</button></form>{% else %}Só empresas compram aqui{% endif %}</td></tr>{% endfor %}</table></div>
+{% elif not market.error %}<p>Nenhuma oferta com esses filtros.</p>{% endif %}
+<p>{% if market.previous %}<a href="{{ market.previous }}">Página anterior</a>{% endif %} {% if market.pages > 1 %}Página {{ market.page }} de {{ market.pages }}{% endif %} {% if market.next %}<a href="{{ market.next }}">Próxima página</a>{% endif %}</p>

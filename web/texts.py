@@ -12,7 +12,7 @@ REASONS: Dict[str, str] = {
     "PARAM_UNSPECIFIED": "Esta ação ainda não tem valor definido no jogo.", "HAS_JOB": "Você tem um emprego.", "OWNS_COMPANY": "Você é dono de uma empresa.",
     "HOLDS_POLITICAL_OFFICE": "Você ocupa um cargo político.", "NOT_PRESIDENT": "Só o Presidente pode fazer isso.", "NOT_LEADER": "Só o líder da milícia pode fazer isso.",
     "NOT_A_MEMBER": "Não é membro da milícia.", "NOT_A_SOLDIER": "Não é militar.", "NOT_EMPLOYED": "Você não tem emprego.", "NO_VACANCY": "Não há vaga neste quartel.", "INVALID_PARAMS": "Confira os campos do formulário.",
-    "INSUFFICIENT_STOCK": "Estoque insuficiente.", "NAME_TAKEN": "Este nome já existe.", "TARGET_REQUIRED": "Escolha uma opção.",
+    "INSUFFICIENT_STOCK": "Estoque insuficiente.", "QUANTITY_NOT_AVAILABLE": "Não há essa quantidade à venda.", "SALES_CAPACITY_EXCEEDED": "A loja não consegue vender tanto hoje.", "NAME_TAKEN": "Este nome já existe.", "TARGET_REQUIRED": "Escolha uma opção.",
 }
 STATE = {"at": "Momento", "energy": "Energia", "health": "Saúde", "nutrition": "Nutrição", "burnout": "Burnout", "money_cents": "Dinheiro"}
 

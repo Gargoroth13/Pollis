@@ -5,7 +5,7 @@ from catalog import services as catalog
 from companies import stock
 from inventory import services as inventory
 from inventory.constants import Operation
-from market import rollup, stats
+from market import offers, rollup, stats
 from market.constants import NO_DATA, OK, WINDOW_24H
 from market.models import DailyProductStat
 from players import registry
@@ -67,6 +67,8 @@ class PriceStatsTests(MarketBase):
 
 class SupplyAndUsageTests(MarketBase):
     def test_the_available_stock_is_no_data_until_a_supply_system_reports_it_and_a_real_zero_is_not_no_data(self):
+        rollup.unregister_supply_provider(offers.PROVIDER)
+        self.addCleanup(rollup.register_supply_provider, offers.PROVIDER, offers._supply)
         self.go(0)
         pid = catalog.get_product("flour").pk
         self.assertEqual(stats.available_stock(pid).status, NO_DATA)

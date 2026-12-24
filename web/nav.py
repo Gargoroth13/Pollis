@@ -21,7 +21,7 @@ SECTIONS: List[Section] = [
     Section("educacao", "Educação", ("study", "change_school")),
     Section("empresas", "Empresas", ("found_company", "fund_company", "distribute_profit", "set_production", "start_construction", "set_company_location", "open_position", "close_position",
                                      "approve_application", "reject_application", "dismiss_employee", "bid_liquidation")),
-    Section("mercado", "Mercado"),
+    Section("mercado", "Mercado", ("buy_offer", "create_offer", "cancel_offer")),
     Section("imoveis", "Imóveis", ("bid_auction", "buy_property", "list_property", "unlist_property", "set_residence", "rent_unit", "list_rent", "unlist_rent", "change_lot_use")),
     Section("geografia", "Geografia", ("travel",)),
     Section("politica", "Política", ("register_candidacy", "vote", "name_substitute", "resign_office", "propose_law", "edit_proposal", "withdraw_proposal", "cast_vote", "sanction_proposal",

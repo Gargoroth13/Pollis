@@ -485,14 +485,15 @@ def close_all_for_bankruptcy(company_id: int, now: int) -> Dict[str, int]:
 # --- leituras públicas --------------------------------------------------------------------------------------------------
 
 def mural(viewer_id: Optional[int] = None, *, company_id: Optional[int] = None, kind: Optional[str] = None,
-          after: int = 0, limit: int = MURAL_PAGE_LIMIT) -> List[Dict[str, Any]]:
+          after: int = 0, limit: int = MURAL_PAGE_LIMIT, open_to_me: bool = False, by_salary: bool = False) -> List[Dict[str, Any]]:
     """
     Mural PÚBLICO de vagas abertas (02 §15), em ordem de abertura, paginado por `after` (id da última vaga vista). Com `viewer_id`,
     cada vaga traz `requirements_met` e o detalhamento do que falta (20); sem observador esses campos são None (desconhecido, não
-    "não atende"). Só mostra o que um jogador comum veria.
+    "não atende"). Só mostra o que um jogador comum veria. `open_to_me` deixa só as vagas que o observador atende e às quais ainda não se
+    candidatou, e `by_salary` começa pelo maior salário; os filtros valem ANTES do limite (vaga boa não some atrás de 200 inacessíveis).
     """
     limit = max(1, min(int(limit), MURAL_PAGE_LIMIT))
-    qs = Position.objects.filter(status=PositionStatus.OPEN.value, id__gt=after).select_related("company").order_by("id")
+    qs = Position.objects.filter(status=PositionStatus.OPEN.value, id__gt=after).select_related("company").order_by(*(("-salary", "id") if by_salary else ("id",)))
     if company_id is not None:
         qs = qs.filter(company_id=company_id)
     if kind is not None:
@@ -501,12 +502,16 @@ def mural(viewer_id: Optional[int] = None, *, company_id: Optional[int] = None, 
     applied = (set(Application.objects.filter(applicant_id=viewer_id, status=ApplicationStatus.PENDING.value)
                    .values_list("position_id", flat=True)) if viewer_id is not None else None)
     rows: List[Dict[str, Any]] = []
-    for p in qs[:limit]:
+    for p in qs.iterator(chunk_size=500):
+        if len(rows) == limit:
+            break
         met = details = None
         if levels is not None:
             check = (skill_rules.check_requirements(levels, skill_rules.SkillRequirement.of(p.requirements))
                      if p.requirements else skill_rules.RequirementCheck(True, ()))
             met, details = check.met, check.to_dict()
+        if open_to_me and (not met or p.pk in applied):
+            continue
         rows.append({"position": p.pk, "company": p.company_id, "company_name": p.company.name, "company_type": p.company.type,
                      "stars": p.company.stars, "kind": p.kind, "salary": p.salary, "relevant_skill": relevant_skill(p.kind).value,
                      "requirements": dict(p.requirements), "requirements_met": met, "requirements_detail": details,

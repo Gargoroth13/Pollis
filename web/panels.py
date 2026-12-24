@@ -145,8 +145,7 @@ def firms(p: int) -> Dict[str, Any]:
 
 
 def market(p: int) -> Dict[str, Any]:
-    view = stats.market_overview(game_clock.now())
-    return {"Visão geral": view, "Aviso": "As compras no mercado ainda não estão abertas."}
+    return {"Visão geral": stats.market_overview(game_clock.now())}
 
 
 def estate(p: int) -> Dict[str, Any]:

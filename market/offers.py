@@ -1,0 +1,217 @@
+"""
+Mercado: ofertas de preço fixo das empresas (P1.05b).
+
+Mecanismo aprovado pelo GD em 2026-12-24 (D-02): imposto retido do vendedor, reserva dura do estoque anunciado, recusa de quantidade indisponível (sem entrega parcial),
+estorno só administrativo. Preço é decisão do Dono; a alíquota é a da lei em vigor. Anúncio por funcionário espera regra de autorização. A pesquisa fica em `search.py`.
+
+Uma compra é UM ato: pagamento com imposto, saída do estoque, entrada no destino e registro no histórico; ou nada acontece.
+Travas: jogador(es) → empresa(s) em ordem crescente → oferta → estoque → contas.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+from django.db import transaction
+from django.db.models import Sum
+
+from catalog import services as catalog
+from catalog.constants import Channel as CatalogChannel
+from companies import legal, retail, services as companies, stock, trade
+from companies.constants import CompanyStatus, CompanyType, StockOperation
+from companies.models import Company, StockItem
+from core import clock as game_clock
+from inventory import services as inventory
+from inventory.constants import Operation
+from ledger import services as ledger
+from ledger.constants import Nature
+from players.models import Player
+from players.services import ActionResult
+
+from . import recording, rollup
+from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, Channel, OfferStatus
+from .models import Offer
+
+PROVIDER, REFERENCE_KIND = "market_offers", "market_offer"
+
+
+def refuse(code: str, **detail) -> ActionResult:
+    return ActionResult(False, code, detail)
+
+
+def _pos(value: Any, limit: int = 2 ** 63 - 1) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit
+
+
+def _reserved(company_id: int, product_id: int) -> int:
+    return Offer.objects.filter(company_id=company_id, product_id=product_id, status=OfferStatus.OPEN.value).aggregate(s=Sum("remaining"))["s"] or 0
+
+
+def _supply() -> Dict[int, int]:
+    return dict(Offer.objects.filter(status=OfferStatus.OPEN.value).values_list("product_id").annotate(s=Sum("remaining")))
+
+
+# --- anunciar e retirar --------------------------------------------------------------------------------------------------------------------
+
+def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
+    if not isinstance(target, dict) or set(target) != {"company", "product", "quantity", "unit_price_cents"} or not _pos(target["company"]) \
+            or not isinstance(target["product"], str):
+        return refuse("INVALID_PARAMS")
+    if not _pos(target["quantity"], MAX_QUANTITY):
+        return refuse("INVALID_QUANTITY", max=MAX_QUANTITY)
+    if not _pos(target["unit_price_cents"], MAX_UNIT_PRICE_CENTS):
+        return refuse("INVALID_PRICE", max=MAX_UNIT_PRICE_CENTS)
+    if companies.owner_of(target["company"]) != actor_id:
+        return refuse("NOT_OWNER", company=target["company"])
+    product = catalog.get_product(target["product"])
+    if product is None:
+        return refuse("UNKNOWN_PRODUCT")
+    company = Company.objects.get(pk=target["company"])
+    channel = CatalogChannel.RETAIL_SALE if company.type == CompanyType.RETAIL.value else CatalogChannel.INTER_COMPANY
+    if not catalog.has_channel(product.key, channel):
+        return refuse("PRODUCT_NOT_SOLD_HERE", product=product.key, channel=channel.value)
+    free = stock.quantity_of(company.pk, product.key) - stock.reserved_of(company.pk, product.pk)
+    if target["quantity"] > free:
+        return refuse("INSUFFICIENT_STOCK", available=free, required=target["quantity"])
+    return None
+
+
+def create_offer(actor_id: Any, target: Any) -> ActionResult:
+    with transaction.atomic():
+        if isinstance(target, dict) and _pos(target.get("company")):
+            Company.objects.select_for_update().filter(pk=target["company"]).first()
+        refusal = create_refusal(actor_id, target)
+        if refusal is not None:
+            return refusal
+        o = Offer.objects.create(company_id=target["company"], product=catalog.get_product(target["product"]), unit_price_cents=target["unit_price_cents"],
+                                 quantity=target["quantity"], remaining=target["quantity"], created_by=actor_id, created_at=game_clock.now())
+        return ActionResult(True, "OK", {"offer": o.pk, "reserved": o.remaining})
+
+
+def cancel_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
+    if not isinstance(target, dict) or set(target) != {"offer"} or not _pos(target["offer"]):
+        return refuse("INVALID_PARAMS")
+    o = Offer.objects.filter(pk=target["offer"]).first()
+    if o is None or o.status != OfferStatus.OPEN.value:
+        return refuse("OFFER_NOT_OPEN")
+    return None if companies.owner_of(o.company_id) == actor_id else refuse("NOT_OWNER", company=o.company_id)
+
+
+def cancel_offer(actor_id: Any, target: Any) -> ActionResult:
+    with transaction.atomic():
+        offer = _locked_offer(target)
+        refusal = cancel_refusal(actor_id, target)
+        if refusal is not None:
+            return refusal
+        released = offer.remaining
+        Offer.objects.filter(pk=offer.pk).update(status=OfferStatus.CANCELLED.value, closed_at=game_clock.now())
+        return ActionResult(True, "OK", {"offer": offer.pk, "released": released})
+
+
+def _locked_offer(target: Any, *more_companies: int) -> Optional[Offer]:
+    """Trava empresa(s) em ordem e depois a oferta; relê a oferta já travada."""
+    o = Offer.objects.filter(pk=target["offer"]).first() if isinstance(target, dict) and _pos(target.get("offer")) else None
+    list(Company.objects.select_for_update().filter(pk__in=sorted({*more_companies, *([o.company_id] if o else [])})).order_by("pk"))
+    return None if o is None else Offer.objects.select_for_update().get(pk=o.pk)
+
+
+# --- comprar ---------------------------------------------------------------------------------------------------------------------------------------
+
+def buy_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
+    if not isinstance(target, dict) or set(target) != {"offer", "quantity", "buyer"} or not _pos(target["offer"]) or not _pos(target["quantity"], MAX_QUANTITY):
+        return refuse("INVALID_PARAMS")
+    buyer = target["buyer"]
+    if not isinstance(buyer, dict) or set(buyer) != {"kind", "id"} or buyer["kind"] not in ("player", "company") or not _pos(buyer["id"]):
+        return refuse("INVALID_PARTY")
+    o = Offer.objects.select_related("product", "company").filter(pk=target["offer"]).first()
+    if o is None or o.status != OfferStatus.OPEN.value or o.company.status != CompanyStatus.OPERATING.value:
+        return refuse("OFFER_NOT_OPEN")
+    if target["quantity"] > o.remaining:
+        return refuse("QUANTITY_NOT_AVAILABLE", available=o.remaining)          # recusa: nunca entrega parcial sem o comprador pedir
+    if o.company.type == CompanyType.RETAIL.value:
+        if buyer != {"kind": "player", "id": actor_id}:
+            return refuse("RETAIL_SELLS_TO_PLAYERS")
+        problem = retail.sale_refusal(o.company_id, o.product.key, target["quantity"])
+        capacity = None if problem is not None else retail.capacity_status(o.company_id, game_clock.now() if now is None else now)
+        if problem is None and target["quantity"] > capacity["available"]:
+            problem = refuse("SALES_CAPACITY_EXCEEDED", requested=target["quantity"], available=capacity["available"])
+        account = ledger.player_account(actor_id)
+    else:
+        if buyer["kind"] != "company" or companies.owner_of(buyer["id"]) != actor_id:
+            return refuse("BUYER_MUST_BE_OWN_COMPANY")
+        if buyer["id"] == o.company_id:
+            return refuse("SAME_PARTY")
+        problem = trade.purchase_refusal(buyer["id"], o.product.key)
+        account = companies.company_account(buyer["id"])
+        buyer_company = Company.objects.get(pk=buyer["id"])
+        if problem is None and stock.used_of(buyer["id"]) + target["quantity"] > int(stock.capacity_of(buyer_company.stars).value):
+            problem = refuse("STOCK_FULL")
+    if problem is not None:
+        return problem
+    total = target["quantity"] * o.unit_price_cents
+    available = ledger.available_of(account.pk)
+    return None if available >= total else refuse("INSUFFICIENT_FUNDS", required=total, available=available)
+
+
+class _Undo(Exception):
+    def __init__(self, result: ActionResult):
+        self.result = result
+
+
+def _step(result: ActionResult) -> ActionResult:
+    if not result.ok:
+        raise _Undo(result)
+    return result
+
+
+def buy_offer(actor_id: Any, target: Any) -> ActionResult:
+    try:
+        with transaction.atomic():
+            buyer = target.get("buyer") if isinstance(target, dict) else None
+            buyer = buyer if isinstance(buyer, dict) and _pos(buyer.get("id")) else {}
+            list(Player.objects.select_for_update().filter(pk=actor_id))
+            offer = _locked_offer(target, *([buyer["id"]] if buyer.get("kind") == "company" else []))
+            refusal = buy_refusal(actor_id, target)
+            if refusal is not None:
+                return refusal
+            return _settle(actor_id, offer, target["quantity"], target["buyer"], game_clock.now())
+    except _Undo as undo:
+        return undo.result
+
+
+def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], now: int) -> ActionResult:
+    key, product = f"market_offer:{offer.pk}:sale:{offer.sales + 1}", offer.product.key
+    to_player = buyer["kind"] == "player"
+    account = ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])
+    item = StockItem.objects.get(company_id=offer.company_id, product_id=offer.product_id)
+    quality = item.quality
+    offer.remaining, offer.sales = offer.remaining - quantity, offer.sales + 1               # primeiro solta a reserva destas unidades; depois elas saem do estoque
+    if offer.remaining == 0:
+        offer.status, offer.closed_at = OfferStatus.SOLD_OUT.value, now
+    offer.save(update_fields=["remaining", "sales", "status", "closed_at"])
+    paid = _step(ledger.post_taxed_payment(account.pk, companies.company_account(offer.company_id).pk, quantity * offer.unit_price_cents, nature=Nature.SALE,
+                                           tax_rate=legal.sales_tax_rate(), key=key, reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now, operation="market_sale"))
+    common = dict(key=f"{key}:out", reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now)
+    if to_player:
+        _step(retail.fulfill_sale(offer.company_id, product, quantity, destination=f"player:{buyer['id']}", actor=actor_id, **common))
+        _step(inventory.credit(buyer["id"], product, quantity, operation=Operation.PURCHASE, origin=f"company:{offer.company_id}", key=f"{key}:in", reference_kind=REFERENCE_KIND, reference_id=offer.pk))
+    else:
+        _step(stock.debit_stock(offer.company_id, product, quantity, operation=StockOperation.SALE, destination=f"company:{buyer['id']}", **common))
+        _step(stock.credit_stock(buyer["id"], product, quantity, operation=StockOperation.PURCHASE, origin=f"company:{offer.company_id}", quality=quality,
+                                 **{**common, "key": f"{key}:in"}))
+    _step(recording.record_sale(product_key=product, quantity=quantity, unit_price_cents=offer.unit_price_cents, buyer_kind=buyer["kind"], buyer_id=buyer["id"],
+                                seller_kind="company", seller_id=offer.company_id, channel=(Channel.RETAIL if to_player else Channel.INTER_COMPANY).value, ledger_key=key))
+    return ActionResult(True, "OK", {"offer": offer.pk, "product": product, "quantity": quantity, "total_cents": quantity * offer.unit_price_cents, "tax_cents": paid.detail["tax"],
+                                     "seller_received_cents": paid.detail["net"], "remaining": offer.remaining})
+
+
+# --- integração ---------------------------------------------------------------------------------------------------------------------------
+
+def _release(company_id: int, now: int) -> None:
+    Offer.objects.filter(company_id=company_id, status=OfferStatus.OPEN.value).update(status=OfferStatus.RELEASED.value, closed_at=now)
+
+
+def register() -> None:
+    from insolvency import services as insolvency
+    stock.register_reservation_provider(PROVIDER, _reserved)
+    rollup.register_supply_provider(PROVIDER, _supply)
+    insolvency.register_before_decree(_release)

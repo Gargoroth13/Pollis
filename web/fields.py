@@ -10,9 +10,11 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from budget import bonds
+from django.db.models import Q
+
 from catalog.models import Product
 from catalog import services as catalog
-from companies import jobs, params as company_params, production, services as companies
+from companies import jobs, params as company_params, production, stock
 from companies.constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position
 from contracts.models import Contract
@@ -23,6 +25,7 @@ from inventory.models import InventoryItem
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
+from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players.models import Player
 from politics.models import Candidacy, Election
@@ -67,6 +70,19 @@ def _companies(p):
     return [(c.pk, c.name) for c in my_companies(p)]
 
 
+def _stocked(p):
+    out = {}
+    for c in my_companies(p):
+        for r in stock.stock_of(c.pk):
+            out[r["product"]] = r["name"]
+    return sorted(out.items(), key=lambda kv: kv[1])
+
+
+def _my_offers(p):
+    return [(o.pk, f"{o.company.name} · {o.product.name} · {reais(o.unit_price_cents)} · {o.remaining} un.")
+            for o in Offer.objects.filter(company__in=my_companies(p), status="open").select_related("company", "product")]
+
+
 def _builders(p):
     return [(c.pk, c.name) for c in my_companies(p) if c.type == CompanyType.CONSTRUCTION.value]
 
@@ -102,7 +118,7 @@ def _positions(status, owner=False):
 
 def _mural(p):
     return [(r["position"], f"{r['company_name'] if 'company_name' in r else party_name('company', r['company'])} · {r['kind']} · {reais(r['salary_cents'] if 'salary_cents' in r else r['salary'])}")
-            for r in jobs.mural(p) if not r.get("applied")][:MAX_OPTIONS]
+            for r in jobs.mural(p, open_to_me=True, by_salary=True)]
 
 
 def _applications(p):
@@ -130,14 +146,16 @@ def _projects(p):
     return [(k, getattr(v, "name", k)) for k, v in company_params.CONSTRUCTION_PROJECTS.items()]
 
 
+def _mine(p, kind: str, ident: str) -> Q:
+    """Filtro "é meu ou de uma empresa minha", no banco e antes de qualquer limite."""
+    return Q(**{kind: "player", ident: p}) | Q(**{kind: "company", f"{ident}__in": [c.pk for c in my_companies(p)]})
+
+
 def _contracts(*statuses):
     def read(p):
-        mine = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
-        rows = []
-        for c in Contract.objects.filter(status__in=statuses).order_by("-pk")[:MAX_OPTIONS]:
-            if (c.party_a_kind, c.party_a_id) in mine or (c.party_b_kind, c.party_b_id) in mine:
-                rows.append((c.pk, f"#{c.pk} {c.type}: {party_name(c.party_a_kind, c.party_a_id)} ↔ {party_name(c.party_b_kind, c.party_b_id)}"))
-        return rows
+        mine = _mine(p, "party_a_kind", "party_a_id") | _mine(p, "party_b_kind", "party_b_id")
+        return [(c.pk, f"#{c.pk} {c.type}: {party_name(c.party_a_kind, c.party_a_id)} ↔ {party_name(c.party_b_kind, c.party_b_id)}")
+                for c in Contract.objects.filter(mine, status__in=statuses).order_by("-pk")[:MAX_OPTIONS]]
     return read
 
 
@@ -168,17 +186,16 @@ def _residences(p):
 
 def _listings(mine):
     def read(p):
-        parties = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
-        return [(x.pk, f"Lote {x.lot_id} · {reais(x.price_cents)}") for x in Listing.objects.filter(status="open").order_by("price_cents")[:MAX_OPTIONS]
-                if ((x.seller_kind, x.seller_id) in parties) == mine]
+        own = _mine(p, "seller_kind", "seller_id")
+        return [(x.pk, f"Lote {x.lot_id} · {reais(x.price_cents)}") for x in Listing.objects.filter(own if mine else ~own, status="open").order_by("price_cents")[:MAX_OPTIONS]]
     return read
 
 
 def _rentals(mine):
     def read(p):
-        parties = [("player", p)] + [("company", c.pk) for c in my_companies(p)]
-        return [(x.pk, f"Unidade {x.unit_id} · {reais(x.amount_cents)} · {x.frequency}") for x in RentListing.objects.filter(status="open")[:MAX_OPTIONS]
-                if ((x.landlord_kind, x.landlord_id) in parties) == mine]
+        own = _mine(p, "landlord_kind", "landlord_id")
+        return [(x.pk, f"Unidade {x.unit_id} · {reais(x.amount_cents)} · {x.frequency}")
+                for x in RentListing.objects.filter(own if mine else ~own, status="open").order_by("amount_cents")[:MAX_OPTIONS]]
     return read
 
 
@@ -211,8 +228,8 @@ def _company_parties(p):
 
 
 def _other_companies(p):
-    mine = {c.pk for c in my_companies(p)}
-    return [({"kind": "company", "id": pk}, name) for pk, name in Company.objects.filter(status=CompanyStatus.OPERATING.value).order_by("name").values_list("pk", "name")[:MAX_OPTIONS] if pk not in mine]
+    rows = Company.objects.filter(status=CompanyStatus.OPERATING.value).exclude(pk__in=[c.pk for c in my_companies(p)]).order_by("name")
+    return [({"kind": "company", "id": pk}, name) for pk, name in rows.values_list("pk", "name")[:MAX_OPTIONS]]
 
 
 def _player_parties(p):
@@ -309,6 +326,9 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "propose_contract:loan": (C("role", "Você vai", fixed(("lender", "Emprestar"), ("borrower", "Tomar emprestado"))), C("counterparty", "Com", _player_parties),
                               M("principal_cents", "Valor (R$)"), Field("interest_pct", "Juros totais (%)", "text"), Field("installments", "Parcelas"),
                               C("frequency", "Frequência", FREQUENCY)),
+    "buy_offer": (Field("offer", "Número da oferta", help="Está na lista de ofertas desta página"), Field("quantity", "Quantidade"), C("buyer", "Para", _me_or_companies)),
+    "create_offer": (C("company", "Empresa", _companies), C("product", "Produto", _stocked), Field("quantity", "Quantidade"), M("unit_price_cents", "Preço por unidade (R$)")),
+    "cancel_offer": (C("offer", "Oferta", _my_offers),),
     "accept_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
     "decline_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
     "withdraw_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),

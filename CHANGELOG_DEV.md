@@ -45,6 +45,20 @@ Decisões explícitas do GD, em resposta ao relatório de 2026-12-24. São **nov
 
 ---
 
+## 2026-12-24 — Mercado: ofertas de preço fixo, pesquisa e filtros (P1.05b)
+
+**Aprovado pelo GD (D-02, alternativa B, 2026-12-24).** Implementação da proposta de 2026-11-27 mais a pesquisa pedida na decisão.
+
+- O Dono anuncia estoque da empresa a preço fixo; as unidades ficam reservadas (não viram insumo, não saem por contrato). Varejo vende a jogadores, dentro da capacidade de venda; os demais tipos vendem a empresas que tenham uso para o produto.
+- Compra atômica: pagamento, imposto da lei em vigor retido do vendedor, estoque, inventário e histórico. Quantidade indisponível é recusada, sem entrega parcial.
+- Na falência as ofertas são liberadas antes da liquidação. Auditoria nova do Mercado (invariante 8). Oferta do `17` §17.5 = soma dos anúncios abertos.
+- **Pesquisa (`market/search.py`), a mesma para humanos e Bots:** nome, categoria, subcategoria, produto, finalidade (alimentos, bens de consumo, matérias-primas, insumos, materiais de construção, equipamentos), faixa de preço, quantidade, localização; ordem por preço, quantidade ou data; paginação. O filtro sempre vem antes do limite: milhares de ofertas irrelevantes não escondem a comida.
+- A mesma correção valeu para o mural de vagas, os contratos, os imóveis e os aluguéis nas telas e nos alvos dos Bots (filtravam depois de cortar a lista).
+- **Validações (D-02):** compradores e reservas simultâneos, cancelamento e falência durante a compra, uso industrial de estoque reservado, empresas do mesmo Dono, dinheiro insuficiente, capacidade real de um vendedor que trabalha, imposto e conservação do dinheiro. Suíte completa no commit `79e8ba1`: PostgreSQL 2355 OK; SQLite 2355 OK (28 pulados, os de concorrência).
+- Fora desta fatia: anúncio por funcionário autorizado (não há regra de autorização), Mercado de Jogadores (`05` §13), ordens de compra (P1.05c).
+
+---
+
 ## 2026-12-24 — Dívida pública (P1.09c; `09` §19–23, `24` §24.15)
 
 - `budget/bonds.py`: o ocupante do cargo oferece um título, um jogador o compra com dinheiro existente, e no vencimento o governo paga principal e juros. Sem caixa, o que falta vira obrigação pendente. A venda não é receita; os juros de todos os títulos em aberto entram no teto de déficit, então dividir a emissão não o contorna.

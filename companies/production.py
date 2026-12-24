@@ -329,7 +329,7 @@ def _inputs_stock(company_id: int, inputs) -> Dict[str, int]:
     keys = [i.key for i in inputs]
     have = {k: 0 for k in keys}
     for row in StockItem.objects.filter(company_id=company_id, product__key__in=keys).select_related("product"):
-        have[row.product.key] = row.quantity
+        have[row.product.key] = max(0, row.quantity - stock.reserved_of(company_id, row.product_id))        # o que está anunciado no Mercado não é insumo
     return have
 
 
