@@ -90,6 +90,9 @@ ACTION_NAMES = {
     "create_offer": "Anunciar produto da empresa",
     "cancel_offer": "Retirar anúncio",
     "buy_offer": "Comprar no mercado",
+    "issue_bond": "Emitir título da dívida pública",
+    "withdraw_bond": "Retirar título não vendido",
+    "buy_bond": "Comprar título da dívida pública",
 }
 
 

@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from budget import bonds
 from catalog.models import Product
 from catalog import services as catalog
 from companies import jobs, params as company_params, production, stock
@@ -252,6 +253,10 @@ def _governments(p):
         ({"level": "municipality", "id": pk}, n) for pk, n in City.objects.order_by("name").values_list("pk", "name")]
 
 
+def _bonds(p):
+    return [(b["bond"], f"{b['government']['level']} · {reais(b['principal_cents'])} → {reais(b['total_due_cents'])} em {b['term_days']} dias") for b in bonds.offers()]
+
+
 def _cities(p):
     return list(City.objects.order_by("name").values_list("pk", "name"))
 
@@ -355,6 +360,8 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "budget_transfer": (C("from", "De", _governments), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
     "set_budget_plan": (C("city", "Cidade", _cities), Field("lines", "Linhas", "json", help="Centavos por área, em JSON")),
     "confirm_budget_plan": (C("city", "Cidade", _cities),),
+    "issue_bond": (C("government", "Governo", _governments), M("principal_cents", "Valor (R$)"), Field("interest_rate", "Juros totais (%)", "text"), Field("term_days", "Prazo (dias)")),
+    "withdraw_bond": (C("bond", "Título", _bonds),), "buy_bond": (C("bond", "Título", _bonds),),
     "set_army_vacancies": (C("barracks", "Quartel", _barracks), Field("quantity", "Vagas")),
     "enlist": (C("barracks", "Quartel", _barracks),),
     "appoint_officer": (C("player", "Militar", _soldiers), C("rank", "Patente", fixed(("marshal", "Marechal"), ("general", "General"), ("captain", "Capitão")))),
@@ -428,6 +435,11 @@ def _shape(form_id: str, out: Dict[str, Any], player_id: int) -> Dict[str, Any]:
         except InvalidOperation:
             raise BadInput("“Juros totais (%)” não é um valor válido.") from None
         return {"type": "loan", "proposer": {"kind": "player", "id": player_id}, "terms": terms, **out}
+    if form_id == "issue_bond":
+        try:
+            out["interest_rate"] = str(Decimal(str(_number(out["interest_rate"]))) / 100)
+        except InvalidOperation:
+            raise BadInput("“Juros totais (%)” não é um valor válido.") from None
     if "change" in out:
         change, value = out.pop("change"), _number(out.pop("value"))
         if "law" in change:
