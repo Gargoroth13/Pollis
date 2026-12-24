@@ -288,7 +288,7 @@ Implementar `10`, em etapas (lacunas em `design/10a`):
 
 - **[x] P1.07a — Propriedade, leilões, venda e obra com lote** (branch `dev/p1.07a-propriedade-leiloes`, PR empilhado sobre o #22; `CHANGELOG_DEV.md`, 2026-10-25).
 - **[x] P1.07b — Unidades, residência ativa, Aluguel e QoL** (branch `dev/p1.07b-moradia-aluguel`, PR empilhado sobre o #24; `CHANGELOG_DEV.md`, 2026-10-26; lacunas H1–H10 em `design/10a` §7). G9 resolvida pelo texto do design.
-- **[ ] P1.07c — Empresas e Matriz**: localização de empresas, tipos comercial/industrial (G5), terreno da Matriz (`production.register_site_provider`), mudança de uso (G6).
+- **[~] P1.07c — Empresas e Matriz** (branch `dev/p1.07c-empresas-localizacao`, PR empilhado sobre o #25; `CHANGELOG_DEV.md`, 2026-10-27; `design/10a` §8–§10). **Feito:** localização de empresas, terreno da Matriz (depósitos), invariante 9. **Resta e depende do GD:** tipos comercial/industrial e estrela → nível (G5, direção B; proposta em `design/10a` §11) e exigir localização (J4), mudança de uso (G6, direção B; §12), confirmação de G12 para lote com depósito, aluguel comercial/empresa inquilina (H3, após G5).
 
 ## [~] P1.08 — Contratos
 
