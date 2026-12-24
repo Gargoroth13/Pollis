@@ -4,6 +4,13 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Bots em vários processos (P1.18b)
+
+- **A-08 (defeito corrigido, ALTO para o Bot Test):** a avaliação de um Bot mantinha a trava do próprio jogador durante a ação. Dois processos com Bots agindo um sobre o outro entrariam em deadlock no PostgreSQL. A avaliação agora é reservada numa transação curta e a ação trava na ordem global. Há teste que falha com o código anterior.
+- `bot_step --worker i/n`: cada processo avalia uma fatia dos Bots; só o primeiro avança o mundo, cria Bots, mede e treina.
+
+---
+
 ## 2026-12-24 — Interface do jogador (P1.16; `SITEMAP-REVIEW`)
 
 - App `web`: entrar, criar conta, 15 áreas do SITEMAP e Rankings. Cada área mostra o estado, as ações disponíveis com formulário e as indisponíveis com o motivo. Toda ação registrada é alcançável por alguma tela (há teste).

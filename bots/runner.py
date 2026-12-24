@@ -8,7 +8,7 @@ from __future__ import annotations
 import logging
 import resource
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Tuple
 
 from django.conf import settings
 from django.db import connection, transaction
@@ -44,55 +44,74 @@ def _jsonable(value: Any) -> Any:
     return str(value)
 
 
-def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
-    """Avalia UM Bot vencido. Devolve um resumo, ou None se o Bot não está ativo ou ainda não venceu."""
+def _claim(bot_id: int) -> Optional[Bot]:
+    """
+    Reserva a avaliação em uma transação curta: conta a avaliação e já agenda a próxima. Dois processos nunca avaliam o mesmo Bot vencido, e nenhuma trava fica aberta
+    enquanto o Bot observa, decide e age. (Manter a do próprio jogador durante a ação quebraria a ordem global de travas e daria deadlock entre Bots que se relacionam.)
+    Se o processo cair no meio, o Bot só volta na hora agendada, com uma decisão sem resultado no log: a falha aparece, não se esconde.
+    """
     with transaction.atomic():
         bot = Bot.objects.select_for_update().select_related("run").filter(pk=bot_id).first()
         now = game_clock.now()
         if bot is None or bot.status != BotStatus.ACTIVE.value or bot.next_eval_at > now:
             return None
-        before = observation.observe(bot.player_id)
-        memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
-        _learn_from_previous(bot, before, memory)
-        with read_scope():                       # só leituras: o emprego atual, por exemplo, é consultado uma vez e não uma vez por ação
-            mask = masking.action_mask(bot.player_id)
-        mem.seen(memory, {a: m["available"] for a, m in mask.items()}, now)
-        eval_no = bot.eval_count + 1
-        seed = derive_seed(bot.seed, "decision", eval_no)
-        rng = rng_for(seed)
-        decision: Optional[Decision] = None
-        code, error = "", ""
-        try:
-            args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
-            if getattr(policy, "uses_context", False):
-                view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
-                args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
-            decision = policy.decide(*args)
-        except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
-            code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]
-            log.exception("política falhou no Bot %s", bot.pk)
-        if decision is not None and not (decision.action_id in mask and mask[decision.action_id]["available"]):
-            code, error = "POLICY_ILLEGAL_ACTION", f"ação fora da máscara: {decision.action_id!r}"[:300]       # a máscara é lei (21 §21.21)
-            decision_illegal, decision = decision, None
-        else:
-            decision_illegal = None
-        dlog = BotDecisionLog.objects.create(
-            bot=bot, at=now, eval_no=eval_no, decision_seed=seed, game_version=game_version(), model_version=policy.model_version, goal=bot.goal,
-            observation=before, available_actions={a: m["available"] for a, m in mask.items()},
-            chosen_action=(decision.action_id if decision else (decision_illegal.action_id if decision_illegal else None)),
-            chosen_target=_jsonable(decision.target) if decision else None, score=decision.score if decision else None,
-            exploration=_jsonable(decision.exploration) if decision else {}, result_code=code or ("NO_ACTION" if decision is None else ""))
-        acted = False
-        if decision is not None:
-            acted = _act(bot, dlog, decision, before, now)
-        elif error:
-            dlog.exploration = {"error": error}
-            dlog.save(update_fields=["exploration"])
-        nxt = scheduler.next_eval_at(rng_for(derive_seed(bot.seed, "schedule", eval_no)), now, acted)
-        bot.eval_count, bot.last_eval_at, bot.last_observation, bot.memory = eval_no, now, before, memory
-        bot.next_eval_at, bot.wake_reason = nxt, WakeReason.PLANNED.value
-        bot.save(update_fields=["eval_count", "last_eval_at", "last_observation", "memory", "next_eval_at", "wake_reason"])
-        return {"bot": bot.pk, "eval": eval_no, "action": dlog.chosen_action, "result": dlog.result_code, "acted": acted, "next_eval_at": nxt}
+        bot.eval_count += 1
+        bot.last_eval_at = now
+        bot.next_eval_at = scheduler.next_eval_at(rng_for(derive_seed(bot.seed, "schedule", bot.eval_count)), now, False)
+        bot.wake_reason = WakeReason.PLANNED.value
+        bot.save(update_fields=["eval_count", "last_eval_at", "next_eval_at", "wake_reason"])
+        return bot
+
+
+def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
+    """Avalia UM Bot vencido. Devolve um resumo, ou None se o Bot não está ativo ou ainda não venceu."""
+    bot = _claim(bot_id)
+    if bot is None:
+        return None
+    now, eval_no = bot.last_eval_at, bot.eval_count
+    before = observation.observe(bot.player_id)
+    memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
+    _learn_from_previous(bot, before, memory)
+    with read_scope():                       # só leituras: o emprego atual, por exemplo, é consultado uma vez e não uma vez por ação
+        mask = masking.action_mask(bot.player_id)
+    mem.seen(memory, {a: m["available"] for a, m in mask.items()}, now)
+    seed = derive_seed(bot.seed, "decision", eval_no)
+    rng = rng_for(seed)
+    decision: Optional[Decision] = None
+    code, error = "", ""
+    try:
+        args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
+        if getattr(policy, "uses_context", False):
+            view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
+            args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
+        decision = policy.decide(*args)
+    except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
+        code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]
+        log.exception("política falhou no Bot %s", bot.pk)
+    if decision is not None and not (decision.action_id in mask and mask[decision.action_id]["available"]):
+        code, error = "POLICY_ILLEGAL_ACTION", f"ação fora da máscara: {decision.action_id!r}"[:300]       # a máscara é lei (21 §21.21)
+        decision_illegal, decision = decision, None
+    else:
+        decision_illegal = None
+    dlog = BotDecisionLog.objects.create(
+        bot=bot, at=now, eval_no=eval_no, decision_seed=seed, game_version=game_version(), model_version=policy.model_version, goal=bot.goal,
+        observation=before, available_actions={a: m["available"] for a, m in mask.items()},
+        chosen_action=(decision.action_id if decision else (decision_illegal.action_id if decision_illegal else None)),
+        chosen_target=_jsonable(decision.target) if decision else None, score=decision.score if decision else None,
+        exploration=_jsonable(decision.exploration) if decision else {}, result_code=code or ("NO_ACTION" if decision is None else ""))
+    acted = False
+    if decision is not None:
+        acted = _act(bot, dlog, decision, before, now)
+    elif error:
+        dlog.exploration = {"error": error}
+        dlog.save(update_fields=["exploration"])
+    bot.last_observation, bot.memory = before, memory
+    changed = ["last_observation", "memory"]
+    if acted:                                                   # quem agiu volta mais cedo do que quem não tinha o que fazer
+        bot.next_eval_at = scheduler.next_eval_at(rng_for(derive_seed(bot.seed, "schedule", eval_no)), now, True)
+        changed.append("next_eval_at")
+    bot.save(update_fields=changed)
+    return {"bot": bot.pk, "eval": eval_no, "action": dlog.chosen_action, "result": dlog.result_code, "acted": acted, "next_eval_at": bot.next_eval_at}
 
 
 def _act(bot: Bot, dlog: BotDecisionLog, decision: Decision, before: Dict[str, Any], now: int) -> bool:
@@ -116,7 +135,7 @@ def _learn_from_previous(bot: Bot, current: Dict[str, Any], memory: Dict[str, An
     Experiência (21 §21.26): a observação de agora fecha a decisão anterior. Só aqui, DEPOIS da ação e do tempo que passou, nasce o reward (21 §21.17), que vai para o
     log (treino do modelo compartilhado) e para a memória do Bot.
     """
-    prev = BotDecisionLog.objects.filter(bot=bot, eval_no=bot.eval_count, next_observation__isnull=True).first()
+    prev = BotDecisionLog.objects.filter(bot=bot, eval_no=bot.eval_count - 1, next_observation__isnull=True).first()
     if prev is None:
         return
     done = BotActionLog.objects.filter(decision=prev).values_list("action", "success").first()
@@ -128,7 +147,8 @@ def _learn_from_previous(bot: Bot, current: Dict[str, Any], memory: Dict[str, An
     mem.record(memory, action, ok, prev.reward, prev.at)
 
 
-def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created: int = 0) -> BotTickMetric:
+def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created: int = 0,
+            shard: Tuple[int, int] = (0, 1)) -> BotTickMetric:
     """Uma passada do scheduler: avalia os Bots vencidos (do mais atrasado), mede o tempo e deixa a fila restante na métrica."""
     started, cpu_started = time.perf_counter(), time.process_time()
     now = game_clock.now()
@@ -144,7 +164,7 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
             db["seconds"] += time.perf_counter() - t0
 
     with connection.execute_wrapper(timed):
-        for bot_id in scheduler.due(now, limit=limit, run_id=run.pk):
+        for bot_id in scheduler.due(now, limit=limit, run_id=run.pk, shard=shard):
             try:
                 res = evaluate(bot_id, policy)
             except Exception:                                       # noqa: BLE001 - falha de infraestrutura: contada e registrada, a passada continua
