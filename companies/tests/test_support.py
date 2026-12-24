@@ -1,7 +1,7 @@
 """Cargos de suporte (02 §9): Engenheiro (bônus diário de produção) e Advogado (multiplicador de risco de Burnout, piso 1%)."""
 from decimal import Decimal
 
-from companies import jobs, params, production, stock, support
+from companies import jobs, params, production, services, stock, support
 from companies.audit import audit_companies
 from companies.models import CompaniesImmutableError, Company, Position, SupportWork, WorkWage
 from players import registry
@@ -197,6 +197,7 @@ class LawyerTests(SupportBase):
     def test_the_effect_is_per_company_and_resets_every_day(self):
         self.work(self.lawyer)
         other_company = self.found(self.boss, "industrial", "Outra", 0)
+        services.fund_company(self.boss.pk, other_company, 100_000)
         production.set_production(self.boss.pk, other_company, "flour")
         stock.credit_stock(other_company, "wheat", 50, origin="test", key="seed:o", reference_kind="test", reference_id="9")
         other_worker = self.new_player("p5")

@@ -100,10 +100,10 @@ CONSTRUCTION_PROJECTS = {p.key: p for p in (
     ConstructionProject("high_density_simple", "Alta densidade simples", 2, 400),
     ConstructionProject("low_density_luxury", "Baixa densidade luxo", 3, 100),
     ConstructionProject("high_density_luxury", "Alta densidade luxo", 4, 600),
-    # G5 (GD 2026-10-29): prédio comercial de nível 1 a 5, a Construtora precisa de estrela ≥ nível (design/10a §11.1-§11.2); trabalhos para concluir dobram a
+    # G5 (GD 2026-10-29): prédio comercial de nível 1 a 5, a Construtora precisa de estrela ≥ max(1, nível − 1) (alternativa B, GD 2026-11-27; 10 §16); trabalhos para concluir dobram a
     # cada nível a partir do residencial simples (50/100/200/400/800: recomendação de §11.2 aplicada pelo GD). Industrial: tipo único, sem nível, Construtora ≥ 2★,
     # 200 trabalhos (§11.4).
-    *(ConstructionProject(f"commercial_{n}", f"Comercial nível {n}", n, 50 * 2 ** (n - 1)) for n in range(1, 6)),
+    *(ConstructionProject(f"commercial_{n}", f"Comercial nível {n}", max(1, n - 1), 50 * 2 ** (n - 1)) for n in range(1, 6)),
     ConstructionProject("industrial", "Industrial", 2, 200),
 )}
 
@@ -113,6 +113,15 @@ CONSTRUCTION_PROJECTS = {p.key: p for p in (
 # (`INPUT_CONSUMPTION`); sem estoque a obra para (`CONSTRUCTION_NO_MATERIALS`) antes de gastar Energia. Projeto sem linha na tabela não consome.
 CONSTRUCTION_CONSUMES_MATERIALS = False
 CONSTRUCTION_MATERIALS_PER_WORK: Dict[str, Dict[str, int]] = {}
+
+
+# --- capacidade administrativa e situação financeira (design/25; GD 2026-11-27) `[PROV]` ---------------------------------------
+ADMIN_CAPACITY_PER_STAR = {1: 10, 2: 20, 3: 40, 4: 80, 5: 160}       # 25 §25.1: C por estrela; E = min(1, √(C/N))
+INSOLVENCY_AFTER_SECONDS = 3 * 86_400                                 # 25 §25.2: inadimplência persistente → insolvente
+RECOVERY_AFTER_SECONDS = 7 * 86_400                                   # 25 §25.2: fase de recuperação financeira
+BANKRUPTCY_AFTER_SECONDS = 30 * 86_400                                # 25 §25.2: falência
+PROFIT_PAYROLL_RESERVE_DAYS = 7                                       # 02 complemento D: dias de folha potencial preservados ao distribuir lucro
+HIRING_PAYROLL_DAYS = 1                                               # 25 §25.3: dias de folha potencial exigidos ao contratar
 
 
 @dataclass(frozen=True)
@@ -162,13 +171,22 @@ def provisional_table() -> List[ProvisionalRow]:
     for project in CONSTRUCTION_PROJECTS.values():
         gd = project.key.startswith("commercial_") or project.key == "industrial"
         rows.append(ProvisionalRow("companies", f"construction.{project.key}", f"stars>={project.min_stars};work_units={project.work_units}",
-                                   "G5 (GD 2026-10-29): estrela da Construtora ≥ nível; trabalhos 50·2^(n-1); industrial 2★/200" if gd else
+                                   "GD 2026-11-27: estrela da Construtora ≥ max(1, nível − 1); G5 (GD 2026-10-29): trabalhos 50·2^(n-1); industrial 2★/200" if gd else
                                    "estrela mínima: 10 §6 (inicial para Bot Test); trabalhos para concluir: [PROV] (02 §12)", "GD 2026-10-29; 10a §11" if gd else SOURCE,
                                    status="GD" if gd else "PROV"))
     rows.append(ProvisionalRow("companies", "construction.consumes_materials", str(CONSTRUCTION_CONSUMES_MATERIALS),
                                "consumo de materiais da obra: configurável (G5); custo real e preços: P1.05b", "GD 2026-10-29", status="GD"))
     rows.append(ProvisionalRow("companies", "construction.materials_per_work", repr(CONSTRUCTION_MATERIALS_PER_WORK),
                                "unidades por Trabalhar e projeto: o design não define quantidades (02 §10); tabela vazia até o GD/balanceamento", "02 §10", status="PROV"))
+    for name, value, rule in (
+            ("administration.capacity_per_star", ",".join(f"{n}:{v}" for n, v in ADMIN_CAPACITY_PER_STAR.items()),
+             "capacidade administrativa C; eficiência min(1, √(C/N)) (25 §25.1)"),
+            ("finance.insolvency_after_seconds", str(INSOLVENCY_AFTER_SECONDS), "inadimplência persistente → insolvente (25 §25.2)"),
+            ("finance.recovery_after_seconds", str(RECOVERY_AFTER_SECONDS), "→ recuperação financeira (25 §25.2)"),
+            ("finance.bankruptcy_after_seconds", str(BANKRUPTCY_AFTER_SECONDS), "→ falência (25 §25.2)"),
+            ("finance.profit_payroll_reserve_days", str(PROFIT_PAYROLL_RESERVE_DAYS), "folha potencial preservada ao distribuir lucro (02 D)"),
+            ("finance.hiring_payroll_days", str(HIRING_PAYROLL_DAYS), "dias de folha potencial em caixa ao contratar (25 §25.3)")):
+        rows.append(ProvisionalRow("companies", name, value, rule, "GD 2026-11-27; design/25 [PROV]"))
     for kind in PositionKind:
         rows.append(ProvisionalRow("companies", f"relevant_skill.{kind.value}", RELEVANT_SKILL[kind].value,
                                    "skill relevante do cargo para S (01 §1.7-1.8): distribuição refinada em Empresas", SOURCE))

@@ -261,11 +261,11 @@ Implementar mercado e estatísticas de `17`.
 
 **Depende de P1.05b e de P0.07 (retenção genérica, `24` §24.10).** Mecanismo recomendado: o comprador publica a ordem e o dinheiro fica retido; o vendedor atende por ação explícita; sem motor automático de casamento. Reserva conta como comprometida na checagem de folha do `25` §25.3; novas reservas discricionárias ficam bloqueadas na inadimplência (`25` F8). Detalhes na consolidação da Etapa 3 do GD; confirmar parâmetros antes de implementar.
 
-## [ ] P1 — Distribuição de lucros do Dono  *(decisão do GD em 2026-11-27; `02` complemento D)*
+## [x] P1 — Distribuição de lucros do Dono  *(implementada em 2026-12-24; `02` complemento D)*
 
 Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na fonte, só empresa regular sem obrigações vencidas, reservas e sete dias de folha potencial preservados [PROV], sem limite salarial, lucro distribuível auditável (capital aportado não é lucro). **Dependências:** cálculo de folha potencial do `25` §25.8; compromissos futuros do `18`; emenda do `24` §24.8 já registrada no texto. Não iniciar antes da prioridade vigente.
 
-## [ ] P1 — Estrela × imóvel × Construtora (alternativa B)  *(decisão do GD em 2026-11-27; `10` §16)*
+## [x] P1 — Estrela × imóvel × Construtora (alternativa B)  *(implementada em 2026-12-24; `10` §16)*
 
 1★ opera em lote sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★; 2★–5★ exigem prédio de nível ≥ estrela. Implementar junto da localização das empresas (P1.07c) e com teste de catálogo da cadeia de materiais.
 
@@ -470,6 +470,8 @@ Ajustar arquitetura, recompensa, exploração e memória com base nos dados reai
 - outras extensões explicitamente marcadas como FUTURO nos documentos.
 
 
-## [ ] P1 — Capacidade administrativa e insolvência empresarial (design 25, REVIEW)
+## [x] P1 — Capacidade administrativa e insolvência empresarial (design 25, REVIEW)  *(implementada em 2026-12-24)*
+
+> **Situação (2026-12-24):** implementado conforme as decisões vinculantes; interpretações a confirmar em `DECISOES_PENDENTES.md` (D-10, D-11, D-12, D-17). O `25` continua REVIEW.
 
 Escopo do primeiro Bot Test: retornos decrescentes por capacidade administrativa, estados financeiros, proteção contra exploração de salários pendentes, recuperação, falência, liquidação e cooldown. Dependências: Empresas, Ledger, Contratos, Mercado, Imóveis, Action Registry e ticks; integrações com Rankings e Histórico do Mundo. Fechar as pendências do 25 §25.8 (as decisões F1–F10 do §25.7 já estão aprovadas) com o GD antes de implementar as partes afetadas. Não interromper a auditoria e consolidação dos PRs existentes; definir posição exata na fila após a análise de dependências. Não tratar como concluído.

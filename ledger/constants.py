@@ -48,6 +48,8 @@ class Nature(str, enum.Enum):
     TAX_SALES = "tax_sales"
     TAX_INCOME = "tax_income"
     TAX_PROPERTY = "tax_property"
+    # lucro da empresa ao Dono: NÃO é remuneração (fora de C_S/C_T); imposto de renda retido na fonte (02 complemento D; 24 §24.8)
+    PROFIT_DISTRIBUTION = "profit_distribution"
     # comércio, governo e contratos
     SALE = "sale"
     SUBSIDY = "subsidy"

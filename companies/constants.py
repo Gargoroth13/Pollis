@@ -47,9 +47,17 @@ SUPPORT_POSITION_KINDS = frozenset({PositionKind.ENGINEER.value, PositionKind.LA
 DAILY_EFFECT_KINDS = SUPPORT_POSITION_KINDS | {PositionKind.SALESPERSON.value}
 
 
+class CompanyStatus(str, enum.Enum):
+    """Vida da empresa (25 §25.5). A situação financeira (`finance.FinancialState`) é outra coisa: é derivada das dívidas."""
+    OPERATING = "operating"
+    LIQUIDATING = "liquidating"      # falência decretada: ninguém a controla, os ativos vão a leilão
+    ARCHIVED = "archived"            # liquidação encerrada: não opera; o histórico fica
+
+
 class ProjectStatus(str, enum.Enum):
     ACTIVE = "active"          # obra em andamento (a Construtora tem UMA por vez, 02 §12)
     COMPLETED = "completed"    # 100%: o imóvel está concluído e a Construtora pode iniciar outra
+    CANCELLED = "cancelled"    # interrompida pela falência da Construtora (25 §25.5): não gera imóvel
 
 
 class PositionStatus(str, enum.Enum):
@@ -80,6 +88,7 @@ class EventKind(str, enum.Enum):
 
 
 MAX_NAME_LENGTH = 80
+PROFIT_REFERENCE = "profit_distribution"      # referência e chave dos lançamentos de distribuição de lucros (líquido e imposto retido)
 MAX_SALARY_CENTS = 10 ** 12          # só barra valor absurdo; o teto real do salário é S/T do registro monetário (24 §24.12)
 MAX_REQUIREMENT_LEVEL = 10 ** 6      # só barra valor absurdo; os níveis reais são de Skills (01 §1.9)
 MURAL_PAGE_LIMIT = 200               # técnico: o mural público é paginado (não é regra de jogo)
@@ -91,11 +100,12 @@ class StockOperation(str, enum.Enum):
     PURCHASE = "purchase"                          # entra: compra de outra empresa/mercado (P1.05/P1.08)
     INPUT_CONSUMPTION = "input_consumption"        # sai: insumo da receita consumido pela produção (02 §5, §20)
     SALE = "sale"                                  # sai: venda (Varejo, P1.04e/P1.05)
+    PUBLIC_TRANSFER = "public_transfer"            # sai: sobra da liquidação que vai ao estoque da União (25 F3)
 
 
 STOCK_CREDIT_OPERATIONS = frozenset({StockOperation.PRODUCTION, StockOperation.PURCHASE})
-STOCK_DEBIT_OPERATIONS = frozenset({StockOperation.INPUT_CONSUMPTION, StockOperation.SALE})
+STOCK_DEBIT_OPERATIONS = frozenset({StockOperation.INPUT_CONSUMPTION, StockOperation.SALE, StockOperation.PUBLIC_TRANSFER})
 # O que OUTROS sistemas podem pedir por `credit_stock`/`debit_stock` (a produção e o insumo só nascem dentro do Trabalho).
 EXTERNAL_STOCK_CREDIT = frozenset({StockOperation.PURCHASE})
-EXTERNAL_STOCK_DEBIT = frozenset({StockOperation.SALE})
+EXTERNAL_STOCK_DEBIT = frozenset({StockOperation.SALE, StockOperation.PUBLIC_TRANSFER})
 MAX_STOCK_QUANTITY = 10 ** 12

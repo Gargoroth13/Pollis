@@ -16,6 +16,7 @@ class Channel(str, enum.Enum):
     INTER_COMPANY = "inter_company"      # entre empresas
     PLAYER_MARKET = "player_market"      # Mercado de Jogadores (05 §13)
     CONTRACT = "contract"                # contrato de fornecimento (18)
+    LIQUIDATION = "liquidation"          # leilão de empresa falida (25 F1/F2)
 
 
 class PartyKind(str, enum.Enum):

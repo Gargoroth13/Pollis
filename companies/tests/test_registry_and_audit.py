@@ -77,6 +77,9 @@ class AuditTests(CompanyTestCase):
                      "retail.sales_capacity_per_work", "retail.sales_specialization_key"}
         expected |= {f"construction.{k}" for k in params.CONSTRUCTION_PROJECTS}
         expected |= {"construction.consumes_materials", "construction.materials_per_work"}
+        expected |= {"administration.capacity_per_star", "finance.insolvency_after_seconds", "finance.recovery_after_seconds",
+                     "finance.bankruptcy_after_seconds", "finance.profit_payroll_reserve_days",
+                     "finance.hiring_payroll_days"}
         self.assertEqual(set(rows), expected)
         self.assertEqual(rows["initial_stars"].status, "PROV")
         self.assertEqual(rows["wage_ceiling_per_day_cents"].value, "None")      # T sem teto: None, nunca 0
@@ -84,6 +87,7 @@ class AuditTests(CompanyTestCase):
 
 class JobsAuditTests(CompanyTestCase):
     audit_companies_at_end = False
+    hiring_on_credit = True
 
     def setUp(self):
         super().setUp()

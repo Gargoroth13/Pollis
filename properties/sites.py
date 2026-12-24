@@ -126,14 +126,19 @@ def building_family_of(company_type: str):
         return None
 
 
+def needs_building(company_type: str, stars: int) -> bool:
+    """10 §16 (alternativa B, GD 2026-11-27): 1★ opera em lote sem prédio; de 2★ em diante o prédio da família é obrigatório."""
+    return params.REQUIRE_BUILDING_FOR_LOCATION and building_family_of(company_type) is not None and stars > params.STARS_WITHOUT_BUILDING
+
+
 def building_refusal(company: Company, building: Optional[Building], lot_id: int) -> Optional[ActionResult]:
     """
     Prédio que a empresa ocupa (10 §16-17; G5, GD 2026-10-29): Varejo e Serviços precisam de prédio COMERCIAL de nível ≥ estrela; Industrial, de prédio industrial (sem
-    nível); os demais tipos não ocupam prédio. Só LÊ. Recusas: LOT_HAS_BUILDING (prédio de outra família), BUILDING_REQUIRED, BUILDING_LEVEL_TOO_LOW.
+    nível); a empresa de 1★ pode ficar em lote sem prédio (10 §16); os demais tipos não ocupam prédio. Só LÊ. Recusas: LOT_HAS_BUILDING (prédio de outra família), BUILDING_REQUIRED, BUILDING_LEVEL_TOO_LOW.
     """
     family = building_family_of(company.type)
     if building is None:
-        if family is not None and params.REQUIRE_BUILDING_FOR_LOCATION:
+        if needs_building(company.type, company.stars):
             return refuse("BUILDING_REQUIRED", lot=lot_id, family=family.value,
                           why="a empresa precisa de um prédio " + ("comercial de nível ≥ estrela" if family.value == "commercial" else "industrial") + " (design/10a §11)")
         return None
@@ -146,15 +151,15 @@ def building_refusal(company: Company, building: Optional[Building], lot_id: int
 
 
 def stars_allowed(company_id: int, stars: int) -> Optional[ActionResult]:
-    """Para a progressão de estrelas (P1.04f): a empresa localizada num prédio comercial só chega a `stars` se o prédio tiver nível ≥ `stars`. Só LÊ."""
-    row = CompanyLocation.objects.filter(company_id=company_id).first()
+    """Para a progressão de estrelas (P1.04f): chegar a `stars` ≥ 2 exige estar localizada no prédio que essa estrela pede (10 §16). Só LÊ."""
     company = Company.objects.filter(pk=company_id).first()
-    if row is None or company is None:
+    if company is None or not needs_building(company.type, stars):
         return None
-    building = Building.objects.filter(lot_id=row.lot_id).first()
-    if building is None or building_family_of(company.type) is None or building_family_of(company.type).value != "commercial":
-        return None
-    return None if (building.level or 0) >= stars else refuse("BUILDING_LEVEL_TOO_LOW", lot=row.lot_id, level=building.level, stars=stars)
+    row = CompanyLocation.objects.filter(company_id=company_id).first()
+    if row is None:
+        return refuse("COMPANY_NOT_LOCATED", company=company_id, stars=stars, why="de 2★ em diante a empresa precisa de prédio (10 §16)")
+    company.stars = stars                                          # em memória: a mesma regra da localização, vista com a estrela pretendida
+    return building_refusal(company, Building.objects.filter(lot_id=row.lot_id).first(), row.lot_id)
 
 
 def operation_gate(company: Company) -> Optional[ActionResult]:
@@ -164,10 +169,7 @@ def operation_gate(company: Company) -> Optional[ActionResult]:
     row = CompanyLocation.objects.filter(company_id=company.pk).first()
     if row is None:
         return refuse("COMPANY_NOT_LOCATED", company=company.pk, why="a empresa precisa estar localizada num prédio para operar (design/10a §11.1)")
-    building = Building.objects.filter(lot_id=row.lot_id).first()
-    if building is None:
-        return None if not params.REQUIRE_BUILDING_FOR_LOCATION else refuse("BUILDING_REQUIRED", lot=row.lot_id)
-    return building_refusal(company, building, row.lot_id)
+    return building_refusal(company, Building.objects.filter(lot_id=row.lot_id).first(), row.lot_id)
 
 
 def location_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:

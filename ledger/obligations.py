@@ -2,13 +2,14 @@
 Obrigações pendentes (design/24 §24.9): dívida vencida que o pagador não pôde pagar por falta de caixa.
 
 NÃO é dinheiro: não entra em saldo nem em circulação; quitar é uma transferência comum entre contas que já existem.
-Quitação determinística: competência mais antiga primeiro, depois id da obrigação (R4). Pagamento parcial é permitido.
+Quitação determinística: competência mais antiga primeiro, depois id da obrigação (R4). O sistema dono do devedor pode registrar uma
+PRIORIDADE por natureza (`register_priority_provider`; empresas em inadimplência, 25 §25.4): ela vem antes da competência na ordem. Pagamento parcial é permitido.
 O imposto retido (remuneração, R1) é recolhido em parcelas proporcionais ao bruto quitado; a última fecha o resto.
 """
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from django.db import IntegrityError, transaction
 
@@ -24,6 +25,36 @@ from . import hooks, services as ledger
 
 def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
+
+
+# --- prioridade por natureza (24 §24.9, "ordem por estado do devedor"; 25 §25.4) --------------------------------------------
+
+NaturePriority = Callable[[Nature], int]
+PriorityProvider = Callable[[Account], Optional[NaturePriority]]
+_priority_providers: Dict[str, PriorityProvider] = {}
+
+
+def register_priority_provider(name: str, fn: PriorityProvider) -> None:
+    """`fn(conta devedora)` → função natureza → prioridade (menor paga antes), ou None: ordem cronológica. O registro não conhece estados."""
+    if name in _priority_providers:
+        raise ValueError(f"provedor de prioridade duplicado: {name}")
+    _priority_providers[name] = fn
+
+
+def unregister_priority_provider(name: str) -> None:        # para testes
+    _priority_providers.pop(name, None)
+
+
+def _priority_of(debtor: Account) -> NaturePriority:
+    for name in sorted(_priority_providers):
+        fn = _priority_providers[name](debtor)
+        if fn is not None:
+            return fn
+    return lambda nature: 0
+
+
+def _queue_position(ob: Obligation, priority: NaturePriority) -> Tuple[int, int, int]:
+    return priority(Nature(ob.nature)), ob.competence_day, ob.pk
 
 
 @hooks.as_operation
@@ -129,9 +160,11 @@ def _affordable(ob: Obligation, available: int, self_comp: bool) -> int:
 
 
 @hooks.as_operation
-def settle_obligations(debtor_id: int, *, batch_key: str, at: Optional[int] = None) -> ActionResult:
+def settle_obligations(debtor_id: int, *, batch_key: str, at: Optional[int] = None,
+                       ahead_of: Optional[Tuple[Nature, int]] = None) -> ActionResult:
     """
-    Paga o que o caixa DISPONÍVEL do devedor permite, em ordem (competência, id). Parcial permitido. Idempotente por
+    Paga o que o caixa DISPONÍVEL do devedor permite, em ordem (prioridade da natureza, competência, id). `ahead_of=(natureza, competência)`:
+    só as que estão na frente de um pagamento novo dessa natureza e competência. Parcial permitido. Idempotente por
     `batch_key`: repetir a mesma chamada não paga de novo. Nunca cria dinheiro. `detail` traz o que foi pago por obrigação.
     """
     if not batch_key:
@@ -149,9 +182,12 @@ def settle_obligations(debtor_id: int, *, batch_key: str, at: Optional[int] = No
         debtor = Account.objects.select_for_update().filter(pk=debtor_id).first()
         if debtor is None:
             return _refuse("ACCOUNT_NOT_FOUND", account=debtor_id)
-        obligations = list(Obligation.objects.select_for_update()
-                           .filter(debtor_id=debtor_id, status=ObligationStatus.OPEN.value)
-                           .order_by("competence_day", "id"))
+        priority = _priority_of(debtor)
+        obligations = sorted(Obligation.objects.select_for_update().filter(debtor_id=debtor_id, status=ObligationStatus.OPEN.value).order_by("id"),
+                             key=lambda ob: _queue_position(ob, priority))
+        if ahead_of is not None:
+            limit = (priority(ahead_of[0]), ahead_of[1])
+            obligations = [ob for ob in obligations if _queue_position(ob, priority)[:2] <= limit]
         for ob in obligations:
             tx_key = f"settle:{batch_key}:{ob.pk}"
             if Transaction.objects.filter(key=tx_key).exists():
@@ -208,10 +244,12 @@ def cancel_obligation(obligation_id: int, reason: str, *, at: Optional[int] = No
         return ActionResult(True, "OK", {"obligation_id": ob.pk, "cancelled_remaining": left})
 
 
-def has_open_until(debtor_id: int, competence_day: int) -> bool:
-    """O devedor tem obrigação ABERTA de competência até `competence_day` (a fila que um pagamento novo não pode furar)?"""
-    return Obligation.objects.filter(debtor_id=debtor_id, status=ObligationStatus.OPEN.value,
-                                     competence_day__lte=competence_day).exists()
+def has_open_ahead(debtor_id: int, nature: Nature, competence_day: int) -> bool:
+    """O devedor tem obrigação ABERTA que um pagamento novo desta natureza e competência não pode furar (mesma ordem da quitação)?"""
+    debtor = Account.objects.get(pk=debtor_id)
+    priority = _priority_of(debtor)
+    limit = (priority(nature), competence_day)
+    return any(_queue_position(ob, priority)[:2] <= limit for ob in open_obligations(debtor_id))
 
 
 def open_obligations(debtor_id: int) -> List[Obligation]:

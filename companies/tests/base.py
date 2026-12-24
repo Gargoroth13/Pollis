@@ -1,3 +1,5 @@
+from unittest import mock
+
 from catalog.loader import sync_catalog
 from companies import services
 from core.models import WorldClock
@@ -16,6 +18,9 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
     """Mundo pequeno + relógio manual + jogadores com dinheiro; ao fim de TODO teste, o ledger e as empresas estão íntegros."""
 
     audit_companies_at_end = True
+    # True: o cenário é montado contratando sem caixa para a folha, como uma empresa que quebrou DEPOIS de contratar (25 §25.3 recusa contratar
+    # assim). Só para testes de outro assunto; os da própria regra ligam `enforce_hiring_capacity()`.
+    hiring_on_credit = False
 
     @classmethod
     def setUpTestData(cls):
@@ -27,10 +32,17 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
         self.ledger_setup()
         WorldClock.load()
         WorldClock.objects.filter(pk=1).update(anchor_game=T0, world_processed_until=T0)   # o mundo "começa" em T0
+        self._hiring_patch = mock.patch("companies.finance.hiring_refusal", return_value=None)
+        if self.hiring_on_credit:
+            self._hiring_patch.start()
+            self.addCleanup(self._hiring_patch.stop)             # parar duas vezes é seguro (`enforce_hiring_capacity` pode ter parado)
         self.addCleanup(self._audit_companies)                  # decide ao FIM se audita (o teste pode adulterar de propósito)
         self.other = self.new_player("p2")
         for p in (self.player, self.other):
             self.fund(p, 500_000)
+
+    def enforce_hiring_capacity(self):
+        self._hiring_patch.stop()
 
     def _audit_companies(self):
         if not self.audit_companies_at_end:

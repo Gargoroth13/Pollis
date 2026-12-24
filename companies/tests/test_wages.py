@@ -27,6 +27,7 @@ class WageBase(JobsBase):
     owner_salary = 2_000                  # R$ 20/dia
     wage = 2_000                          # R$ 20 por ação de Trabalhar
     company_cash = 100_000                # R$ 1.000
+    hiring_on_credit = False
 
     def setUp(self):
         super().setUp()
@@ -164,6 +165,7 @@ class WorkWageTests(WageBase):
 
 class PendingWageTests(WageBase):
     company_cash = 10                      # R$ 10: não cobre o salário de R$ 20
+    hiring_on_credit = True
 
     def test_without_cash_the_wage_becomes_an_auditable_obligation_and_no_money_is_created(self):
         w0, c0, u0 = self.money(self.worker), self.firm_money(), self.union()
@@ -204,6 +206,7 @@ class PendingWageTests(WageBase):
 
 class DirectPayrollTests(WageBase):
     company_cash = 10
+    hiring_on_credit = True
     audit_companies_at_end = False         # chama a folha de um dia SEM avançar o ponteiro do mundo: a auditoria de dias acusaria
 
     def test_the_company_settles_oldest_first_and_before_the_new_payroll(self):

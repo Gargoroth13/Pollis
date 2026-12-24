@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     "history",  # Histórico do Mundo: notícias automáticas, marcos e arquivo permanente (design/12)
     "legislation",  # processo legislativo: propostas, Câmara, sanção, veto, vigor (design/07)
     "budget",  # orçamento público: repasses, plano municipal, pisos, visão fiscal (design/09)
+    "insolvency",  # falência, liquidação e cooldown de empresas (design/25)
 ]
 
 MIDDLEWARE = [

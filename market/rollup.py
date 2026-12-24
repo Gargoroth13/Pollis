@@ -25,6 +25,8 @@ from ledger.constants import AccountKind, Nature
 from ledger.models import Entry
 from ledger.money import competence_day_of
 
+from companies.constants import PROFIT_REFERENCE
+
 from .constants import CostCategory
 from .models import CompanyCostDay, DailyProductStat, MarketTransaction, RollupMark
 
@@ -99,7 +101,10 @@ def usage_by_product(day: int, product_id: Optional[int] = None) -> Dict[int, Di
 
 
 def costs_by_company(day: int, company_id: Optional[int] = None) -> Dict[Tuple[int, str], int]:
-    """Custos do dia por (empresa, categoria): insumos comprados (vendas do histórico), salários e impostos pagos pela conta da empresa."""
+    """
+    Custos do dia por (empresa, categoria): insumos comprados (vendas do histórico), salários e impostos que SAÍRAM da conta da empresa neste dia. Conta o dia do
+    pagamento, não a competência da obrigação: uma dívida antiga paga hoje não muda um dia que já foi fechado (o agregado é imutável).
+    """
     from catalog.models import Product
     out: Dict[Tuple[int, str], int] = {}
     buys = MarketTransaction.objects.filter(competence_day=day, buyer_kind="company")
@@ -108,8 +113,10 @@ def costs_by_company(day: int, company_id: Optional[int] = None) -> Dict[Tuple[i
     keys = dict(Product.objects.filter(pk__in=set(buys.values_list("product_id", flat=True))).values_list("pk", "key"))
     for r in buys.values("buyer_id", "product_id").annotate(v=Sum("total_cents")):
         out[(r["buyer_id"], CostCategory.INPUT_PREFIX + keys[r["product_id"]])] = r["v"]
-    entries = Entry.objects.filter(competence_day=day, from_account__kind=AccountKind.COMPANY.value,
-                                   nature__in=list(_COST_NATURES) + list(_TAX_NATURES), reverses__isnull=True, reversed_by__isnull=True)
+    start, end = day_bounds(day)
+    entries = Entry.objects.filter(at__gte=start, at__lt=end, from_account__kind=AccountKind.COMPANY.value,
+                                   nature__in=list(_COST_NATURES) + list(_TAX_NATURES), reverses__isnull=True, reversed_by__isnull=True) \
+        .exclude(reference_kind=PROFIT_REFERENCE)              # o imposto retido do lucro distribuído não é custo da empresa
     if company_id is not None:
         entries = entries.filter(from_account__owner_id=company_id)
     for r in entries.values("from_account__owner_id", "nature").annotate(v=Sum("amount")):

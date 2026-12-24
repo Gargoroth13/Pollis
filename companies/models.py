@@ -7,7 +7,7 @@ O dinheiro da empresa NÃO vive aqui: é a conta `COMPANY` do registro monetári
 from django.db import models
 from django.db.models import Q
 
-from .constants import (ApplicationStatus, CompanyType, EventKind, PositionKind, PositionStatus, ProjectStatus,
+from .constants import (ApplicationStatus, CompanyStatus, CompanyType, EventKind, PositionKind, PositionStatus, ProjectStatus,
                         StockOperation)
 
 
@@ -24,6 +24,8 @@ class Company(models.Model):
     type = models.CharField(max_length=16, choices=_choices(CompanyType))
     founder = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="founded_companies")
     stars = models.PositiveSmallIntegerField()                       # `[PROV]` inicial; evolução não definida no design
+    status = models.CharField(max_length=12, choices=_choices(CompanyStatus), default=CompanyStatus.OPERATING.value)
+    operated_until = models.BigIntegerField(null=True, blank=True)      # instante do decreto de falência; None = opera
     founded_at = models.BigIntegerField()
     founding_sequence = models.IntegerField()                        # nº da fundação do fundador (1, 2, ...): chave estável
     founding_cost = models.BigIntegerField()                         # centavos efetivamente cobrados (02 §17)
@@ -225,7 +227,7 @@ class ConstructionJob(models.Model):
             models.UniqueConstraint(fields=["company", "sequence"], name="constructionjob_unique_sequence"),
             models.UniqueConstraint(fields=["company"], condition=Q(status="active"), name="constructionjob_one_active_per_company"),
             models.CheckConstraint(condition=Q(progress__gte=0, progress__lte=100), name="constructionjob_progress_0_100"),
-            models.CheckConstraint(condition=Q(status="active", completed_at__isnull=True)
+            models.CheckConstraint(condition=Q(status__in=("active", "cancelled"), completed_at__isnull=True)
                                    | Q(status="completed", completed_at__isnull=False, progress=100),
                                    name="constructionjob_status_matches_completion"),
         ]
@@ -355,3 +357,57 @@ class StockMovement(_Immutable):
         ordering = ["id"]
         constraints = [models.CheckConstraint(condition=~Q(delta=0), name="stockmovement_delta_nonzero")]
         indexes = [models.Index(fields=["operation", "at"], name="stockmovement_operation_at")]
+
+
+class FinancialEpisode(models.Model):
+    """
+    Episódio de inadimplência (design/25 §25.2): da primeira obrigação vencida até a quitação integral de todas. Um aberto por empresa.
+    `company_id` é id simples, SEM chave estrangeira de propósito: a linha nasce no fim de uma operação do registro monetário, com contas já
+    travadas, e uma FK tomaria `FOR KEY SHARE` na empresa fora da ordem jogador → empresa → contas.
+    """
+
+    company_id = models.BigIntegerField()
+    started_at = models.BigIntegerField()
+    ended_at = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["company_id"], condition=Q(ended_at__isnull=True), name="episode_one_open_per_company"),
+            models.CheckConstraint(condition=Q(ended_at__isnull=True) | Q(ended_at__gte=models.F("started_at")), name="episode_ends_after_start"),
+        ]
+
+
+class OwnerPayrollSuspension(_Immutable):
+    """Dia em que o salário do Dono NÃO nasceu porque a empresa estava insolvente (design/25 §25.2-25.3): prova para a auditoria da folha."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="payroll_suspensions")
+    competence_day = models.IntegerField()
+    state = models.CharField(max_length=20)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["company", "competence_day"], name="payroll_suspension_unique_day")]
+
+
+class ProfitDistribution(_Immutable):
+    """Distribuição de lucros ao Dono (design/02 complemento D): bruto, imposto retido e o distribuível calculado naquele momento."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="profit_distributions")
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="profit_distributions")
+    sequence = models.IntegerField()
+    gross = models.BigIntegerField()
+    tax = models.BigIntegerField()
+    distributable_before = models.BigIntegerField()
+    ledger_key = models.CharField(max_length=120)
+    at = models.BigIntegerField()
+    explained = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["company", "sequence"], name="profit_unique_company_sequence"),
+            models.CheckConstraint(condition=Q(gross__gt=0) & Q(tax__gte=0) & Q(tax__lte=models.F("gross")), name="profit_amounts_valid"),
+            models.CheckConstraint(condition=Q(gross__lte=models.F("distributable_before")), name="profit_within_distributable"),
+        ]

@@ -70,12 +70,25 @@ class CommercialLevelTests(BuildingLocationBase):
     def test_without_a_building_the_location_is_refused_when_required_and_allowed_when_not(self):
         self.audit_properties_at_end = False                      # a localização feita com o requisito desligado é achado quando ele volta a valer (de propósito)
         lot = self.own(self.lot("commercial", 0), self.retail)
+        self.stars(self.retail, 2)
         res = self.locate(self.retail, lot)
         self.assertEqual((res.code, res.detail["family"]), ("BUILDING_REQUIRED", "commercial"))
         with mock.patch.object(params, "REQUIRE_BUILDING_FOR_LOCATION", False):
             self.assertTrue(self.locate(self.retail, lot).ok)
             self.assertEqual(self.audit_codes(), set())
         self.assertIn("LOCATED_COMPANY_WITHOUT_BUILDING", self.audit_codes())
+
+    def test_a_one_star_company_operates_on_an_authorized_lot_without_a_building(self):
+        """10 §16, alternativa B (GD 2026-11-27): quebra o círculo empresa → prédio → Construtora → empresa."""
+        lot = self.own(self.lot("commercial", 0), self.retail)
+        self.assertTrue(self.locate(self.retail, lot).ok)
+        self.assertEqual(self.audit_codes(), set())
+        with mock.patch.object(params, "REQUIRE_LOCATION_TO_OPERATE", True):
+            company = Company.objects.get(pk=self.retail)
+            self.assertIsNone(sites.operation_gate(company))
+            company.stars = 2
+            self.assertEqual(sites.operation_gate(company).code, "BUILDING_REQUIRED")
+        self.assertEqual(sites.stars_allowed(self.retail, 2).code, "BUILDING_REQUIRED")
 
     def test_the_use_is_still_checked_before_the_building_requirement(self):
         wrong = self.own(self.lot("residential", 2), self.retail)
@@ -100,7 +113,10 @@ class CommercialLevelTests(BuildingLocationBase):
 
     def test_stars_allowed_tells_the_stars_progression_whether_the_building_holds(self):
         self.stars(self.retail, 2)
-        self.assertIsNone(sites.stars_allowed(self.retail, 5))                                        # sem local: não há o que checar
+        self.assertIsNone(sites.stars_allowed(self.retail, 1))
+        self.assertEqual(sites.stars_allowed(self.retail, 2).code, "COMPANY_NOT_LOCATED")              # de 2★ em diante o prédio é obrigatório
+        builders = self.found(self.boss, "construction", "Obras", 0)
+        self.assertIsNone(sites.stars_allowed(builders, 5))                                            # a Construtora não ocupa prédio
         lot = self.building_for(self.retail, "commercial_3")
         self.assertTrue(self.locate(self.retail, lot).ok)
         self.assertIsNone(sites.stars_allowed(self.retail, 3))
@@ -210,6 +226,8 @@ class AuditBuildingTests(BuildingLocationBase):
         self.assertIn("LOCATED_COMPANY_BUILDING_LEVEL_TOO_LOW", self.audit_codes())
         self.stars(retail, 1)
         Building.objects.filter(lot=lot).delete()
+        self.assertEqual(self.audit_codes(), set())                          # 1★ não precisa de prédio (10 §16)
+        self.stars(retail, 2)
         self.assertIn("LOCATED_COMPANY_WITHOUT_BUILDING", self.audit_codes())
         Lot.objects.filter(pk=lot.pk).update(occupation=Occupation.OCCUPIED.value)
         CompanyLocation.objects.all().delete()

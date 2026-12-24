@@ -114,6 +114,9 @@ class RentHandler(handlers.Handler):
     def contract_value(self, contract):
         return contract.terms["amount_cents"] * contract.occurrences
 
+    def outflow(self, contract, sequence, side):
+        return contract.terms["amount_cents"] if side is Side.B else 0
+
     def activate(self, contract, at):
         """Entrar em vigor prende a unidade ao inquilino. Decide com o LOTE travado (a venda e outras ativações travam o mesmo lote)."""
         t = contract.terms
@@ -249,6 +252,12 @@ def list_rent(actor_id: Any, target: Any) -> ActionResult:
                                          frequency=p["frequency"], penalty_cents=p.get("penalty", 0), max_failures=p.get("max_failures"),
                                          listed_at=game_clock.now())
         return ActionResult(True, "OK", {"rent_listing": row.pk, "unit": p["unit"], "amount_cents": p["amount"], "frequency": p["frequency"]})
+
+
+def cancel_listings_of(kind: OwnerKind, entity_id: int, at: int) -> int:
+    """Retira todos os anúncios de aluguel abertos deste proprietário (falência, 25 §25.5)."""
+    return RentListing.objects.filter(landlord_kind=kind.value, landlord_id=entity_id, status=RentListingStatus.OPEN.value).update(
+        status=RentListingStatus.CANCELLED.value, closed_at=at, close_reason="company_bankrupt")
 
 
 def unlist_rent_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:

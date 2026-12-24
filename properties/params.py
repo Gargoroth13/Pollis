@@ -32,8 +32,8 @@ BUILDING_TYPES: Dict[str, BuildingType] = {b.key: b for b in (
     BuildingType("low_density_luxury", "Baixa densidade luxo", 1, Decimal("0.3"), 3),
     BuildingType("high_density_simple", "Alta densidade simples", 20, Decimal("0.1"), 2),
     BuildingType("high_density_luxury", "Alta densidade luxo", 20, Decimal("0.4"), 4),
-    # G5 (GD 2026-10-29): comercial de nível 1 a 5 (Construtora ≥ nível) e industrial único sem nível (Construtora ≥ 2★). Sem unidades nem QoL: não se mora neles.
-    *(BuildingType(f"commercial_{n}", f"Comercial nível {n}", 0, Decimal("0"), n, BuildingFamily.COMMERCIAL, n) for n in range(1, 6)),
+    # G5 (GD 2026-10-29): comercial de nível 1 a 5 (Construtora ≥ max(1, nível − 1): alternativa B, GD 2026-11-27) e industrial único sem nível (Construtora ≥ 2★). Sem unidades nem QoL: não se mora neles.
+    *(BuildingType(f"commercial_{n}", f"Comercial nível {n}", 0, Decimal("0"), max(1, n - 1), BuildingFamily.COMMERCIAL, n) for n in range(1, 6)),
     BuildingType("industrial", "Industrial", 0, Decimal("0"), 2, BuildingFamily.INDUSTRIAL, None),
 )}
 
@@ -45,8 +45,10 @@ FAMILY_USE: Dict[BuildingFamily, Category] = {BuildingFamily.RESIDENTIAL: Catego
 # Construtora e Financeira não ocupam prédio. UMA empresa por prédio (G5): a localização já é uma por lote e o lote tem um prédio.
 COMPANY_BUILDING_FAMILY: Dict[CompanyType, BuildingFamily] = {CompanyType.RETAIL: BuildingFamily.COMMERCIAL, CompanyType.SERVICES: BuildingFamily.COMMERCIAL,
                                                               CompanyType.INDUSTRIAL: BuildingFamily.INDUSTRIAL}
-# G5 (GD 2026-10-29): a empresa de N estrelas precisa de prédio de nível ≥ N para se localizar. Ligado.
+# G5 (GD 2026-10-29) + alternativa B (GD 2026-11-27; 10 §16): a empresa de 1★ opera em lote autorizado SEM prédio; de 2★ a 5★ precisa de prédio de nível ≥ estrela
+# (Industrial: prédio industrial, que não tem nível). Sem isso a primeira Construtora e as primeiras empresas dependeriam umas das outras. Ligado.
 REQUIRE_BUILDING_FOR_LOCATION = True
+STARS_WITHOUT_BUILDING = 1
 # Exigir empresa LOCALIZADA (com prédio) para operar (Varejo vender, Industrial produzir): recomendação 11.1 do design/10a aplicada, DESLIGADO até o cenário do Bot Test
 # ter lotes e Construtoras suficientes para a população de bots (ligar é só mudar este valor; o cenário do Bot Test o define).
 REQUIRE_LOCATION_TO_OPERATE = False

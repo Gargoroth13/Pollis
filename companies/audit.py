@@ -10,7 +10,8 @@ Auditoria das Empresas (design/02 §16-17; 24). Só LÊ. Invariantes (numeraçã
      devido = salário do cargo), reconhecido + descartado = devido, pago + pendente = reconhecido, pendente com obrigação aberta/
      paga do mesmo valor; sequência do jogador sem buracos nem repetição
   7  folha do Dono: exatamente UM pedido `OWNER_SALARY` por empresa e dia de tick diário depois da fundação (sem dia pulado nem
-     pagamento duplicado), pago pela conta da empresa ao Dono pelo salário do cargo, sem pedido esquecido em `SUBMITTED`
+     pagamento duplicado), pago pela conta da empresa ao Dono pelo salário do cargo, sem pedido esquecido em `SUBMITTED`; nos dias de empresa insolvente há a
+     suspensão registrada (`OwnerPayrollSuspension`) no lugar do pedido
   8  estoque: quantidade = soma dos movimentos (nunca negativa em nenhum ponto); qualidade do item = a do último movimento; total em
      estoque dentro da capacidade da estrela
   9  produção: todo movimento de produção nasce de uma ação de Trabalhar paga (WorkWage) de um funcionário de produção da própria
@@ -24,27 +25,32 @@ Auditoria das Empresas (design/02 §16-17; 24). Só LÊ. Invariantes (numeraçã
      Varejo vende, só o que tem canal `retail_sale`; as vendas do dia nunca passam da capacidade (soma das contribuições do dia)
  13  obras: progresso = soma do que cada Trabalhar somou; cada trabalho tem o salário pago de um funcionário de produção da
      Construtora; uma ativa por empresa; concluída = 100% com data; projeto conhecido e estrela suficiente; sequências sem buracos
+ 14  situação financeira (25 §25.2): há episódio de inadimplência aberto se, e só se, a empresa tem obrigação vencida; ele não começa depois
+     da obrigação aberta mais antiga; os episódios da empresa não se sobrepõem
+ 15  distribuição de lucros (02 complemento D): bruto = líquido (`PROFIT_DISTRIBUTION`, empresa → Dono) + imposto (`TAX_INCOME`) do mesmo
+     lançamento; e, recalculando do registro monetário até ali, nenhuma distribuição passou do lucro operacional acumulado
 """
 from __future__ import annotations
 
 from collections import defaultdict
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Min, Sum
 
 from core.models import WorldClock
 from core.timeline import TickKind, ticks_between
 from ledger import services as ledger
 from ledger.audit import AuditReport
-from ledger.constants import AccountKind, Nature, RequestStatus
+from ledger.constants import AccountKind, Nature, ObligationStatus, RequestStatus
 from ledger.models import Account, Entry, Obligation, RemunerationRequest
 from ledger.money import competence_day_of
 
 from . import params
 from .constants import (DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind, PositionKind,
                         PositionStatus, ProjectStatus)
-from .models import (Application, CapitalContribution, Company, ConstructionJob, ConstructionWork, Position, PositionEvent,
-                     ProductionChange, ProductionLine, SalesCapacityUse, StockItem, StockMovement, SupportWork, WorkWage)
+from .models import (Application, CapitalContribution, Company, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayrollSuspension,
+                     Position, PositionEvent,
+                     ProductionChange, ProductionLine, ProfitDistribution, SalesCapacityUse, StockItem, StockMovement, SupportWork, WorkWage)
 
 
 def audit_companies() -> AuditReport:
@@ -84,6 +90,8 @@ def audit_companies() -> AuditReport:
     _audit_support(report)
     _audit_retail(report)
     _audit_construction(report)
+    _audit_finance(report)
+    _audit_profit(report)
     report.stats.update({"companies": companies, "contributions": contributions,
                          "capital": sum(CapitalContribution.objects.values_list("amount", flat=True))})
     return report
@@ -185,15 +193,54 @@ def _audit_owner_payroll(report: AuditReport) -> None:
         if len(days) != len(set(days)):
             report.add(7, "PAYROLL_DUPLICATED_DAY", company=c.pk)
         if owner.salary > 0:
-            expected = sorted({competence_day_of(t.at) for t in ticks_between(c.founded_at, world_until, [TickKind.DAILY])
+            expected = sorted({competence_day_of(t.at) for t in ticks_between(c.founded_at, world_until if c.operated_until is None else c.operated_until, [TickKind.DAILY])
                                if t.at > c.founded_at})
-            if sorted(set(days)) != expected:
+            suspended = set(OwnerPayrollSuspension.objects.filter(company=c).values_list("competence_day", flat=True))
+            if suspended & set(days):
+                report.add(7, "PAYROLL_ON_SUSPENDED_DAY", company=c.pk, days=sorted(suspended & set(days))[:5])
+            if sorted(set(days) | suspended) != expected:
                 report.add(7, "PAYROLL_DAYS_MISMATCH", company=c.pk, expected=len(expected), found=len(set(days)))
         for day, r in requests.get(c.pk, ()):
             if (r.nature != Nature.OWNER_SALARY.value or r.player_id != owner.holder_id or r.due != owner.salary
                     or account is None or r.payer_id != account.pk or r.competence_day != day):
                 report.add(7, "PAYROLL_REQUEST_MISMATCH", company=c.pk, request=r.key)
 
+
+
+def _audit_finance(report: AuditReport) -> None:
+    oldest = {r["debtor__owner_id"]: r["at"] for r in Obligation.objects.filter(status=ObligationStatus.OPEN.value,
+                                                                                debtor__kind=AccountKind.COMPANY.value)
+              .order_by().values("debtor__owner_id").annotate(at=Min("created_at"))}
+    previous_end, open_since = {}, {}
+    for e in FinancialEpisode.objects.order_by("company_id", "started_at", "id").iterator():
+        if previous_end.get(e.company_id, e.started_at) > e.started_at or e.company_id in open_since:
+            report.add(14, "EPISODES_OVERLAP", company=e.company_id, episode=e.pk)
+        if e.ended_at is None:
+            open_since[e.company_id] = e.started_at
+        else:
+            previous_end[e.company_id] = e.ended_at
+    for company_id in sorted(set(oldest) ^ set(open_since)):
+        report.add(14, "EPISODE_STATE_MISMATCH", company=company_id, overdue=company_id in oldest)
+    for company_id in sorted(set(oldest) & set(open_since)):
+        if open_since[company_id] > oldest[company_id]:
+            report.add(14, "EPISODE_STARTS_AFTER_DEBT", company=company_id, episode=open_since[company_id], debt=oldest[company_id])
+
+
+def _audit_profit(report: AuditReport) -> None:
+    from .profit import operating_result
+    before = defaultdict(int)
+    for d in ProfitDistribution.objects.order_by("company_id", "sequence").iterator():
+        entries = list(Entry.objects.filter(transaction__key=d.ledger_key).select_related("from_account", "to_account"))
+        net = sum(e.amount for e in entries if e.nature == Nature.PROFIT_DISTRIBUTION.value and e.to_account.owner_id == d.player_id)
+        tax = sum(e.amount for e in entries if e.nature == Nature.TAX_INCOME.value)
+        if (net + tax, tax) != (d.gross, d.tax) or any(e.from_account.owner_id != d.company_id or e.from_account.kind != AccountKind.COMPANY.value
+                                                       for e in entries):
+            report.add(15, "PROFIT_ENTRY_MISMATCH", distribution=d.pk, gross=d.gross, found=net + tax)
+        elif entries:
+            revenue, expenses = operating_result(d.company_id, before_seq=min(e.seq for e in entries))
+            if before[d.company_id] + d.gross > revenue - expenses:
+                report.add(15, "PROFIT_ABOVE_OPERATING_RESULT", distribution=d.pk, profit=revenue - expenses, distributed=before[d.company_id] + d.gross)
+        before[d.company_id] += d.gross
 
 
 def _audit_stock(report: AuditReport) -> None:

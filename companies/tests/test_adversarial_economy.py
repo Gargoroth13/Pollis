@@ -9,11 +9,10 @@ nenhum teste fixa como requisito permanente um comportamento explorável.
 * Uma PROTEÇÃO esperada que o código ainda não oferece é escrita como a asserção da proteção e marcada `@unittest.expectedFailure`
   com `PENDENTE_*`: enquanto a proteção não existe o teste "falha como esperado" (suíte verde); quando ela for implementada o teste
   passa e a suíte acusa SUCESSO INESPERADO, o que obriga a remover a marca — o teste nunca vira garantia do comportamento antigo.
-* A-02..A-05 foram resolvidos no PR #37 e seus testes são REGRESSÕES ativas (sem marca). A-01 e A-06 dependem do design 25 (capacidade
-  administrativa, estados de inadimplência, proteção de contratação) e permanecem marcados como PENDÊNCIA OBRIGATÓRIA antes do Bot Test.
+* A-02..A-05 foram resolvidos no PR #37 e A-01/A-06 pela primeira fatia do design 25 (capacidade administrativa, estados de inadimplência,
+  proteção de contratação): todos os testes são REGRESSÕES ativas, nenhum está marcado como falha esperada.
 """
 import math
-import unittest
 from decimal import Decimal
 
 from django.test import TransactionTestCase
@@ -55,6 +54,7 @@ def note(tag, **numbers):
 
 class AdversarialBase(ProductionBase):
     company_cash = 0                       # cada teste financia o que precisa; o padrão é a empresa SEM caixa
+    hiring_on_credit = True                # ... e por isso o elenco é montado "a crédito" (o caixa acabou depois da contratação)
 
     def refill(self, player):
         self.set_state(player, energy=D(100), nutrition=D(100), health=D(100), burnout=D(0), hospitalized_until=None,
@@ -104,9 +104,8 @@ class AdversarialBase(ProductionBase):
 
 class InsolventCompanyTests(AdversarialBase):
     def test_a_company_without_cash_never_goes_negative_creates_no_money_and_registers_every_cent_owed(self):
-        """Garantias PERMANENTES (conservação e registro). Não afirma que contratar/produzir sem caixa seja permitido: o cenário é montado
-        contratando a crédito apenas porque hoje nada o impede; quando o design 25 §25.3 exigir capacidade de folha na contratação, este
-        preparo deve passar a financiar a contratação e deixar o caixa acabar depois. A proteção em si é o teste PENDENTE abaixo."""
+        """Garantias PERMANENTES (conservação e registro). Não afirma que contratar/produzir sem caixa seja permitido: o elenco é
+        montado como se o caixa tivesse acabado depois da contratação (`hiring_on_credit`). A proteção em si é testada abaixo."""
         self.assertEqual(self.firm_money(), 0)
         crew = [self.worker] + self.staff(7)
         money_before = {p.pk: self.money(p) for p in crew}
@@ -152,7 +151,6 @@ class InsolventCompanyTests(AdversarialBase):
         self.assertLessEqual(series[-1] - series[-2], len(crew) * max(params.MIN_WAGE_PER_DAY_CENTS, 20_000) + 2_000)
         self.clean()
 
-    @unittest.expectedFailure     # PENDENTE_DESIGN_25 (A-01): obrigatório antes do Bot Test
     def test_a_company_in_persistent_default_has_its_production_suspended_after_three_days(self):
         """Design 25 §25.2: após 3 dias de inadimplência persistente a empresa fica insolvente e a produção/atividades que geram novas
         obrigações salariais são suspensas (a venda de estoque, recebimentos, aportes e quitação continuam)."""
@@ -163,18 +161,18 @@ class InsolventCompanyTests(AdversarialBase):
             self.tick_next_day()
         self.assertGreater(self.obligations_of()[1], 0)
         res = self.work_hooks(self.worker)
-        self.assertFalse(res.ok, res)
+        self.assertEqual((res.ok, res.code), (False, "COMPANY_INSOLVENT"))
 
-    @unittest.expectedFailure     # PENDENTE_DESIGN_25 (A-01): obrigatório antes do Bot Test
     def test_hiring_is_refused_when_the_company_cannot_pay_one_day_of_the_potential_payroll(self):
         """Design 25 §25.3: na contratação conferir capacidade de pagar ao menos um dia de remuneração potencial da equipe inteira,
         incluindo o novo contratado."""
+        self.enforce_hiring_capacity()
         self.assertEqual(self.firm_money(), 0)
         vacancy = self.open("worker", 2_000, company=self.firm)
         applicant = self.new_player("a01_applicant")
         application = jobs.apply_to_position(applicant.pk, vacancy).detail["application"]
         res = jobs.approve_application(self.boss.pk, application)
-        self.assertFalse(res.ok, res)
+        self.assertEqual((res.ok, res.code), (False, "PAYROLL_CAPACITY_INSUFFICIENT"))
 
     def test_once_funded_the_oldest_obligations_are_paid_first_and_nothing_is_paid_twice(self):
         crew = [self.worker] + self.staff(2)
@@ -545,15 +543,20 @@ class LaborConcentrationTests(AdversarialBase):
         self.assertEqual(opened, 120)                                  # design 25 §25.1: sem limite rígido de funcionários por estrela
         self.clean()
 
-    @unittest.expectedFailure     # PENDENTE_DESIGN_25 (A-06): obrigatório antes do Bot Test
     def test_hiring_is_bounded_by_the_payroll_capacity_of_the_company_not_by_a_headcount_limit(self):
         """Design 25 §25.1/§25.3: sem teto de funcionários, mas a contratação exige capacidade de pagar um dia de folha potencial da
         equipe inteira: com caixa para poucos, a empresa não consegue concentrar 30 contratações."""
+        self.enforce_hiring_capacity()
         self.assertTrue(services.fund_company(self.boss.pk, self.firm, 20_000).ok)
-        self.staff(30)
+        code = "OK"
+        while code == "OK":
+            applicant = self.new_player(f"crowd{Position.objects.count()}")
+            application = jobs.apply_to_position(applicant.pk, self.open("worker", 2_000, company=self.firm)).detail["application"]
+            code = jobs.approve_application(self.boss.pk, application).code
         employed = Position.objects.filter(company_id=self.firm, kind="worker", status="filled").count()
         note("S8.labor_concentration", hired=employed, company_cash=self.firm_money())
-        self.assertLess(employed, 31)
+        # R$ 200 de caixa: folha potencial = Dono R$ 20 + n × max(W = R$ 50, S); cabem 3 (R$ 170), o 4º pediria R$ 220
+        self.assertEqual((code, employed), ("PAYROLL_CAPACITY_INSUFFICIENT", 3))
 
     def test_the_stock_capacity_of_the_star_is_a_real_brake_on_how_much_labor_can_be_used(self):
         """Freio estrutural que JÁ existe: com o estoque cheio (500 × estrela) o Trabalho de produção é bloqueado antes de gastar Energia,

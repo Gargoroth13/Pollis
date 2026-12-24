@@ -34,7 +34,7 @@ def _attempt(fn):
     """SQLite pode devolver 'database is locked': tenta de novo. Em PostgreSQL NÃO mascara nada (um deadlock tem de aparecer)."""
     if ON_PG:
         return fn()
-    for _ in range(80):
+    for _ in range(400):            # com 14 threads e a máquina ocupada, 80 tentativas não bastavam
         try:
             return fn()
         except OperationalError:

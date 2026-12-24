@@ -32,13 +32,13 @@ from ledger.constants import AccountKind, Nature, ObligationStatus, Policy
 from ledger.models import Account, Obligation, RemunerationCounter
 from ledger.money import competence_day_of
 from players.actions import Action
-from players.hooks import ActionHookContext, ActivityContext, register_action_hook, register_activity_provider
+from players.hooks import ActionHookContext, ActionHookRefusal, ActivityContext, register_action_hook, register_activity_provider
 from players.models import Player
 
-from . import params
-from .constants import CompanyType, PositionKind, PositionStatus
+from . import finance, params
+from .constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
 from .jobs import current_job, relevant_skill
-from .models import Company, Position, WorkWage
+from .models import Company, OwnerPayrollSuspension, Position, WorkWage
 from .services import company_account
 
 WAGE_HOOK = "companies_work_wage"
@@ -54,16 +54,19 @@ def limits_for(player_id: int, nature: Nature, at: int) -> Tuple[int, int, Optio
     skill do cargo: do emprego para `WAGE`, do cargo Dono para `OWNER_SALARY`. Outras naturezas são de outros sistemas (militar,
     político) e ainda não têm provedor: recusa explícita, nunca um valor inventado.
     """
-    from skills.services import salary_cap_for
     if nature == Nature.WAGE:
         job = current_job(player_id)
         if job is None:
             raise ValueError(f"limite de salário de trabalho sem emprego: jogador {player_id}")
-        kind = PositionKind(job.kind)
-    elif nature == Nature.OWNER_SALARY:
-        kind = PositionKind.OWNER
-    else:
-        raise ValueError(f"natureza sem provedor de limites nas Empresas: {nature.value}")
+        return caps_for(player_id, PositionKind(job.kind))
+    if nature == Nature.OWNER_SALARY:
+        return caps_for(player_id, PositionKind.OWNER)
+    raise ValueError(f"natureza sem provedor de limites nas Empresas: {nature.value}")
+
+
+def caps_for(player_id: int, kind: PositionKind) -> Tuple[int, int, Optional[int]]:
+    """(W, S, T) do jogador ocupando este tipo de cargo; também usado pela folha potencial (25 §25.3), antes de o vínculo existir."""
+    from skills.services import salary_cap_for
     s_reais = salary_cap_for(player_id, relevant_skill(kind)).value
     s_cents = int((Decimal(s_reais) * 100).to_integral_value(rounding=ROUND_DOWN))
     return params.MIN_WAGE_PER_DAY_CENTS, s_cents, params.WAGE_CEILING_PER_DAY_CENTS
@@ -104,6 +107,8 @@ def pay_work_wage(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
         return None
     ensure_limits_provider()
     Company.objects.select_for_update().filter(pk=job.company_id).first()                        # protocolo: jogador → empresa
+    if finance.suspended(job.company_id, ctx.now):                    # a insolvência pode ter chegado entre o bloqueio e a trava (25 §25.2)
+        raise ActionHookRefusal("COMPANY_INSOLVENT", company=job.company_id, source="wage_hook")
     sequence = WorkWage.objects.filter(player_id=player_id).count() + 1
     key = f"work_wage:{player_id}:{sequence}"
     paid = remuneration.pay_remuneration_now(
@@ -146,7 +151,7 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
     ensure_limits_provider()
     day = competence_day_of(at)
     owners = list(Position.objects.filter(kind=PositionKind.OWNER.value, status=PositionStatus.FILLED.value, salary__gt=0,
-                                          company__founded_at__lt=at).order_by("company_id")
+                                          company__founded_at__lt=at, company__status=CompanyStatus.OPERATING.value).order_by("company_id")
                   .values_list("company_id", "holder_id", "salary"))
     owner_by_company = {c: h for c, h, _ in owners}
     debtors = Obligation.objects.filter(status=ObligationStatus.OPEN.value, debtor__kind=AccountKind.COMPANY.value) \
@@ -158,14 +163,15 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
         _lock_for_payroll(day, owner_by_company, debt_companies)
         settled = []
         for company_id in debt_companies:
-            result = obligations.settle_obligations(company_account(company_id).pk, batch_key=f"company_debts:{day}:{company_id}",
-                                                    at=at)
-            if not result.ok:
-                raise RuntimeError(f"quitação de obrigações da empresa {company_id}: {result.code} {result.detail}")
-            if result.detail["paid"]:
-                settled.append({"company": company_id, "total_gross": result.detail["total_gross"]})
+            result = finance.apply_cash_to_debts(company_id, batch_key=f"company_debts:{day}:{company_id}", at=at)
+            if result is not None and result["paid"]:
+                settled.append({"company": company_id, "total_gross": result["total_gross"]})
         keys = []
         for company_id, holder_id, salary in owners:
+            state = finance.state_of(company_id, at)
+            if state in finance.SUSPENDED_STATES:            # insolvente: nenhuma nova obrigação salarial, nem a do Dono (25 §25.2-25.3)
+                OwnerPayrollSuspension.objects.get_or_create(company_id=company_id, competence_day=day, defaults={"state": state.value, "at": at})
+                continue
             key = f"owner_salary:{company_id}:{day}"
             submitted = remuneration.submit_remuneration(
                 key=key, player_id=holder_id, payer_id=company_account(company_id).pk, nature=Nature.OWNER_SALARY, due=salary,

@@ -287,7 +287,8 @@ def approve_refusal(player_id: int, application_id: Any) -> Optional[ActionResul
     check = _check_requirements(application.applicant_id, position.requirements)
     if not check.met:
         return _refuse("REQUIREMENTS_NOT_MET", position=position.pk, requirements=check.to_dict())
-    return None
+    from . import finance
+    return finance.hiring_refusal(position.company_id, application.applicant_id, position.kind, position.salary)     # 25 §25.2-25.3
 
 
 def _decide(player_id: int, application_id: Any, refusal_fn, apply_fn) -> ActionResult:
@@ -366,7 +367,7 @@ def resign_refusal(player_id: int) -> Optional[ActionResult]:
     return None if current_job(player_id) is not None else _refuse("NOT_EMPLOYED")
 
 
-def _leave(position: Position, kind: EventKind, now: int, actor_id: int, employee_id: int) -> None:
+def _leave(position: Position, kind: EventKind, now: int, actor_id: Optional[int], employee_id: int) -> None:
     position.holder_id = None
     position.status = PositionStatus.CLOSED.value
     position.closed_at = now
@@ -420,6 +421,28 @@ def dismiss(player_id: int, position_id: Any) -> ActionResult:
             return _refuse("POSITION_CHANGED", position=position.pk)
         _leave(position, EventKind.DISMISSED, game_clock.now(), player_id, employee)
         return ActionResult(True, "OK", {"position": position.pk, "employee": employee, "company": position.company_id})
+
+
+def close_all_for_bankruptcy(company_id: int, now: int) -> Dict[str, int]:
+    """
+    Falência (25 §25.5): demite todos, encerra as vagas abertas e cancela as candidaturas, com a trilha de sempre. Os salários devidos continuam
+    obrigações da empresa. Quem chama já travou os jogadores e a empresa. O cargo Dono fica como registro (sem controle; ver `services.owner_of`).
+    """
+    done = {"dismissed": 0, "vacancies": 0, "applications": 0}
+    for position in Position.objects.select_for_update().filter(company_id=company_id).exclude(kind=PositionKind.OWNER.value) \
+            .exclude(status=PositionStatus.CLOSED.value).order_by("id"):
+        for application in Application.objects.select_for_update().filter(position=position, status=ApplicationStatus.PENDING.value).order_by("id"):
+            _cancel(application, "company_bankrupt", now, position, with_event=True)
+            done["applications"] += 1
+        if position.status == PositionStatus.FILLED.value:
+            _leave(position, EventKind.DISMISSED, now, None, position.holder_id)
+            done["dismissed"] += 1
+        else:
+            position.status, position.closed_at = PositionStatus.CLOSED.value, now
+            position.save(update_fields=["status", "closed_at"])
+            _event(position, EventKind.POSITION_CLOSED, now, reason="company_bankrupt")
+            done["vacancies"] += 1
+    return done
 
 
 # --- leituras públicas --------------------------------------------------------------------------------------------------

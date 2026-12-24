@@ -58,7 +58,7 @@ class StartTests(ConstructionBase):
     def test_the_minimum_stars_follow_the_design_table(self):
         self.assertEqual({k: p.min_stars for k, p in params.CONSTRUCTION_PROJECTS.items()},
                          {"low_density_simple": 1, "high_density_simple": 2, "low_density_luxury": 3, "high_density_luxury": 4,
-                          "commercial_1": 1, "commercial_2": 2, "commercial_3": 3, "commercial_4": 4, "commercial_5": 5,
+                          "commercial_1": 1, "commercial_2": 1, "commercial_3": 2, "commercial_4": 3, "commercial_5": 4,
                           "industrial": 2})
         Company.objects.filter(pk=self.build).update(stars=4)
         self.assertTrue(self.start("high_density_luxury").ok)
@@ -87,7 +87,8 @@ class WorkTests(ConstructionBase):
         out = res.detail["hooks"][construction.ACTION_HOOK]
         self.assertEqual((out["progress_added"], out["progress"], out["completed"]), (D(2), D(2), False))      # 100 / 50 × skill(0)=1
         self.assertEqual(set(s.key for s in out["per_work"].steps),
-                         {"progress_base_per_work", "skill_production", "specialization_production", "engineering_bonus"})
+                         {"progress_base_per_work", "skill_production", "specialization_production", "engineering_bonus",
+                          "administrative_efficiency"})
         self.assertEqual(res.detail["hooks"]["companies_work_wage"]["paid"], 1_000)
         w = ConstructionWork.objects.get()
         self.assertEqual((w.progress_added, w.progress_after), (D(2), D(2)))

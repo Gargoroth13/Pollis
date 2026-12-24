@@ -4,6 +4,20 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Empresas: capacidade, inadimplência, lucro, prédio por estrela, falência e liquidação (`design/25`, `02`, `10` §16)
+
+Implementa decisões já aprovadas pelo GD (2026-11-27 e 2026-12-23). Nenhum documento mudou de estado: o `25` continua REVIEW.
+
+- **Capacidade administrativa (25 §25.1):** `companies/capacity.py`, E = min(1, √(C/N)), aplicada uma vez à produção, à capacidade do Vendedor e ao avanço de obra. Não se aplica a Engenheiro e Advogado (o texto fala da eficiência do trabalho produtivo).
+- **Estados financeiros (25 §25.2–25.4):** `companies/finance.py` deriva o estado das dívidas vencidas; episódios guardam o relógio; fila por categoria (salários, impostos, contratos, empréstimos, Dono) durante a inadimplência; caixa novo quita dívidas por prioridade. **Só parcelas vencidas** entram na fila. Contratação exige cobrir a folha potencial. A-01 e A-06 deixam de ser falha esperada.
+- **Alternativa B (10 §16):** 1★ opera sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★.
+- **Distribuição de lucros (02 complemento D):** `companies/profit.py`, natureza `PROFIT_DISTRIBUTION`, IR retido na fonte, 7 dias de folha e compromissos preservados, capital aportado não é lucro.
+- **Falência e liquidação (25 §25.5–25.7):** app `insolvency`: decreto, contratos encerrados com multa, leilões de 100/75/50% em 10/20/30 dias, sobras ao Poder Público, perdas dos credores registradas, sobra ao Dono, cooldown.
+- **A-07 (defeito corrigido, MÉDIO):** o custo diário da Empresa (`market/rollup.py`) usava a competência da dívida; uma dívida antiga paga depois fazia a releitura divergir de um dia já fechado. Agora conta o dia do pagamento. Achado pelo ensaio com Bots.
+- **Interpretações a confirmar:** D-10, D-11, D-12 e D-17 em `DECISOES_PENDENTES.md`.
+
+---
+
 ## 2026-12-23 — Mandato de desenvolvimento autônomo e decisões do GD
 
 - **Merges autorizados:** #38, depois #15 a #19, #36 e #37; e os demais PRs, existentes e futuros, que estejam integralmente de acordo com o design aprovado e cumpram os critérios (testes, migrações consistentes, documentação, nenhuma regra de gameplay não autorizada). Continuam proibidos: force push, reescrita de histórico publicado, publicação externa e início oficial do Bot Test.

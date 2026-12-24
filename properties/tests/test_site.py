@@ -151,7 +151,7 @@ class CompletionTests(SiteBase):
                          {"low_density_simple": (1, D("0"), 1), "low_density_luxury": (1, D("0.3"), 3),
                           "high_density_simple": (20, D("0.1"), 2), "high_density_luxury": (20, D("0.4"), 4),
                           # G5 (GD 2026-10-29): comercial nível 1–5 (Construtora ≥ nível) e industrial único sem nível (Construtora ≥ 2★); sem unidades
-                          **{f"commercial_{n}": (0, D("0"), n) for n in range(1, 6)}, "industrial": (0, D("0"), 2)})
+                          **{f"commercial_{n}": (0, D("0"), max(1, n - 1)) for n in range(1, 6)}, "industrial": (0, D("0"), 2)})
         self.assertEqual({k: (b.family.value, b.level) for k, b in params.BUILDING_TYPES.items() if b.family.value != "residential"},
                          {**{f"commercial_{n}": ("commercial", n) for n in range(1, 6)}, "industrial": ("industrial", None)})
         self.assertEqual({k: p.work_units for k, p in company_params.CONSTRUCTION_PROJECTS.items() if k.startswith("commercial_") or k == "industrial"},

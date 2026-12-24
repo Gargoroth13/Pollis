@@ -56,7 +56,7 @@ class TitleEvent(_Immutable):
 
     lot = models.ForeignKey("geography.Lot", on_delete=models.PROTECT, related_name="title_events")
     sequence = models.PositiveIntegerField()
-    reason = models.CharField(max_length=10, choices=_choices(TitleReason))
+    reason = models.CharField(max_length=16, choices=_choices(TitleReason))
     from_kind = models.CharField(max_length=10, choices=_choices(OwnerKind))
     from_id = models.BigIntegerField(null=True, blank=True)
     to_kind = models.CharField(max_length=10, choices=_choices(OwnerKind))
@@ -72,7 +72,7 @@ class TitleEvent(_Immutable):
         constraints = [
             models.UniqueConstraint(fields=["lot", "sequence"], name="titleevent_unique_sequence"),
             models.UniqueConstraint(fields=["ledger_key"], name="titleevent_unique_ledger_key"),
-            models.CheckConstraint(condition=Q(price_cents__gt=0), name="titleevent_price_positive"),
+            models.CheckConstraint(condition=Q(price_cents__gt=0) | Q(reason="public_transfer", price_cents=0), name="titleevent_price_positive"),
         ]
 
 
