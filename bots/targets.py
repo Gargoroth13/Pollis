@@ -37,12 +37,14 @@ from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
 from players.models import Player
-from politics import rules as politics_rules
+from politics import rules as politics_rules, seats as politics_seats
 from politics.constants import Office
 from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
 from schools.models import School
 from schools.services import current_enrollment
+from works import services as works
+from works.models import PublicWork
 
 MAX_CANDIDATES = 6
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
@@ -101,7 +103,9 @@ def _share(amount: int, *percents: int) -> List[int]:
 
 @_for("travel")
 def _travel(v):
-    return v.pick(Lot.objects.order_by("pk").values_list("pk", flat=True), 3)
+    """Alguns lugares quaisquer e as sedes dos governos com inscrição de candidatura aberta (é preciso estar lá, 06.5): informação pública."""
+    seats = {politics_seats.seat_of(Office(o), t) for o, t in Election.objects.filter(status="registration", registration_ends_at__gt=v.now).values_list("office", "territory")}
+    return v.pick(sorted(seats - {None}), 3) + v.pick(Lot.objects.order_by("pk").values_list("pk", flat=True), 3)
 
 
 @_for("consume")
@@ -538,6 +542,49 @@ def _transfer(v):
         origin, below, level = (Level.STATE, v.mandate.territory), City.objects.filter(state_id=v.mandate.territory).values_list("pk", flat=True), Level.MUNICIPALITY
     amounts = _share(ledger.available_of(account_of(*origin).pk), 5, 15)
     return [{"from": {"level": origin[0].value, "id": origin[1]}, "to": {"level": level.value, "id": t}, "amount": a} for t in v.pick(below, 3) for a in amounts]
+
+
+_EXECUTIVE = {Office.PRESIDENT.value: Level.UNION, Office.GOVERNOR.value: Level.STATE, Office.MAYOR.value: Level.MUNICIPALITY}
+
+
+def _own_government(v):
+    level = None if v.mandate is None else _EXECUTIVE.get(v.mandate.office)
+    return None if level is None else (level, 0 if level is Level.UNION else v.mandate.territory)
+
+
+@_for("create_public_work")
+def _create_work(v):
+    """Obras que o governo do Bot pode abrir: um lote institucional vazio do território, ao preço-teto ou um pouco abaixo dele."""
+    gov = _own_government(v)
+    if gov is None:
+        return []
+    level, territory = gov
+    where = {Level.UNION: {}, Level.STATE: {"neighborhood__city__state_id": territory}, Level.MUNICIPALITY: {"neighborhood__city_id": territory}}[level]
+    lots = Lot.objects.filter(category="institutional", occupation="empty", title__isnull=True, government_seats__isnull=True, barracks__isnull=True, **where).exclude(
+        public_works__status__in=("open", "building")).order_by("pk").values_list("pk", flat=True)[:2]
+    return [{"government": {"level": level.value, "id": territory}, "kind": k, "lot": lot, "price_cents": int(works.price_ceiling(k).value) * share // 100, "goal": "Obra pública"}
+            for lot in lots for k in works.kinds() for share in (80, 100)]
+
+
+@_for("cancel_public_work")
+def _cancel_work(v):
+    gov = _own_government(v)
+    return [] if gov is None else [{"work": w} for w in PublicWork.objects.filter(level=gov[0].value, territory=gov[1], status__in=("open", "building")).values_list("pk", flat=True)]
+
+
+@_for("take_public_work")
+def _take_work(v):
+    mine = [c for c in v.companies if c.type == CompanyType.CONSTRUCTION.value]
+    return [{"work": w, "company": c.pk} for c in mine for w in PublicWork.objects.filter(status="open").order_by("-price_cents").values_list("pk", flat=True)[:MAX_CANDIDATES]]
+
+
+@_for("open_public_auction")
+def _public_auction(v):
+    gov = _own_government(v)
+    if gov is None or gov[0] is not Level.MUNICIPALITY:
+        return []
+    lots = Lot.objects.filter(neighborhood__city_id=gov[1], occupation="empty", title__isnull=True, category__in=("residential", "commercial", "industrial", "rural")).exclude(auctions__status="open")
+    return [{"lot": pk} for pk in v.pick(lots.order_by("pk").values_list("pk", flat=True), 4)]
 
 
 @_for("issue_bond")

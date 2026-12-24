@@ -168,7 +168,7 @@ def bid_refusal(actor_id: Any, auction_id: Any, bidder: Any, amount: Any, now: O
         return _refuse("AUCTION_NOT_OPEN", status=auction.status)
     if now >= auction.ends_at:
         return _refuse("AUCTION_ENDED", ends_at=auction.ends_at)
-    eligibility = _eligibility_refusal(kind, entity_id, auction.lot)
+    eligibility = _eligibility_refusal(kind, entity_id, auction.lot) or public_land.bid_restriction(auction.pk, kind, entity_id)
     if eligibility is not None:
         return eligibility
     if auction.top_bid_cents is not None and (auction.top_bidder_kind, auction.top_bidder_id) == (kind.value, entity_id):
@@ -285,6 +285,8 @@ def close_due(now: Optional[int] = None) -> int:
     for pk in list(Auction.objects.filter(status=AuctionStatus.OPEN.value, ends_at__lte=now).order_by("id").values_list("pk", flat=True)):
         res = close_auction(pk, now)
         closed += 1 if res.ok and res.detail.get("closed") else 0
+    if closed:
+        public_land.record_winners()
     return closed
 
 
@@ -476,6 +478,29 @@ def last_paid_price(lot_id: int) -> Optional[int]:
 
 # --- obra com lote (10 §5, §28) ----------------------------------------------------------------------------------------------
 
+PublicBuilder = Callable[[int, str, int], bool]
+_public_builders: List[PublicBuilder] = []
+
+
+def register_public_builder(fn: PublicBuilder) -> None:
+    """`fn(empresa, prédio, lote)`: a Construtora pode erguer este prédio neste lote DO GOVERNO? (obra pública contratada, 10 §19-20; app `works`)."""
+    if fn not in _public_builders:
+        _public_builders.append(fn)
+
+
+def public_lot_refusal(lot: Lot, project_key: str) -> Optional[ActionResult]:
+    """Um lote público vazio, sem obra nem leilão, onde o uso do prédio é permitido. Só LÊ."""
+    if lot.occupation != Occupation.EMPTY.value or Building.objects.filter(lot=lot).exists():
+        return _refuse("LOT_OCCUPIED", lot=lot.pk)
+    if ConstructionSite.objects.filter(lot=lot, status=SiteStatus.ACTIVE.value).exists() or Auction.objects.filter(lot=lot, status=AuctionStatus.OPEN.value).exists():
+        return _refuse("LOT_RESERVED", lot=lot.pk)
+    return uses.use_refusal(lot, params.FAMILY_USE[params.BUILDING_TYPES[project_key].family])
+
+
+def cancel_site_of(job_id: int) -> None:
+    ConstructionSite.objects.filter(job_id=job_id, status=SiteStatus.ACTIVE.value).update(status=SiteStatus.CANCELLED.value, completed_at=game_clock.now())
+
+
 def _start_validator(player_id: int, company_id: int, project_key: str, lot_id: Any) -> Optional[ActionResult]:
     """A Construtora constrói no lote QUE É DELA (10 §28), vazio, onde o zoneamento permite o uso do prédio E o lote está designado a esse uso (10 §5-6, §21-22; 08 §7)."""
     if not _positive(lot_id):
@@ -485,6 +510,8 @@ def _start_validator(player_id: int, company_id: int, project_key: str, lot_id: 
         return _refuse("LOT_NOT_FOUND", lot=lot_id)
     if project_key not in params.BUILDING_TYPES:
         return _refuse("UNKNOWN_PROJECT", project=str(project_key)[:60], allowed=sorted(params.BUILDING_TYPES))
+    if owner_of_lot(lot.pk)[0] is OwnerKind.GOVERNMENT and any(fn(company_id, project_key, lot.pk) for fn in _public_builders):
+        return public_lot_refusal(lot, project_key)
     if owner_of_lot(lot.pk) != (OwnerKind.COMPANY, company_id):
         return _refuse("LOT_NOT_OWNED_BY_BUILDER", lot=lot_id, company=company_id)
     if lot.occupation != Occupation.EMPTY.value or Building.objects.filter(lot=lot).exists():
@@ -565,3 +592,6 @@ def lot_view(lot_id: int) -> Optional[Dict[str, Any]]:
             "active_site": None if site is None else {"job": site.job_id, "project": site.project},
             "history": [{"sequence": e.sequence, "reason": e.reason, "from": [e.from_kind, e.from_id], "to": [e.to_kind, e.to_id],
                          "price_cents": e.price_cents, "at": e.at} for e in lot.title_events.order_by("sequence")]}
+
+
+from . import public_land  # noqa: E402  (usa este módulo; os dois se chamam só em tempo de execução)

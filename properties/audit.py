@@ -199,7 +199,11 @@ def _buildings(report: AuditReport) -> None:
         if Lot.objects.filter(pk=b.lot_id).values_list("occupation", flat=True).first() != Occupation.OCCUPIED.value:
             report.add(5, "BUILDING_LOT_NOT_OCCUPIED", lot=b.lot_id)
         title = LotTitle.objects.filter(lot_id=b.lot_id).first()
-        if title is None or title.owner_kind == OwnerKind.GOVERNMENT.value:
+        public = title is None or title.owner_kind == OwnerKind.GOVERNMENT.value
+        if b.family == BuildingFamily.INSTITUTIONAL.value:                                # prédio público fica com o governo (10 §20)
+            if not public:
+                report.add(5, "PUBLIC_BUILDING_WITH_PRIVATE_OWNER", lot=b.lot_id)
+        elif public:
             report.add(5, "BUILDING_WITHOUT_PRIVATE_OWNER", lot=b.lot_id)
         if b.job_id is not None and not ConstructionSite.objects.filter(job_id=b.job_id, lot_id=b.lot_id, status=SiteStatus.COMPLETED.value).exists():
             report.add(5, "BUILDING_WITHOUT_COMPLETED_SITE", lot=b.lot_id)
@@ -214,7 +218,10 @@ def _buildings(report: AuditReport) -> None:
             title = LotTitle.objects.filter(lot_id=s.lot_id).first()
             if job.status != ProjectStatus.ACTIVE.value:
                 report.add(5, "ACTIVE_SITE_JOB_NOT_ACTIVE", site=s.pk)
-            if title is None or (title.owner_kind, title.owner_id) != (OwnerKind.COMPANY.value, s.company_id):
+            if s.project.startswith("public_"):
+                if title is not None and title.owner_kind != OwnerKind.GOVERNMENT.value:
+                    report.add(5, "PUBLIC_SITE_ON_PRIVATE_LOT", site=s.pk)
+            elif title is None or (title.owner_kind, title.owner_id) != (OwnerKind.COMPANY.value, s.company_id):
                 report.add(5, "SITE_LOT_NOT_OWNED_BY_BUILDER", site=s.pk)
             if Building.objects.filter(lot_id=s.lot_id).exists():
                 report.add(5, "ACTIVE_SITE_ON_BUILT_LOT", site=s.pk)

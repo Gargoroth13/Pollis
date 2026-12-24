@@ -14,6 +14,7 @@ class BuildingFamily(str, enum.Enum):
     RESIDENTIAL = "residential"
     COMMERCIAL = "commercial"
     INDUSTRIAL = "industrial"
+    INSTITUTIONAL = "institutional"            # 10 §18: escola, hospital e prédio administrativo; só por obra pública
 
 
 class TitleReason(str, enum.Enum):

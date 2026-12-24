@@ -35,11 +35,13 @@ BUILDING_TYPES: Dict[str, BuildingType] = {b.key: b for b in (
     # G5 (GD 2026-10-29): comercial de nível 1 a 5 (Construtora ≥ max(1, nível − 1): alternativa B, GD 2026-11-27) e industrial único sem nível (Construtora ≥ 2★). Sem unidades nem QoL: não se mora neles.
     *(BuildingType(f"commercial_{n}", f"Comercial nível {n}", 0, Decimal("0"), max(1, n - 1), BuildingFamily.COMMERCIAL, n) for n in range(1, 6)),
     BuildingType("industrial", "Industrial", 0, Decimal("0"), 2, BuildingFamily.INDUSTRIAL, None),
+    *(BuildingType(k, n, 0, Decimal("0"), s, BuildingFamily.INSTITUTIONAL, None) for k, n, s in (
+        ("public_office", "Prédio administrativo público", 1), ("public_school", "Escola pública", 1), ("public_hospital", "Hospital público", 2))),
 )}
 
 # Uso de lote (categoria de zoneamento) de cada família de imóvel: onde a obra pode ser feita (zoneamento, 10 §22).
 FAMILY_USE: Dict[BuildingFamily, Category] = {BuildingFamily.RESIDENTIAL: Category.RESIDENTIAL, BuildingFamily.COMMERCIAL: Category.COMMERCIAL,
-                                              BuildingFamily.INDUSTRIAL: Category.INDUSTRIAL}
+                                              BuildingFamily.INDUSTRIAL: Category.INDUSTRIAL, BuildingFamily.INSTITUTIONAL: Category.INSTITUTIONAL}
 
 # Prédio que cada tipo de empresa ocupa (10 §16-17; G5): Varejo e Serviços → comercial (nível ≥ estrela); Industrial → industrial (sem nível). Matriz (terreno rural),
 # Construtora e Financeira não ocupam prédio. UMA empresa por prédio (G5): a localização já é uma por lote e o lote tem um prédio.

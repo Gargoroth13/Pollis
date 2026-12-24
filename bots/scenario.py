@@ -28,7 +28,7 @@ from geography.generator import generate_world
 from geography.models import City, Lot, State
 from ledger import services as ledger
 from military import services as military
-from politics import rules, services as politics
+from politics import rules, seats as government_seats, services as politics
 from politics.constants import Office
 from politics.models import Mandate
 from properties import services as properties
@@ -138,6 +138,7 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
                     _must(politics.grant_service_credit(bot.player_id, Office(previous), terms, scenario=name), "crédito de serviço")
             _must(politics.seed_mandate(bot.player_id, office, territory, scenario=name, seat=seat), f"posse {office.value}")
         forces = _forces(run, name, config)
+        government_seats.ensure_all()                                        # Sede do Governo, sedes dos Estados e Prefeituras (10; D-15)
         food = config.get("food_economy")
         run.refresh_from_db()
         if food is not None and run.bots_created + economy.people(food) > run.target_population:

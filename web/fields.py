@@ -30,7 +30,8 @@ from market import orders
 from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players.models import Player
-from politics.models import Candidacy, Election
+from works import services as works
+from politics.models import Candidacy, Election, GovernmentSeat, Mandate
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
 from schools.models import School
 from schools.services import current_enrollment
@@ -109,9 +110,15 @@ def _players(p):
     return list(Player.objects.exclude(pk=p).order_by("user__username").values_list("pk", "user__username")[:MAX_OPTIONS])
 
 
+SEAT_NAMES = {"union": "Sede do Governo", "state": "Sede do Estado", "municipality": "Prefeitura"}
+
+
 def _lots(p):
     rows = Lot.objects.select_related("neighborhood__city").order_by("neighborhood__city__name", "neighborhood__name", "pk")
-    return [(x.pk, f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk} ({x.category})") for x in rows[:MAX_OPTIONS]]
+    places = [(s.lot_id, f"{SEAT_NAMES[s.level]} · {s.lot.neighborhood.city.name} · {s.lot.neighborhood.name} · lote {s.lot_id}")
+              for s in GovernmentSeat.objects.select_related("lot__neighborhood__city").order_by("level", "territory")]          # as sedes primeiro: é aonde se vai para se candidatar
+    taken = {pk for pk, _ in places}
+    return places + [(x.pk, f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk} ({x.category})") for x in rows.exclude(pk__in=taken)[:MAX_OPTIONS]]
 
 
 def _my_items(p, **flt):
@@ -161,7 +168,7 @@ def _all_products(p):
 
 
 def _projects(p):
-    return [(k, getattr(v, "name", k)) for k, v in company_params.CONSTRUCTION_PROJECTS.items()]
+    return [(k, getattr(v, "name", k)) for k, v in company_params.CONSTRUCTION_PROJECTS.items() if not k.startswith("public_")]
 
 
 def _mine(p, kind: str, ident: str) -> Q:
@@ -265,6 +272,34 @@ def _suggestions(p):
 def _governments(p):
     return [({"level": "union", "id": 0}, "União")] + [({"level": "state", "id": pk}, n) for pk, n in State.objects.order_by("name").values_list("pk", "name")] + [
         ({"level": "municipality", "id": pk}, n) for pk, n in City.objects.order_by("name").values_list("pk", "name")]
+
+
+def _public_kinds(p):
+    return [(k, f"{company_params.CONSTRUCTION_PROJECTS[k].name} · até {reais(int(works.price_ceiling(k).value))}") for k in works.kinds()]
+
+
+def _lot_label(x):
+    return f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk}"
+
+
+def _public_lots(p):
+    rows = Lot.objects.select_related("neighborhood__city").filter(category="institutional", occupation="empty", title__isnull=True, government_seats__isnull=True, barracks__isnull=True)
+    return [(x.pk, _lot_label(x)) for x in rows.exclude(public_works__status__in=("open", "building")).order_by("neighborhood__city__name", "pk")[:MAX_OPTIONS]]
+
+
+def _auctionable_lots(p):
+    """Terrenos do Município de que o jogador é Prefeito: o filtro vem antes do limite."""
+    cities = Mandate.objects.filter(holder_id=p, office="mayor", ended_at__isnull=True).values_list("territory", flat=True)
+    rows = Lot.objects.select_related("neighborhood__city").filter(neighborhood__city_id__in=list(cities), occupation="empty", title__isnull=True, category__in=("residential", "commercial", "industrial", "rural"))
+    return [(x.pk, f"{_lot_label(x)} ({x.category})") for x in rows.exclude(auctions__status="open").order_by("category", "pk")[:MAX_OPTIONS]]
+
+
+def _open_works(p):
+    return [(w["work"], f"{w['name']} · {w['city']} · {reais(w['price_cents'])}") for w in works.listing("open")]
+
+
+def _active_works(p):
+    return [(w["work"], f"{w['name']} · {w['city']} · {reais(w['price_cents'])}") for w in works.listing() if w["status"] in ("open", "building")]
 
 
 def _bonds(p):
@@ -377,6 +412,10 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "sanction_proposal": (C("proposal", "Proposta", _proposals("sanction")),),
     "veto_proposal": (C("proposal", "Proposta", _proposals("sanction")), Field("justification", "Justificativa", "text", required=False)),
     "adopt_suggestion": (C("suggestion", "Sugestão", _suggestions),), "dismiss_suggestion": (C("suggestion", "Sugestão", _suggestions),),
+    "create_public_work": (C("government", "Governo", _governments), C("kind", "O que construir", _public_kinds), C("lot", "Lote público", _public_lots), M("price_cents", "Preço (R$)"),
+                           Field("goal", "Objetivo", "text")),
+    "take_public_work": (C("work", "Obra", _open_works), C("company", "Construtora", _builders)), "cancel_public_work": (C("work", "Obra", _active_works),),
+    "open_public_auction": (C("lot", "Terreno público", _auctionable_lots),),
     "budget_transfer": (C("from", "De", _governments), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
     "set_budget_plan": (C("city", "Cidade", _cities), Field("lines", "Linhas", "json", help="Centavos por área, em JSON")),
     "confirm_budget_plan": (C("city", "Cidade", _cities),),

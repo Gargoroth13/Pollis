@@ -21,7 +21,7 @@ SYSTEM_OF: Dict[str, str] = {
     "found_militia": "organizations", "request_militia": "organizations", "decide_militia_request": "organizations", "leave_militia": "organizations",
     "lead_militia": "organizations", "set_militia_anonymity": "organizations", "donate_militia": "organizations",
     "issue_bond": "budget", "withdraw_bond": "budget", "buy_bond": "budget",
-    "budget_transfer": "budget", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
+    "budget_transfer": "budget", "create_public_work": "budget", "cancel_public_work": "budget", "take_public_work": "budget", "open_public_auction": "properties", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
 }
 SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
                             "register_candidacy", "rent_unit", "buy_property", "cast_vote", "buy_offer",
