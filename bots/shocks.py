@@ -7,6 +7,7 @@ Cada choque usa os serviços do jogo ou some com ESTOQUE por uma saída registra
   shortage     os Donos retiram as ofertas de alimento do Varejo (a comida existe, mas sai da prateleira)
   late_entry   a população-alvo aumenta em `count` pessoas naquele dia (elas nascem no ritmo normal, com a dotação de todo jogador)
   city_drain   cada Município perde `percent`% do caixa para a União, por transferência registrada (retrato de uma administração que gastou mal)
+  resignation  `count` titulares do cargo `office` renunciam, cada um pela própria ação de renúncia (abre eleição sem esperar meses de mandato)
 
 Falência não é choque: nasce das regras. Para estudá-la, o cenário começa com empresas sem capital (`company_capital_days: 0`) e dura mais que os 30 dias do 25 §25.2.
 """
@@ -24,9 +25,10 @@ from geography.models import City
 from ledger import services as ledger
 from ledger.constants import Nature
 from market.models import Offer
+from politics.models import Election, Mandate
 from players import registry
 
-KINDS = ("closure", "shortage", "late_entry", "city_drain")
+KINDS = ("closure", "shortage", "late_entry", "city_drain", "resignation")
 
 
 def parse(value: Any) -> List[Dict[str, Any]]:
@@ -34,7 +36,7 @@ def parse(value: Any) -> List[Dict[str, Any]]:
     for s in value:
         if not isinstance(s, dict) or s.get("kind") not in KINDS or not isinstance(s.get("day"), (int, float)):
             raise ValueError(f"choque inválido: {s!r} (tipos: {KINDS})")
-        rows.append({"count": 1, "product": "bread", "percent": 100, **s})
+        rows.append({"count": 1, "product": "bread", "percent": 100, "office": "mayor", **s})
     return sorted(rows, key=lambda s: s["day"])
 
 
@@ -44,7 +46,7 @@ def due(run, planned, applied, day: float) -> List[Dict[str, Any]]:
 
 
 def apply(run, shock: Dict[str, Any]) -> Dict[str, Any]:
-    return {"closure": _closure, "shortage": _shortage, "late_entry": _late_entry, "city_drain": _city_drain}[shock["kind"]](run, shock)
+    return {"closure": _closure, "shortage": _shortage, "late_entry": _late_entry, "city_drain": _city_drain, "resignation": _resignation}[shock["kind"]](run, shock)
 
 
 def _withdraw(offers) -> int:
@@ -80,3 +82,9 @@ def _city_drain(run, shock) -> Dict[str, Any]:
             res = ledger.transfer(account.pk, ledger.union_account().pk, amount, Nature.GOV_TRANSFER, key=f"shock:{run.pk}:{shock['day']}:{city}", reference_kind="rehearsal_shock", reference_id=run.pk)
             moved[city] = amount if res.ok else res.code
     return {"moved_cents": moved}
+
+
+def _resignation(run, shock) -> Dict[str, Any]:
+    holders = list(Mandate.objects.filter(office=shock["office"], ended_at__isnull=True).order_by("pk").values_list("holder_id", flat=True)[:shock["count"]])
+    left = [p for p in holders if registry.execute_action(p, "resign_office", None).ok]
+    return {"resigned": left, "open_elections": Election.objects.filter(status__in=("registration", "voting")).count()}
