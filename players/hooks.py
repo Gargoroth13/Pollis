@@ -7,6 +7,8 @@ reais e bots chamam a mesma `services.perform_action` (design/21), e os hooks ro
 
 Garantias:
   - rodam na MESMA transação: se um hook falha, a ação inteira é desfeita;
+  - um hook que descobre, SOB OS TRAVAMENTOS DO SEU SISTEMA, que a ação não pode acontecer levanta `ActionHookRefusal`: a ação é
+    recusada com aquele código, sem gastar Energia nem gerar nenhum dos efeitos dos hooks (o jogador volta ao estado anterior);
   - só rodam depois de a ação ter SUCESSO (recusas por energia, burnout, etc. não disparam hooks);
   - ordem determinística (por nome);
   - `players` não interpreta o conteúdo do ActivityContext: só o repassa.
@@ -15,7 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from core.breakdown import Calc, Explained
 
@@ -44,6 +46,18 @@ class ActivityContext:
     school_quality: Decimal = Decimal(1)
     specialization_key: Optional[str] = None
     requires_presence: Optional[bool] = None
+
+
+class ActionHookRefusal(Exception):
+    """
+    Recusa de uma ação detectada DENTRO de um hook, depois que o sistema dono travou o que precisava (ex.: a empresa). Serve para
+    fechar a janela entre a consulta dos provedores de bloqueio (antes do travamento) e o recálculo sob lock: uma regra que o
+    provedor já recusa em sequência não pode ser aceita por concorrência. `code`/`detail` seguem o formato de `ActionResult`.
+    """
+    def __init__(self, code: str, **detail: Any):
+        super().__init__(code)
+        self.code = code
+        self.detail = detail
 
 
 @dataclass
@@ -163,6 +177,45 @@ def run_block_providers(player: Player, action: Action, now: int, activity: Opti
 def run_access_hooks(player: Player, now: int) -> None:
     for name in sorted(_access_hooks):
         _access_hooks[name](player, now)
+
+
+# --- checkpoints do catch-up --------------------------------------------------------------------------------------------
+# Um sistema que precisa do estado do jogador EXATAMENTE em um instante `t` (ex.: snapshot comparável de QoL) declara quais
+# instantes lhe interessam em (início, fim] de um catch-up. O catch-up é então DIVIDIDO em `t`: os CICLOS do jogador são
+# processados até `t` (mesmos ciclos de sempre, só em duas partes) e o callback lê o estado de `t` ANTES de qualquer mudança
+# posterior (uma ação, o fim de um efeito substituído). Os hooks de acesso (Auto-consumo, chegada de viagem...) NÃO rodam em
+# `t`: continuam rodando uma vez, no acesso real — ler um instante não pode alterar o resultado do jogo. Sem provedores
+# registrados o catch-up é idêntico ao de antes.
+CheckpointProvider = Callable[[Player, int, int], Sequence[int]]      # (jogador, início, fim] -> instantes de interesse
+CheckpointCallback = Callable[[Player, int, Balance], None]           # (jogador JÁ processado até t, t, balanço)
+_checkpoints: Dict[str, Tuple[CheckpointProvider, CheckpointCallback]] = {}
+
+
+def register_checkpoint(name: str, provider: CheckpointProvider, callback: CheckpointCallback) -> None:
+    if name in _checkpoints:
+        raise ValueError(f"Checkpoint duplicado: {name}")
+    _checkpoints[name] = (provider, callback)
+
+
+def unregister_checkpoint(name: str) -> None:
+    _checkpoints.pop(name, None)
+
+
+def checkpoint_names() -> List[str]:
+    return sorted(_checkpoints)
+
+
+def checkpoints_between(player: Player, start: int, end: int) -> List[Tuple[int, List[CheckpointCallback]]]:
+    """Instantes em (start, end] pedidos pelos provedores, em ordem crescente, com os callbacks de cada um (ordem de nome)."""
+    if end <= start or not _checkpoints:
+        return []
+    by_instant: Dict[int, List[CheckpointCallback]] = {}
+    for name in sorted(_checkpoints):
+        provider, callback = _checkpoints[name]
+        for t in provider(player, start, end):
+            if start < t <= end:
+                by_instant.setdefault(int(t), []).append(callback)
+    return sorted(by_instant.items())
 
 
 def unregister_block_provider(name: str) -> None:      # para testes
