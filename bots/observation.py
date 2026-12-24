@@ -17,6 +17,8 @@ from core import clock as game_clock
 from core.readscope import read_scope
 from inventory.models import InventoryItem
 from ledger import services as ledger
+from military.constants import Rank
+from military.services import membership_of, soldier_of
 from players import services as player_services
 from players.models import Player
 from politics import rules as politics
@@ -28,7 +30,7 @@ from skills.services import get_levels
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate"})
+                          "companies_in_default", "companies_insolvent", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 def observe(player_id: int) -> Dict[str, Any]:
@@ -45,7 +47,7 @@ def observe(player_id: int) -> Dict[str, Any]:
     for kind, ids in parties:
         contract_q |= Q(party_a_kind=kind, party_a_id__in=ids) | Q(party_b_kind=kind, party_b_id__in=ids)
         title_q |= Q(owner_kind=kind, owner_id__in=ids)
-    mandate = politics.mandate_of(player_id)
+    mandate, soldier = politics.mandate_of(player_id), soldier_of(player_id)
     worth = net_worth_of(player_id)
     return {
         "at": snap.at, "energy": str(snap.energy), "health": str(snap.health), "nutrition": str(snap.nutrition), "burnout": str(snap.burnout),
@@ -63,6 +65,7 @@ def observe(player_id: int) -> Dict[str, Any]:
         "food_units": InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).aggregate(s=Sum("quantity"))["s"] or 0,
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
         "candidate": politics.open_candidacy(player_id) is not None,
+        "army_rank": 0 if soldier is None else 1 + list(Rank).index(Rank(soldier.rank)), "in_militia": membership_of(player_id) is not None,
     }
 
 

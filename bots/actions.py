@@ -16,10 +16,14 @@ SYSTEM_OF: Dict[str, str] = {
     "register_candidacy": "politics", "vote": "politics", "name_substitute": "politics", "resign_office": "politics",
     "propose_law": "legislation", "edit_proposal": "legislation", "withdraw_proposal": "legislation", "cast_vote": "legislation", "sanction_proposal": "legislation",
     "veto_proposal": "legislation", "suggest_law": "legislation", "adopt_suggestion": "legislation", "dismiss_suggestion": "legislation",
+    "set_army_vacancies": "military", "enlist": "military", "leave_army": "military", "appoint_officer": "military",
+    "found_militia": "organizations", "request_militia": "organizations", "decide_militia_request": "organizations", "leave_militia": "organizations",
+    "lead_militia": "organizations", "set_militia_anonymity": "organizations", "donate_militia": "organizations",
     "budget_transfer": "budget", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
 }
 SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
-                            "register_candidacy", "rent_unit", "buy_property", "cast_vote"})
+                            "register_candidacy", "rent_unit", "buy_property", "cast_vote",
+                            "request_militia", "decide_militia_request", "donate_militia"})
 
 
 def system_of(action_id: str) -> str:

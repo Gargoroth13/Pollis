@@ -346,7 +346,7 @@ Implementar o padrão arquitetural de `20` para fórmulas compostas.
 
 Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empilhado sobre a P1.18a; `design/12a`; `CHANGELOG_DEV.md`, 2026-11-01). **Resta:** ligar falência (quando existir), eleições e mudança de governo (P1.11) e conflitos (`19`) às funções de `history.news`; resolvedores de referência com a UI (P1.16).
 
-## [~] P1.15 — Rankings  *(P1.15a e P1.15b implementadas)*
+## [x] P1.15 — Rankings  *(todas as fatias implementadas em 2026-12-24)*
 
 > **Situação (2026-12-24):** falta apenas o ranking 9 (organizações), que entra com a P1.17a.
 
@@ -360,7 +360,9 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 
 # P1 — Militar
 
-## [ ] P1.17 — Militar
+## [~] P1.17 — Militar  *(P1.17a implementada em 2026-12-24: pessoal, hierarquia, soldo, milícias)*
+
+> **Situação (2026-12-24):** **P1.17b (treinamento, melhorias, produção, requisições, mobilização, ações, combate) bloqueada** por D-07 e D-08.
 
 **Depende de P0.07 e da P0.02** (produtos militares). Decisões aprovadas: multiplicadores de patente fixos `[PROV]` (Militar 1×, Capitão 2×, General 4×, Marechal 6×; não são leis); combate não reduz Saúde nesta versão; fallback da QoL nacional (último snapshot válido; sem snapshot, multiplicador 1). Dependências de execução em `19` 19.48. Implementar Milícia, Exército, mobilização, prontidão, treinamento, conflito e integração econômica.
 

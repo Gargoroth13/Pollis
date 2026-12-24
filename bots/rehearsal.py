@@ -16,7 +16,7 @@ from .constants import BotStatus
 from .models import Bot, BotDecisionLog, BotRun
 from .policy import HybridPolicy
 
-AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "insolvency", "rankings", "history")
+AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "military", "insolvency", "rankings", "history")
 
 
 def audit_everything() -> Dict[str, Any]:

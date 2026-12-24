@@ -34,6 +34,7 @@ from ledger.money import competence_day_of
 from players.actions import Action
 from players.hooks import ActionHookContext, ActionHookRefusal, ActivityContext, register_action_hook, register_activity_provider
 from players.models import Player
+from skills.constants import Skill
 
 from . import finance, legal
 from .constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
@@ -61,15 +62,22 @@ def limits_for(player_id: int, nature: Nature, at: int) -> Tuple[int, int, Optio
         return caps_for(player_id, PositionKind(job.kind))
     if nature == Nature.OWNER_SALARY:
         return caps_for(player_id, PositionKind.OWNER)
+    if nature == Nature.MILITARY_PAY:                                        # S pelo Físico (11 §11.1.0)
+        s_cents = int((Decimal(salary_cap(player_id, Skill.PHYSICAL)) * 100).to_integral_value(rounding=ROUND_DOWN))
+        return legal.minimum_wage(), s_cents, legal.wage_ceiling()
     if nature == Nature.POLITICAL_SALARY:                                    # não consome S; só o teto legal T (11 §11.1.0)
         return legal.minimum_wage(), 0, legal.wage_ceiling()
     raise ValueError(f"natureza sem provedor de limites nas Empresas: {nature.value}")
 
 
+def salary_cap(player_id: int, skill: Skill) -> Decimal:
+    from skills.services import salary_cap_for
+    return salary_cap_for(player_id, skill).value
+
+
 def caps_for(player_id: int, kind: PositionKind) -> Tuple[int, int, Optional[int]]:
     """(W, S, T) do jogador ocupando este tipo de cargo; também usado pela folha potencial (25 §25.3), antes de o vínculo existir."""
-    from skills.services import salary_cap_for
-    s_reais = salary_cap_for(player_id, relevant_skill(kind)).value
+    s_reais = salary_cap(player_id, relevant_skill(kind))
     s_cents = int((Decimal(s_reais) * 100).to_integral_value(rounding=ROUND_DOWN))
     return legal.minimum_wage(), s_cents, legal.wage_ceiling()
 

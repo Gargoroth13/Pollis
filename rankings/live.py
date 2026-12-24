@@ -223,6 +223,7 @@ _ROWS = {
     Cat.PRODUCTION: institutions.production_rows,
     Cat.BIGGEST_EMPLOYER: institutions.biggest_employer_rows,
     Cat.BEST_SCHOOL: institutions.best_school_rows,
+    Cat.BIGGEST_ORGANIZATION: institutions.biggest_organization_rows,
 }
 
 
