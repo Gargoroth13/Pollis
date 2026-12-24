@@ -1,7 +1,6 @@
 """
 Exportação de uma execução para análise externa (21 §21.53, §21.57): `bot_test_<data>.zip` com CSV (tabelas), JSON (configuração) e JSONL (eventos).
-Os arquivos de 21 §21.53 que dependem de sistemas ainda não construídos (`training_metrics`: P1.19; `economy_daily`: dashboards econômicos, P1.21; detecção
-de anomalias: P1.22) NÃO são inventados: o `manifest` do `run.json` os lista como pendentes, e `anomalies.csv` traz só as falhas técnicas já registradas.
+`anomalies.csv` reúne as falhas técnicas de cada ação e os sinais dos detectores (`monitor`).
 """
 from __future__ import annotations
 
@@ -12,10 +11,8 @@ import zipfile
 from typing import Any, Dict, Iterable, List
 
 from . import dashboard
-from .models import Bot, BotActionLog, BotDecisionLog, BotRun, BotTickMetric, PopulationSnapshot
+from .models import Anomaly, Bot, BotActionLog, BotDecisionLog, BotRun, BotTickMetric, EconomyDay, ModelVersion, PopulationSnapshot
 
-PENDING = {"training_metrics.csv": "P1.19 (treinamento RL)", "economy_daily.csv": "P1.21 (dashboards econômicos)",
-           "anomalies.csv (detecção)": "P1.22 (detecção de anomalias); o arquivo traz apenas falhas técnicas registradas"}
 TECHNICAL_FAILURES = frozenset({"EXCEPTION", "POLICY_EXCEPTION", "POLICY_ILLEGAL_ACTION"})
 
 
@@ -41,7 +38,7 @@ def build_files(run: BotRun) -> Dict[str, str]:
         "ended_game_at": run.ended_game_at, "ended_real_at": run.ended_real_at.isoformat() if run.ended_real_at else None, "game_version": run.game_version,
         "model_version": run.model_version, "config": run.config, "target_population": run.target_population,
         "creation_interval_real_seconds": run.creation_interval_real_seconds, "clock_real_seconds_per_game_day": run.clock_real_seconds_per_game_day,
-        "global_seed": run.global_seed, "bots_created": run.bots_created, "bots_removed": run.bots_removed, "pending_files": PENDING},
+        "global_seed": run.global_seed, "bots_created": run.bots_created, "bots_removed": run.bots_removed},
         ensure_ascii=False, indent=2, sort_keys=True)
     cols = ["bot_id", "player_id", "index", "seed", "archetype", "personality", "goal", "specialization", "status", "created_game_at", "retired_game_at",
             "evaluations", "next_eval_at"]
@@ -59,10 +56,20 @@ def build_files(run: BotRun) -> Dict[str, str]:
     files["decisions.jsonl"] = _jsonl({"decision": d.pk, "timestamp": d.at, "bot_id": d.bot_id, "eval": d.eval_no, "seed": d.decision_seed,
                                        "game_version": d.game_version, "model_version": d.model_version, "goal": d.goal, "observation": d.observation,
                                        "available_actions": d.available_actions, "chosen_action": d.chosen_action, "chosen_target": d.chosen_target,
-                                       "score": d.score, "exploration": d.exploration, "result_code": d.result_code, "reward": d.reward,
+                                       "score": d.score, "exploration": d.exploration, "result_code": d.result_code, "reward": d.reward, "reward_parts": d.reward_parts,
                                        "next_observation": d.next_observation} for d in decisions.iterator())
-    files["anomalies.csv"] = _csv(({"at": a.at, "bot_id": a.bot_id, "action": a.action, "code": a.code, "detail": json.dumps(a.detail, ensure_ascii=False, default=str)}
-                                   for a in actions.filter(code__in=TECHNICAL_FAILURES)), ["at", "bot_id", "action", "code", "detail"])
+    technical = [{"at": a.at, "code": a.code, "subject": f"bot:{a.bot_id}", "detail": json.dumps({"action": a.action, **a.detail}, ensure_ascii=False, default=str)}
+                 for a in actions.filter(code__in=TECHNICAL_FAILURES)]
+    signals = [{"at": a.at, "code": a.code, "subject": a.subject, "detail": json.dumps(a.detail, ensure_ascii=False, sort_keys=True, default=str)}
+               for a in Anomaly.objects.filter(run=run).order_by("id")]
+    files["anomalies.csv"] = _csv(technical + signals, ["at", "code", "subject", "detail"])
+    files["economy_daily.csv"] = _csv(({"game_day": e.game_day, "taken_at": e.taken_at, "data": json.dumps(e.data, ensure_ascii=False, sort_keys=True)}
+                                       for e in EconomyDay.objects.filter(run=run).order_by("game_day")), ["game_day", "taken_at", "data"])
+    files["training_metrics.csv"] = _csv(({"model": m.key, "parent": m.parent.key if m.parent else None, "status": m.status, "created_game_at": m.created_game_at,
+                                           "samples": m.training.get("samples"), "mean_reward": m.training.get("mean_reward"), "seconds": m.training.get("seconds"),
+                                           "loss_by_epoch": json.dumps(m.training.get("loss_by_epoch")), "evaluation": json.dumps(m.evaluation, sort_keys=True)}
+                                          for m in ModelVersion.objects.select_related("parent").order_by("number")),
+                                         ["model", "parent", "status", "created_game_at", "samples", "mean_reward", "seconds", "loss_by_epoch", "evaluation"])
     snaps = PopulationSnapshot.objects.filter(run=run).order_by("game_day")
     files["population_daily.csv"] = _csv(({"game_day": s.game_day, "taken_at": s.taken_at, "total_active": s.total_active,
                                            "data": json.dumps(s.data, ensure_ascii=False, sort_keys=True)} for s in snaps), ["game_day", "taken_at", "total_active", "data"])

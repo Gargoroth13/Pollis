@@ -1,0 +1,5 @@
+{% extends "bots/base.html" %}
+{% block content %}<h1>Bots da execução {{ run.pk }}</h1>
+<section><table><tr><th>Bot</th><th>Arquétipo</th><th>Personalidade</th><th>Objetivo</th><th>Especialização</th><th>Situação</th><th>Avaliações</th></tr>
+{% for b in bots %}<tr><td><a href="{% url 'bots:bot' b.pk %}">#{{ b.index }}</a></td><td>{{ b.archetype }}</td><td>{{ b.personality }}</td><td>{{ b.goal }}</td><td>{{ b.specialization }}</td><td>{{ b.status }}</td><td>{{ b.eval_count }}</td></tr>
+{% empty %}<tr><td colspan="7">Nenhum Bot com esse filtro.</td></tr>{% endfor %}</table></section>{% endblock %}

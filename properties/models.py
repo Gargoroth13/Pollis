@@ -72,7 +72,7 @@ class TitleEvent(_Immutable):
         constraints = [
             models.UniqueConstraint(fields=["lot", "sequence"], name="titleevent_unique_sequence"),
             models.UniqueConstraint(fields=["ledger_key"], name="titleevent_unique_ledger_key"),
-            models.CheckConstraint(condition=Q(price_cents__gt=0) | Q(reason="public_transfer", price_cents=0), name="titleevent_price_positive"),
+            models.CheckConstraint(condition=Q(price_cents__gt=0) | Q(reason__in=("public_transfer", "scenario"), price_cents=0), name="titleevent_price_positive"),
         ]
 
 

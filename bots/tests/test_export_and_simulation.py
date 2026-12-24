@@ -88,14 +88,14 @@ class AdminExportTests(BotsBase):
             with zipfile.ZipFile(path) as z:
                 names = set(z.namelist())
                 self.assertEqual(names, {"run.json", "bots.csv", "bot_states.csv", "actions.jsonl", "decisions.jsonl", "anomalies.csv", "population_daily.csv",
-                                         "system_performance.csv", "summary.json"})
+                                         "system_performance.csv", "economy_daily.csv", "training_metrics.csv", "summary.json"})
                 run_json = json.loads(z.read("run.json"))
                 decisions = [json.loads(line) for line in z.read("decisions.jsonl").decode().splitlines()]
                 actions = [json.loads(line) for line in z.read("actions.jsonl").decode().splitlines()]
                 bots_csv = z.read("bots.csv").decode().splitlines()
             self.assertEqual(set(sizes), names)
         self.assertEqual((run_json["run_id"], run_json["global_seed"], run_json["game_version"], run_json["bots_created"]), (self.run_.pk, 7, "0.1-dev", 4))
-        self.assertIn("training_metrics.csv", run_json["pending_files"])               # pendências declaradas, nunca inventadas
+        self.assertNotIn("pending_files", run_json)
         self.assertEqual(len(decisions), 4)
         self.assertEqual(len(bots_csv), 5)
         self.assertEqual(len(actions), BotActionLog.objects.count())

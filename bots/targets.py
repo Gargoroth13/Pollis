@@ -1,0 +1,455 @@
+"""
+Candidatos a ALVO de cada ação que exige um (21 §21.20-21.21). O modelo escolhe a ação e, entre estes candidatos, o alvo.
+
+Só entra aqui o que um jogador veria na interface (21 §21.17): o mural, as eleições, os leilões e anúncios abertos, o catálogo, as leis, as empresas visíveis e o que
+é DELE (empresas, contratos, candidaturas, inventário, propriedades). Nada de saldo, inventário ou intenção de outro jogador. A lista é um recorte sorteado com o
+gerador do Bot (reproduzível), não uma busca do melhor alvo; quem valida é o Action Registry, com a mesma regra do jogador.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Callable, Dict, List
+
+from budget import params as budget_params
+from budget.constants import Level
+from budget.fiscal import account_of
+from catalog import services as catalog
+from companies import finance, jobs, params as company_params, production, profit, services as companies
+from companies.constants import ApplicationStatus, CompanyStatus, CompanyType, PositionKind, PositionStatus
+from companies.models import Application, Company, Position, ProductionLine
+from contracts.models import Contract
+from core import clock as game_clock
+from geography.models import City, Lot
+from insolvency import services as insolvency
+from inventory.auto import settings_of
+from inventory.models import InventoryItem
+from ledger import services as ledger
+from ledger.money import competence_day_of
+from legislation import catalog as laws_catalog, laws
+from legislation.models import Proposal, Suggestion
+from players import registry
+from players.models import Player
+from politics import rules as politics_rules
+from politics.constants import Office
+from politics.models import Candidacy, Election
+from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
+from schools.models import School
+from schools.services import current_enrollment
+
+MAX_CANDIDATES = 6
+_SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
+
+
+@dataclass
+class View:
+    """O que o próprio jogador sabe e que vários enumeradores usam. Uma instância por decisão."""
+    player_id: int
+    rng: random.Random
+    now: int
+
+    def __post_init__(self):
+        self.day = competence_day_of(self.now)
+        self.money = ledger.available_of(ledger.player_account(self.player_id).pk)
+        self.companies = list(Company.objects.filter(positions__holder_id=self.player_id, positions__kind=PositionKind.OWNER.value,
+                                                     status=CompanyStatus.OPERATING.value).order_by("pk"))
+        self.mandate = politics_rules.mandate_of(self.player_id)
+
+    def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:
+        items = list(items)
+        return items if len(items) <= k else self.rng.sample(items, k)
+
+    def cash(self, company: Company) -> int:
+        return ledger.available_of(companies.company_account(company.pk).pk)
+
+    def parties(self) -> List[Dict[str, Any]]:
+        return [{"kind": "player", "id": self.player_id}] + [{"kind": "company", "id": c.pk} for c in self.companies]
+
+
+Enumerator = Callable[[View], List[Any]]
+ENUMERATORS: Dict[str, Enumerator] = {}
+
+
+def _for(action_id: str):
+    def add(fn: Enumerator) -> Enumerator:
+        ENUMERATORS[action_id] = fn
+        return fn
+    return add
+
+
+def candidates(player_id: int, action_id: str, rng: random.Random, view: View = None) -> List[Any]:
+    """Alvos que a regra do jogo ACEITA agora (conferidos pelo registro, só leitura). Vazio = a ação existe, mas não há alvo útil para este jogador."""
+    fn = ENUMERATORS.get(action_id)
+    if fn is None:
+        return []
+    view = view or View(player_id, rng, game_clock.now())
+    return [t for t in view.pick(fn(view)) if registry.check_action(player_id, action_id, t).available]
+
+
+def _share(amount: int, *percents: int) -> List[int]:
+    return [v for v in dict.fromkeys(amount * p // 100 for p in percents) if v > 0]
+
+
+# --- vida pessoal ------------------------------------------------------------------------------------------------------------------
+
+@_for("travel")
+def _travel(v):
+    return v.pick(Lot.objects.order_by("pk").values_list("pk", flat=True), 3)
+
+
+@_for("consume")
+def _consume(v):
+    return list(InventoryItem.objects.filter(player_id=v.player_id, quantity__gt=0, product__is_consumable=True).values_list("product__key", flat=True))
+
+
+@_for("send_item")
+def _send_item(v):
+    items = v.pick(InventoryItem.objects.filter(player_id=v.player_id, quantity__gt=0).values_list("product__key", flat=True), 2)
+    others = v.pick(Player.objects.exclude(pk=v.player_id).values_list("pk", flat=True), 2)
+    return [{"recipient": o, "product": p, "quantity": 1} for o in others for p in items]
+
+
+@_for("auto_consumption")
+def _auto(v):
+    return [] if settings_of(v.player_id).get("enabled") else [{"enabled": True, "preferred": None}]
+
+
+@_for("change_school")
+def _change_school(v):
+    here = current_enrollment(v.player_id)
+    if here is None:
+        return []
+    return [{"school": s} for s in School.objects.filter(neighborhood_id=here.school.neighborhood_id).exclude(pk=here.school_id).values_list("pk", flat=True)]
+
+
+# --- empresas ------------------------------------------------------------------------------------------------------------------------
+
+@_for("found_company")
+def _found(v):
+    kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.money]
+    return [{"type": t.value, "name": f"{t.value.title()} {v.player_id}-{v.day}", "owner_salary_cents": v.rng.choice((0, *_SALARIES))} for t in kinds]
+
+
+@_for("fund_company")
+def _fund(v):
+    return [{"company": c.pk, "amount_cents": a} for c in v.companies for a in _share(v.money, 10, 30, 60)]
+
+
+@_for("distribute_profit")
+def _profit(v):
+    return [{"company": c.pk, "amount_cents": a} for c in v.companies for a in _share(int(profit.distributable(c.pk).value), 50, 100)]
+
+
+@_for("open_position")
+def _open_position(v):
+    out = []
+    for c in v.companies:
+        if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() < 3:            # não inunda o próprio mural
+            out += [{"company": c.pk, "kind": k.value, "salary_cents": v.rng.choice(_SALARIES), "requirements": {}}
+                    for k in sorted(company_params.HIRABLE_KINDS[CompanyType(c.type)], key=lambda k: k.value)]
+    return out
+
+
+@_for("close_position")
+def _close_position(v):
+    return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.OPEN.value).values_list("pk", flat=True)]
+
+
+@_for("dismiss_employee")
+def _dismiss(v):
+    return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value)
+            .exclude(kind=PositionKind.OWNER.value).values_list("pk", flat=True)]
+
+
+@_for("apply_position")
+def _apply(v):
+    return [{"position": r["position"]} for r in v.pick(jobs.mural(v.player_id)) if r["requirements_met"] and not r["applied"]]
+
+
+@_for("withdraw_application")
+def _withdraw_application(v):
+    return [{"application": a} for a in Application.objects.filter(applicant_id=v.player_id, status=ApplicationStatus.PENDING.value).values_list("pk", flat=True)]
+
+
+@_for("approve_application")
+def _approve(v):
+    return [{"application": r["application"]} for c in v.companies for r in jobs.pending_applications(v.player_id, c.pk)]
+
+
+ENUMERATORS["reject_application"] = _approve
+
+
+@_for("set_production")
+def _set_production(v):
+    out = []
+    for c in v.companies:
+        line = production.line_of(c.pk)
+        now = line.product.key if line is not None and line.product_id else None
+        out += [{"company": c.pk, "product": r["product"]} for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
+    return out
+
+
+@_for("start_construction")
+def _start(v):
+    out = []
+    for c in v.companies:
+        if c.type == CompanyType.CONSTRUCTION.value:
+            lots = v.pick(LotTitle.objects.filter(owner_kind="company", owner_id=c.pk).values_list("lot_id", flat=True), 3)
+            keys = [k for k, p in company_params.CONSTRUCTION_PROJECTS.items() if p.min_stars <= c.stars]
+            out += [{"company": c.pk, "project": k, "lot": lot} for lot in lots for k in keys] or [{"company": c.pk, "project": k} for k in keys]
+    return out
+
+
+@_for("bid_liquidation")
+def _bid_liquidation(v):
+    out = []
+    for r in v.pick(insolvency.open_lots(), 4):
+        price = r["min_bid_cents"] if r["top_bid_cents"] is None else r["top_bid_cents"] * 105 // 100 + 1
+        out += [{"lot": r["lot"], "bidder": p, "amount_cents": price} for p in v.parties()]
+    return out
+
+
+# --- contratos -------------------------------------------------------------------------------------------------------------------------
+
+@_for("propose_contract")
+def _propose_contract(v):
+    """Compra de insumos: o Dono procura uma empresa que produz o que a receita dele pede e propõe perto do preço-base (referência pública)."""
+    out = []
+    for c in v.companies:
+        line = production.line_of(c.pk)
+        recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
+        for need in (recipe.inputs if recipe is not None else ()):
+            makers = ProductionLine.objects.filter(product__key=need.key, company__status=CompanyStatus.OPERATING.value).exclude(company__in=v.companies)
+            base = catalog.get_product(need.key).base_price
+            for maker in v.pick(makers.values_list("company_id", flat=True), 2):
+                price = int(Decimal(base) * 100 * v.rng.choice((90, 100, 110)) / 100)
+                out.append({"type": "supply", "role": "buyer", "proposer": {"kind": "company", "id": c.pk}, "counterparty": {"kind": "company", "id": maker},
+                            "terms": {"product": need.key, "quantity": v.rng.choice((5, 10, 20)), "unit_price_cents": price}, "frequency": "daily",
+                            "starts_on": v.day + 1, "ends_on": v.day + 7})
+    return out
+
+
+def _my_contracts(v, *statuses) -> List[Dict[str, Any]]:
+    out = []
+    for p in v.parties():
+        for side in ("party_a", "party_b"):
+            rows = Contract.objects.filter(**{f"{side}_kind": p["kind"], f"{side}_id": p["id"]}, status__in=statuses)
+            out += [{"contract": c, "party": p} for c in rows.values_list("pk", flat=True)]
+    return out
+
+
+@_for("accept_contract")
+def _accept_contract(v):
+    return _my_contracts(v, "proposed")
+
+
+ENUMERATORS["decline_contract"] = _accept_contract
+ENUMERATORS["withdraw_contract"] = _accept_contract
+
+
+@_for("break_contract")
+def _break_contract(v):
+    return _my_contracts(v, "active", "defaulted")
+
+
+# --- imóveis ----------------------------------------------------------------------------------------------------------------------------
+
+def _titles(v) -> List[Dict[str, Any]]:
+    out = []
+    for p in v.parties():
+        out += [{"lot": lot, "owner": p} for lot in LotTitle.objects.filter(owner_kind=p["kind"], owner_id=p["id"]).values_list("lot_id", flat=True)]
+    return out
+
+
+@_for("bid_auction")
+def _bid_auction(v):
+    out = []
+    for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now), 4):
+        price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
+        out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties()]
+    return out
+
+
+@_for("list_property")
+def _list_property(v):
+    from properties.services import last_paid_price
+    return [{**t, "price": (last_paid_price(t["lot"]) or 100_000) * v.rng.choice((100, 120, 150)) // 100} for t in _titles(v)]
+
+
+@_for("unlist_property")
+def _unlist(v):
+    return [{"listing": li.pk, "party": p} for p in v.parties() for li in Listing.objects.filter(seller_kind=p["kind"], seller_id=p["id"], status="open")]
+
+
+@_for("buy_property")
+def _buy_property(v):
+    rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.money).values_list("pk", flat=True), 3)
+    return [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]
+
+
+def _own_units(v):
+    lots = [t["lot"] for t in _titles(v)]
+    return Unit.objects.filter(building__lot_id__in=lots).select_related("building")
+
+
+@_for("set_residence")
+def _set_residence(v):
+    leased = [c.terms.get("lot") for c in Contract.objects.filter(type="rent", status="active", party_b_kind="player", party_b_id=v.player_id)]
+    units = list(_own_units(v)) + list(Unit.objects.filter(building__lot_id__in=[x for x in leased if x]).select_related("building"))
+    return [{"unit": u.pk} for u in units]
+
+
+@_for("list_rent")
+def _list_rent(v):
+    owners = {t["lot"]: t["owner"] for t in _titles(v)}
+    return [{"unit": u.pk, "owner": owners[u.building.lot_id], "amount": v.rng.choice((500, 1_000, 2_000)), "frequency": "daily"} for u in v.pick(_own_units(v))]
+
+
+@_for("unlist_rent")
+def _unlist_rent(v):
+    return [{"listing": r, "owner": p} for p in v.parties()
+            for r in RentListing.objects.filter(landlord_kind=p["kind"], landlord_id=p["id"], status="open").values_list("pk", flat=True)]
+
+
+@_for("rent_unit")
+def _rent_unit(v):
+    rows = v.pick(RentListing.objects.filter(status="open").values_list("pk", flat=True), 4)
+    return [{"listing": r, "tenant": {"kind": "player", "id": v.player_id}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in rows]
+
+
+@_for("set_company_location")
+def _locate(v):
+    placed = set(CompanyLocation.objects.filter(company__in=v.companies).values_list("company_id", flat=True))
+    return [{"company": t["owner"]["id"], "lot": t["lot"]} for t in _titles(v) if t["owner"]["kind"] == "company" and t["owner"]["id"] not in placed]
+
+
+@_for("change_lot_use")
+def _lot_use(v):
+    return [{"lot": t["lot"], "owner": t["owner"], "use": u} for t in v.pick(_titles(v), 2) for u in ("residential", "commercial", "industrial")]
+
+
+# --- política e governo --------------------------------------------------------------------------------------------------------------------
+
+@_for("register_candidacy")
+def _candidacy(v):
+    return [{"election": e} for e in v.pick(Election.objects.filter(status="registration", registration_ends_at__gt=v.now).values_list("pk", flat=True), 12)]
+
+
+@_for("vote")
+def _vote(v):
+    out = []
+    for e in Election.objects.filter(status="voting", voting_ends_at__gt=v.now).exclude(votes__voter_id=v.player_id):
+        if politics_rules.resides_in(v.player_id, Office(e.office), e.territory):
+            out += [{"election": e.pk, "candidate": c} for c in Candidacy.objects.filter(election=e).values_list("player_id", flat=True)]
+    return out
+
+
+@_for("name_substitute")
+def _substitute(v):
+    if v.mandate is None:
+        return []
+    return [{"player": p} for p in v.pick(Player.objects.exclude(pk=v.player_id).values_list("pk", flat=True))]
+
+
+def _law_change(v) -> List[Dict[str, Any]]:
+    """Muda UM parâmetro de uma lei em um passo de 1/10 da faixa, a partir dos valores vigentes (a proposta leva o conjunto completo)."""
+    out = []
+    for spec in v.pick(laws_catalog.all_laws(), 3):
+        current = {p.name: laws.value(spec.key, p.name) for p in spec.params}
+        movable = [p for p in spec.params if current[p.name] is not None]
+        if movable:
+            p = v.rng.choice(movable)
+            out.append({"law": spec.key, "params": {**current, p.name: _nudge(v, p, current[p.name])}})
+    return out
+
+
+def _nudge(v, p, value):
+    low, high = Decimal(str(p.minimum)), Decimal(str(p.maximum))
+    step = (high - low) / 10
+    if p.kind == "int":
+        step = max(Decimal(1), step.to_integral_value())
+    new = min(high, max(low, Decimal(str(value)) + step * v.rng.choice((-1, 1))))
+    return int(new) if p.kind == "int" else format(new.normalize(), "f")
+
+
+ENUMERATORS["propose_law"] = _law_change
+ENUMERATORS["suggest_law"] = _law_change
+
+
+@_for("cast_vote")
+def _cast(v):
+    return [{"proposal": p, "choice": c} for p in Proposal.objects.filter(status__in=("voting", "override_voting")).values_list("pk", flat=True) for c in ("yes", "no")]
+
+
+@_for("sanction_proposal")
+def _sanction(v):
+    return [{"proposal": p} for p in Proposal.objects.filter(status="sanction").values_list("pk", flat=True)]
+
+
+ENUMERATORS["veto_proposal"] = _sanction
+
+
+@_for("edit_proposal")
+def _edit_proposal(v):
+    out = []
+    for p in Proposal.objects.filter(author_id=v.player_id, status="discussion").exclude(params=None):
+        spec = laws_catalog.get(p.law_key)
+        movable = [q for q in spec.params if p.params.get(q.name) is not None] if spec is not None else []
+        if movable:
+            q = v.rng.choice(movable)
+            out.append({"proposal": p.pk, "params": {**p.params, q.name: _nudge(v, q, p.params[q.name])}})
+    return out
+
+
+@_for("withdraw_proposal")
+def _withdraw_proposal(v):
+    return [{"proposal": p} for p in Proposal.objects.filter(author_id=v.player_id, status="discussion").values_list("pk", flat=True)]
+
+
+@_for("adopt_suggestion")
+def _adopt(v):
+    return [{"suggestion": s} for s in Suggestion.objects.filter(status="pending").values_list("pk", flat=True)]
+
+
+ENUMERATORS["dismiss_suggestion"] = _adopt
+
+
+@_for("budget_transfer")
+def _transfer(v):
+    if v.mandate is None or v.mandate.office not in (Office.PRESIDENT.value, Office.GOVERNOR.value):
+        return []
+    if v.mandate.office == Office.PRESIDENT.value:
+        from geography.models import State
+        origin, below, level = (Level.UNION, 0), State.objects.values_list("pk", flat=True), Level.STATE
+    else:
+        origin, below, level = (Level.STATE, v.mandate.territory), City.objects.filter(state_id=v.mandate.territory).values_list("pk", flat=True), Level.MUNICIPALITY
+    amounts = _share(ledger.available_of(account_of(*origin).pk), 5, 15)
+    return [{"from": {"level": origin[0].value, "id": origin[1]}, "to": {"level": level.value, "id": t}, "amount": a} for t in v.pick(below, 3) for a in amounts]
+
+
+@_for("set_budget_plan")
+def _plan(v):
+    if v.mandate is None or v.mandate.office != Office.MAYOR.value:
+        return []
+    available = ledger.available_of(account_of(Level.MUNICIPALITY, v.mandate.territory).pk)
+    if available <= 0:
+        return []
+    from budget.constants import FLOOR_AREAS
+    return [{"city": v.mandate.territory, "lines": {a.value: available * share // 100 for a in FLOOR_AREAS}} for share in (15, 25, 33)
+            if all(share >= budget_params.floor_pct(a) for a in FLOOR_AREAS)]
+
+
+@_for("confirm_budget_plan")
+def _confirm(v):
+    return [{"city": v.mandate.territory}] if v.mandate is not None and v.mandate.office == Office.MAYOR.value else []
+
+
+def company_alerts(player_id: int) -> Dict[str, int]:
+    """Quantas empresas do jogador estão inadimplentes e insolventes agora (informação pública, 25 §25.3)."""
+    out = {"default": 0, "insolvent": 0}
+    for pk in Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True):
+        state = finance.state_of(pk)
+        out["default"] += state is finance.FinancialState.DEFAULT
+        out["insolvent"] += state in finance.SUSPENDED_STATES
+    return out

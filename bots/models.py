@@ -1,7 +1,7 @@
 from django.db import models
 from django.db.models import Q
 
-from .constants import Archetype, BotStatus, Goal, Personality, RunStatus, Specialization, WakeReason
+from .constants import Archetype, BotStatus, Goal, ModelStatus, Personality, RunStatus, Specialization, WakeReason
 
 
 def _choices(enum_cls):
@@ -56,6 +56,7 @@ class Bot(models.Model):
     eval_count = models.PositiveIntegerField(default=0)
     last_observation = models.JSONField(null=True, blank=True)         # última observação do Bot (a mesma que a política recebeu)
     retired_game_at = models.BigIntegerField(null=True, blank=True)
+    memory = models.JSONField(default=dict)                            # memória individual compacta (21 §21.28); ver bots/memory.py
 
     class Meta:
         ordering = ["id"]
@@ -80,7 +81,8 @@ class BotDecisionLog(models.Model):
     score = models.FloatField(null=True, blank=True)
     exploration = models.JSONField(default=dict)
     result_code = models.CharField(max_length=60, blank=True, default="")
-    reward = models.FloatField(null=True, blank=True)       # preenchido pelo módulo de reward (P1.19); nunca antes da ação (21 §21.17)
+    reward = models.FloatField(null=True, blank=True)       # preenchido na avaliação seguinte; nunca antes da ação (21 §21.17)
+    reward_parts = models.JSONField(null=True, blank=True)       # contribuição de cada componente (CLAUDE.md §6)
     next_observation = models.JSONField(null=True, blank=True)       # preenchido na avaliação seguinte (armazenamento de experiência, 21 §21.26)
 
     class Meta:
@@ -142,3 +144,54 @@ class PopulationSnapshot(models.Model):
     class Meta:
         ordering = ["run_id", "game_day"]
         constraints = [models.UniqueConstraint(fields=["run", "game_day"], name="populationsnapshot_one_per_day")]
+
+
+class ModelVersion(models.Model):
+    """Checkpoint do modelo compartilhado (21 §21.30): identificador único, nunca sobrescrito. Só um fica ATIVO; os antigos continuam disponíveis para rollback e replay."""
+
+    number = models.PositiveIntegerField(unique=True)                  # NN-001, NN-002...
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="children")
+    run = models.ForeignKey(BotRun, null=True, blank=True, on_delete=models.PROTECT, related_name="model_versions")
+    status = models.CharField(max_length=12, choices=_choices(ModelStatus), default=ModelStatus.EXPERIMENTAL.value)
+    weights = models.JSONField()
+    hyperparameters = models.JSONField(default=dict)
+    training = models.JSONField(default=dict)                          # amostras, perdas, tempo (training_metrics.csv)
+    evaluation = models.JSONField(null=True, blank=True)               # por arquétipo e por sistema, contra o pai (21 §21.32)
+    first_decision_id = models.BigIntegerField(null=True, blank=True)
+    last_decision_id = models.BigIntegerField(null=True, blank=True)
+    created_real_at = models.DateTimeField()
+    created_game_at = models.BigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["status"], condition=models.Q(status="active"), name="bots_one_active_model")]
+
+    @property
+    def key(self) -> str:
+        return f"NN-{self.number:03d}"
+
+
+class EconomyDay(models.Model):
+    """Foto econômica diária da execução (economy_daily.csv, 21 §21.43, §21.53). Só agregados; ferramenta de Admin, invisível ao Bot."""
+
+    run = models.ForeignKey(BotRun, on_delete=models.CASCADE, related_name="economy_days")
+    game_day = models.IntegerField()
+    taken_at = models.BigIntegerField()
+    data = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "game_day"], name="bots_economy_one_per_day")]
+
+
+class Anomaly(models.Model):
+    """Sinal de investigação (21 §21.50), não conclusão. Um por (execução, código, assunto, dia de jogo)."""
+
+    run = models.ForeignKey(BotRun, on_delete=models.CASCADE, related_name="anomalies")
+    code = models.CharField(max_length=30)
+    subject = models.CharField(max_length=80)
+    game_day = models.IntegerField()
+    at = models.BigIntegerField()
+    detail = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["run", "code", "subject", "game_day"], name="bots_anomaly_once_a_day")]
+        indexes = [models.Index(fields=["run", "-at"], name="bots_anomaly_recent")]

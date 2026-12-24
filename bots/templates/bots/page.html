@@ -1,0 +1,5 @@
+{% extends "bots/base.html" %}{% load bot_tree %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}<h1>{{ title }}</h1>
+{% if replay_link %}<p><a href="?replay=1">Refazer esta decisão</a></p>{% endif %}
+{% for name, value in sections.items %}<section><h2>{{ name }}</h2>{{ value|tree }}</section>{% endfor %}{% endblock %}

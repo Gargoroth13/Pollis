@@ -1,0 +1,91 @@
+"""
+Dashboard do Bot Test (21 §21.43-21.48, §21.52): só para a equipe (`is_staff`) e só leitura, exceto congelar/descongelar Bot. Fica fora do agente e fora da navegação
+do jogador: ninguém sem permissão sabe por aqui quem é Bot (21 §21.42).
+"""
+from __future__ import annotations
+
+from django.contrib.admin.views.decorators import staff_member_required
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_GET, require_POST
+
+from . import admin_tools, dashboard, learning
+from .models import Bot, BotDecisionLog, BotRun
+
+
+def _run(run_id) -> BotRun:
+    run = BotRun.objects.filter(pk=run_id).first()
+    if run is None:
+        raise Http404("execução inexistente")
+    return run
+
+
+def _page(request, title, sections, **extra):
+    """A mesma informação em HTML ou, com `?format=json`, estruturada."""
+    if request.GET.get("format") == "json":
+        return JsonResponse(sections, json_dumps_params={"ensure_ascii": False, "default": str})
+    return render(request, "bots/page.html", {"title": title, "sections": sections, **extra})
+
+
+@staff_member_required
+@require_GET
+def index(request):
+    return render(request, "bots/index.html", {"runs": BotRun.objects.order_by("-pk")[:50]})
+
+
+@staff_member_required
+@require_GET
+def overview(request, run_id):
+    run = _run(run_id)
+    return _page(request, f"Execução {run.pk} — {run.name}", dashboard.overview(run), run=run)
+
+
+@staff_member_required
+@require_GET
+def archetypes(request, run_id):
+    run = _run(run_id)
+    return _page(request, "Arquétipos", dashboard.archetypes(run), run=run)
+
+
+@staff_member_required
+@require_GET
+def bots(request, run_id):
+    run = _run(run_id)
+    rows = Bot.objects.filter(run=run).order_by("index")
+    for field in ("archetype", "goal", "specialization", "status"):
+        if request.GET.get(field):
+            rows = rows.filter(**{field: request.GET[field]})
+    return render(request, "bots/bots.html", {"run": run, "bots": rows[:1500]})
+
+
+@staff_member_required
+@require_GET
+def bot(request, bot_id):
+    if not Bot.objects.filter(pk=bot_id).exists():
+        raise Http404("Bot inexistente")
+    row = Bot.objects.select_related("run").get(pk=bot_id)
+    view = dashboard.bot_view(bot_id)
+    if request.GET.get("format") == "json":
+        return JsonResponse(view, json_dumps_params={"ensure_ascii": False, "default": str})
+    return render(request, "bots/bot.html", {"bot": row, "run": row.run, "view": view})
+
+
+@staff_member_required
+@require_GET
+def decision(request, decision_id):
+    if not BotDecisionLog.objects.filter(pk=decision_id).exists():
+        raise Http404("decisão inexistente")
+    sections = dashboard.decision_view(decision_id)
+    if request.GET.get("replay"):
+        sections = {"replay": learning.replay(decision_id), **sections}
+    return _page(request, f"Decisão {decision_id}", sections, replay_link=True)
+
+
+@staff_member_required
+@require_POST
+def freeze(request, bot_id):
+    if not Bot.objects.filter(pk=bot_id).exists():
+        raise Http404("Bot inexistente")
+    if not admin_tools.freeze(bot_id):
+        admin_tools.unfreeze(bot_id)
+    return redirect("bots:bot", bot_id=bot_id)

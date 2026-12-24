@@ -1,0 +1,9 @@
+{
+  "name": "ensaio-tecnico",
+  "note": "Valores de ENSAIO para exercitar o sistema num banco descartavel. NAO sao valores de balanceamento e NAO estao aprovados para o Bot Test: os do cenario oficial dependem do Game Director (DECISOES_PENDENTES.md, D-09).",
+  "grants": {"player": 5000000, "union": 1000000000, "state": 100000000, "municipality": 20000000},
+  "governments": true,
+  "service_credit": {"governor": 1, "mayor": 1},
+  "auctions": [{"category": "residential", "per_city": 3, "min_bid_cents": 50000}, {"category": "rural", "per_city": 2, "min_bid_cents": 50000}],
+  "world": {"seed": 7, "states": 2, "cities_per_state": 2}
+}
