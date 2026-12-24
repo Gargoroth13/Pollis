@@ -41,6 +41,7 @@ from players.services import ActionResult
 from skills.balance import get_skill_balance
 from skills.rules import production_multiplier
 from skills.services import get_levels, specialization_value
+from core.prepared import first, prepared
 
 from . import capacity, gates, params, stock
 from .constants import CompanyType, PositionKind, StockOperation
@@ -145,9 +146,14 @@ def skill_factor(level: Decimal, at: Optional[int] = None) -> Explained:
 
 # --- leitura -----------------------------------------------------------------------------------------------------------------
 
+@prepared
+def _line(company_id):
+    return ProductionLine.objects.filter(company_id=company_id).select_related("product")[:1]
+
+
 @memo
 def line_of(company_id: int) -> Optional[ProductionLine]:
-    return ProductionLine.objects.filter(company_id=company_id).select_related("product").first()
+    return first(_line(company_id))
 
 
 def active_product_key(company_id: int, now: int) -> Optional[str]:

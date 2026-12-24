@@ -22,6 +22,7 @@ from players.hooks import ActionHookContext
 from players.models import Player
 from players.qol import qol_base
 from players.rules import q
+from core.prepared import prepared
 
 from . import rules
 from .balance import SkillBalance, get_skill_balance
@@ -69,8 +70,16 @@ def on_player_created(player: Player, now: int) -> None:
     ensure_skill_rows(player)
 
 
+@prepared
+def _levels(player_id):
+    return PlayerSkill.objects.filter(player_id=player_id).order_by().values_list("skill", "level")
+
+
 @memo
 def get_levels(player_id: int) -> Dict[Skill, Decimal]:
+    held = dict(_levels(player_id))
+    if all(s.value in held for s in SKILLS):                       # o normal: os registros nascem com o jogador
+        return {s: held[s.value] for s in SKILLS}
     player = Player.objects.get(pk=player_id)
     return {s: r.level for s, r in ensure_skill_rows(player).items()}
 

@@ -23,6 +23,7 @@ from core import clock as game_clock
 from core.breakdown import D, Explained
 from core.readscope import once, read_scope
 from core.ticks import catch_up
+from core.prepared import first, prepared
 
 from . import hooks, rules
 from .balance import get_balance
@@ -52,8 +53,15 @@ def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
 
 
+@prepared
+def _player_for_update(player_id):
+    return Player.objects.select_for_update().filter(pk=player_id)
+
+
 def _locked(player_id: int) -> Player:
-    player = Player.objects.select_for_update().get(pk=player_id)
+    player = first(_player_for_update(player_id))
+    if player is None:
+        raise Player.DoesNotExist(f"jogador {player_id} não existe")
     player._read = _values(player)
     return player
 

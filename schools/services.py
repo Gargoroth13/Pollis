@@ -22,6 +22,7 @@ from geography.models import Neighborhood
 from players.models import Player
 from players.services import ActionResult
 from travel.models import PlayerLocation
+from core.prepared import first, prepared
 
 from . import params
 from .constants import MAX_NAME, MAX_STARS, MIN_STARS, EnrollmentEnd, SchoolKind
@@ -151,9 +152,14 @@ def ensure_public_school(neighborhood_id: int, now: Optional[int] = None) -> Sch
 
 # --- matrícula ----------------------------------------------------------------------------------------------------------------
 
+@prepared
+def _enrollment(player_id):
+    return Enrollment.objects.filter(player_id=player_id, ended_at__isnull=True).select_related("school")[:1]
+
+
 @memo
 def current_enrollment(player_id: int) -> Optional[Enrollment]:
-    return Enrollment.objects.filter(player_id=player_id, ended_at__isnull=True).select_related("school").first()
+    return first(_enrollment(player_id))
 
 
 def on_player_created(player: Player, now: int) -> None:

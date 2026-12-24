@@ -19,6 +19,7 @@ from ledger.constants import AccountKind, ObligationStatus
 from ledger.models import Account, Obligation
 from ledger.money import competence_day_of
 from players.models import Player
+from core.prepared import first, prepared
 
 from . import display, institutions, params, qol_snapshots, taxes
 from .constants import ENTITY_COMPANY, ENTITY_PLAYER, Cat, Group, Status, spec
@@ -116,11 +117,16 @@ def _net_worth_payload(row: Dict[str, Any], at: int) -> Dict[str, Any]:
 _NW_FIELDS = ("owner_id", "balance", "receivable", "owed", "net")
 
 
+@prepared
+def _net_worth_row(player_id):
+    return _player_accounts().filter(owner_id=player_id).order_by("pk").values_list(*_NW_FIELDS)[:1]
+
+
 def net_worth_of(player_id: int, at: Optional[int] = None) -> Optional[Dict[str, Any]]:
     """Patrimônio líquido do jogador com o detalhamento; None se o jogador não tem conta no ledger (ausente ≠ zero)."""
     at = game_clock.now() if at is None else at
-    row = _player_accounts().filter(owner_id=player_id).values(*_NW_FIELDS).first()
-    return None if row is None else _net_worth_payload(row, at)
+    row = first(_net_worth_row(player_id))
+    return None if row is None else _net_worth_payload(dict(zip(_NW_FIELDS, row)), at)
 
 
 def net_worth_of_accounts(account_ids, at: Optional[int] = None) -> List[Dict[str, Any]]:

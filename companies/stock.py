@@ -22,6 +22,7 @@ from catalog.models import Product
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from players.services import ActionResult
+from core.prepared import prepared
 
 from . import params
 from .constants import (EXTERNAL_STOCK_CREDIT, EXTERNAL_STOCK_DEBIT, MAX_STOCK_QUANTITY, StockOperation)
@@ -39,8 +40,13 @@ def capacity_of(stars: int) -> Explained:
     return Calc("stock_capacity", params.STOCK_CAPACITY_PER_STAR[stars]).result(game_clock.now())
 
 
+@prepared
+def _quantities(company_id):
+    return StockItem.objects.filter(company_id=company_id).order_by().values_list("quantity")
+
+
 def used_of(company_id: int) -> int:
-    return sum(StockItem.objects.filter(company_id=company_id).values_list("quantity", flat=True))
+    return sum(q for q, in _quantities(company_id))
 
 
 def quantity_of(company_id: int, product_key: str) -> int:

@@ -26,6 +26,7 @@ from ledger import services as ledger
 from ledger.constants import Nature
 from players.models import Player
 from players.services import ActionResult
+from core.prepared import prepared
 
 from . import recording, rollup
 from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, Channel, OfferStatus
@@ -42,8 +43,13 @@ def _pos(value: Any, limit: int = 2 ** 63 - 1) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and 0 < value <= limit
 
 
+@prepared
+def _open_units(company_id, product_id):
+    return Offer.objects.filter(company_id=company_id, product_id=product_id, status=OfferStatus.OPEN.value).order_by().values_list("remaining")
+
+
 def _reserved(company_id: int, product_id: int) -> int:
-    return Offer.objects.filter(company_id=company_id, product_id=product_id, status=OfferStatus.OPEN.value).aggregate(s=Sum("remaining"))["s"] or 0
+    return sum(n for n, in _open_units(company_id, product_id))
 
 
 def _supply() -> Dict[int, int]:

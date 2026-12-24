@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 from core.readscope import memo
+from core.prepared import first, prepared
 
 from . import catalog
 from .constants import LawStatus
@@ -28,10 +29,15 @@ def value(key: str, param: str) -> Any:
     return values[param]
 
 
+@prepared
+def _params_in_force(key):
+    return Law.objects.filter(key=key, status=LawStatus.IN_FORCE.value).values_list("params")[:1]
+
+
 @memo
 def in_force_value(key: str, param: str, default: Any) -> Any:
     """Para o sistema que APLICA a lei: o valor em vigor, ou o padrão que ele mesmo declara (o do `11`). Não depende do catálogo carregado."""
-    params = Law.objects.filter(key=key, status=LawStatus.IN_FORCE.value).values_list("params", flat=True).first()
+    params = first([p for p, in _params_in_force(key)])
     return default if params is None or param not in params else params[param]
 
 

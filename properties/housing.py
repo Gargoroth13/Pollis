@@ -22,6 +22,7 @@ from geography.models import Lot
 from ledger.money import competence_day_of
 from players.models import Player
 from players.services import ActionResult
+from core.prepared import first, prepared
 
 from .common import positive, refuse
 from .constants import OwnerKind
@@ -116,9 +117,14 @@ def drop_unentitled_residents(lot_id: int) -> int:
     return dropped
 
 
+@prepared
+def _residence(player_id):
+    return ActiveResidence.objects.select_related("unit__building").filter(player_id=player_id)[:1]
+
+
 def qol_bonus(player: Player, at: int) -> Optional[Decimal]:
     """QoL Base: o bônus do imóvel da residência ativa (10 §7); moradia inicial = neutra (sem parcela)."""
-    row = once(("active_residence", player.pk), lambda: ActiveResidence.objects.select_related("unit__building").filter(player_id=player.pk).first())
+    row = once(("active_residence", player.pk), lambda: first(_residence(player.pk)))
     return None if row is None else row.unit.building.qol_bonus
 
 

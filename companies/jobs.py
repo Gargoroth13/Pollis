@@ -26,6 +26,7 @@ from players.services import ActionResult
 from skills import rules as skill_rules
 from skills.constants import Skill
 from skills.services import get_levels
+from core.prepared import first, prepared
 
 from . import params
 from .constants import (MAX_REQUIREMENT_LEVEL, MAX_SALARY_CENTS, MURAL_PAGE_LIMIT, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind,
@@ -53,10 +54,14 @@ def relevant_skill(kind) -> Skill:
     return params.RELEVANT_SKILL[PositionKind(kind)]
 
 
+@prepared
+def _job_of(player_id):
+    return (Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).select_related("company")[:1])
+
+
 def current_job(player_id: int) -> Optional[Position]:
     """O emprego contratado do jogador (qualquer cargo que não seja Dono), ou None."""
-    return once(("current_job", player_id), lambda: (Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value)
-                                                     .exclude(kind=PositionKind.OWNER.value).select_related("company").first()))
+    return once(("current_job", player_id), lambda: first(_job_of(player_id)))
 
 
 def _lock(player_ids: Sequence[int], company_id: Optional[int] = None, position_id: Optional[int] = None) -> None:

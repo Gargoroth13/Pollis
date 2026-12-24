@@ -32,6 +32,7 @@ from django.utils import timezone
 from core import clock as game_clock
 from core.instrument import QueryCounter
 from players.models import Player
+from core.prepared import first, prepared
 
 from . import activity, params
 from .models import ActivityEvent
@@ -87,6 +88,24 @@ class RunSummary:
         return d
 
 
+_PREPARED_LIMIT = 500
+
+
+@prepared
+def _lock(player_id):
+    return Player.objects.select_for_update().filter(pk=player_id).values_list("pk")
+
+
+@prepared
+def _lock_free(player_id):
+    return Player.objects.select_for_update(skip_locked=True).filter(pk=player_id).values_list("pk")
+
+
+@prepared
+def _pending_events(player_id):
+    return ActivityEvent.objects.filter(player_id=player_id, processed_at__isnull=True).order_by("at", "id")[:_PREPARED_LIMIT]
+
+
 def process_player(player_id: int, *, limit: Optional[int] = None, now: Optional[int] = None,
                    skip_if_locked: bool = False) -> Optional[PlayerResult]:
     """
@@ -100,13 +119,13 @@ def process_player(player_id: int, *, limit: Optional[int] = None, now: Optional
     now = game_clock.now() if now is None else now
     out = PlayerResult(player_id)
     with transaction.atomic():
-        locked = Player.objects.select_for_update(skip_locked=skip_if_locked).filter(pk=player_id).values_list("pk", flat=True).first()
+        locked = first(_lock_free(player_id) if skip_if_locked else _lock(player_id))
         if locked is None:
             if skip_if_locked and Player.objects.filter(pk=player_id).exists():
                 return None                                          # existe, mas está travado por outro
             return out                                               # jogador inexistente
-        pending = list(ActivityEvent.objects.filter(player_id=player_id, processed_at__isnull=True)
-                       .order_by("at", "id")[:limit])
+        pending = _pending_events(player_id)[:limit] if limit <= _PREPARED_LIMIT else list(
+            ActivityEvent.objects.filter(player_id=player_id, processed_at__isnull=True).order_by("at", "id")[:limit])
         for event in pending:
             try:
                 with transaction.atomic():
