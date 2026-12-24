@@ -5,9 +5,8 @@ ESTADO (sempre DERIVADO do registro monetário, nunca guardado): sem obrigação
 `DEFAULT` (inadimplente); há 3 dias → `INSOLVENT`; há 7 → `RECOVERY` (recuperação financeira: mesmas restrições da insolvência); há 30 →
 `BANKRUPTCY_DUE` (falência a decretar). No `ledger`, `Obligation` aberta JÁ É dívida vencida (24 §24.9); parcela futura não existe lá.
 
-RELÓGIO: o nascimento da obrigação vencida mais antiga ainda não quitada; pagamento parcial não o reinicia. Obrigação CANCELADA dentro do
-episódio continua contando: trocar uma dívida velha por outra nova (renegociar, substituir) não zera o prazo (§25.2, rolagem). Só a quitação
-integral encerra o episódio.
+RELÓGIO (D-10, GD 2026-12-24): a obrigação vencida mais antiga que AINDA EXISTE e não foi quitada; pagamento parcial não o reinicia. Dívida cancelada por erro ou perdoada
+deixa de contar, porque deixou de existir. Dívida trocada por outra (declarada ou reaberta com o mesmo credor e a mesma origem) passa a data dela à nova: `Obligation.overdue_since`.
 
 EPISÓDIO (`FinancialEpisode`): trilha pública de quando a empresa entrou em inadimplência e saiu; mantida pelo gancho de fim de operação do
 registro monetário, na mesma transação. Não é a fonte do estado (o estado sai das obrigações); serve à auditoria, ao histórico e à
@@ -48,7 +47,7 @@ from core.prepared import first, prepared
 
 from . import params
 from .constants import CompanyStatus, PositionKind, PositionStatus
-from .models import Company, FinancialEpisode, Position
+from .models import FinancialEpisode, OwnerPayRenunciation, Position
 
 HOOK = "companies_finance"
 _settling: contextvars.ContextVar[bool] = contextvars.ContextVar("companies_auto_settling", default=False)
@@ -107,7 +106,7 @@ def _account(company_id: int) -> Optional[Account]:
 
 @prepared
 def _open_since(account_id):
-    return Obligation.objects.filter(debtor_id=account_id, status=ObligationStatus.OPEN.value).order_by("created_at").values_list("created_at")[:1]
+    return Obligation.objects.filter(debtor_id=account_id, status=ObligationStatus.OPEN.value).order_by("overdue_since").values_list("overdue_since")[:1]
 
 
 @memo
@@ -119,11 +118,6 @@ def default_since(company_id: int) -> Optional[int]:
     since = first([at for at, in _open_since(account.pk)])
     if since is None:
         return None
-    episode = FinancialEpisode.objects.filter(company_id=company_id, ended_at__isnull=True).first()
-    if episode is not None:                                     # dívida trocada por outra não zera o prazo
-        swapped = Obligation.objects.filter(debtor=account, status=ObligationStatus.CANCELLED.value, cancelled_at__gte=episode.started_at) \
-            .aggregate(at=Min("created_at"))["at"]
-        since = since if swapped is None else min(since, swapped)
     return since
 
 
@@ -236,6 +230,8 @@ def potential_payroll(company_id: int, *, extra: Optional[Dict[str, Any]] = None
     calc = Calc("payroll_base", 0)
     rows = Position.objects.filter(company_id=company_id, status=PositionStatus.FILLED.value).order_by("id")
     for p in rows:
+        if p.kind == PositionKind.OWNER.value and OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=p.holder_id).exists():
+            continue                                         # renunciou à remuneração futura (D-11)
         calc.add(f"position:{p.pk}:{p.kind}", potential_daily_pay(p.holder_id, p.kind, p.salary))
     if extra is not None:
         calc.add(f"new_hire:{extra['kind']}", potential_daily_pay(extra["player"], extra["kind"], extra["salary"]))
@@ -288,12 +284,13 @@ def _on_ledger_operation(account_ids: FrozenSet[int], at: int) -> None:
     if not accounts:
         return
     since = {r["debtor_id"]: r["at"] for r in Obligation.objects.filter(debtor_id__in=accounts, status=ObligationStatus.OPEN.value)
-             .order_by().values("debtor_id").annotate(at=Min("created_at"))}
+             .order_by().values("debtor_id").annotate(at=Min("overdue_since"))}
     open_episodes = {e.company_id: e for e in FinancialEpisode.objects.filter(company_id__in=accounts.values(), ended_at__isnull=True)}
     for account_id, company_id in sorted(accounts.items()):
         episode = open_episodes.get(company_id)
         if account_id in since and episode is None:
-            FinancialEpisode.objects.create(company_id=company_id, started_at=since[account_id])
+            ended = FinancialEpisode.objects.filter(company_id=company_id).order_by("-ended_at").values_list("ended_at", flat=True).first()
+            FinancialEpisode.objects.create(company_id=company_id, started_at=max(since[account_id], ended or 0))        # o prazo é o da dívida; a trilha de episódios não se sobrepõe
         elif account_id not in since and episode is not None:
             episode.ended_at = at
             episode.save(update_fields=["ended_at"])

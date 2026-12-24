@@ -9,7 +9,7 @@ Travas: jogador(es) → empresa(s) em ordem crescente → oferta → estoque →
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from django.db import transaction
 from django.db.models import Sum
@@ -205,31 +205,39 @@ def buy_for_government(account_pk: int, offer_id: int, quantity: int, *, destina
 
 
 def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], now: int) -> ActionResult:
-    key, product = f"market_offer:{offer.pk}:sale:{offer.sales + 1}", offer.product.key
-    to_player, to_government = buyer["kind"] == "player", buyer["kind"] == "government"
-    payer = buyer["id"] if to_government else (ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])).pk
-    item = StockItem.objects.get(company_id=offer.company_id, product_id=offer.product_id)
-    quality = item.quality
+    key = f"market_offer:{offer.pk}:sale:{offer.sales + 1}"
     offer.remaining, offer.sales = offer.remaining - quantity, offer.sales + 1               # primeiro solta a reserva destas unidades; depois elas saem do estoque
     if offer.remaining == 0:
         offer.status, offer.closed_at = OfferStatus.SOLD_OUT.value, now
     offer.save(update_fields=["remaining", "sales", "status", "closed_at"])
-    paid = _step(ledger.post_taxed_payment(payer, companies.company_account(offer.company_id).pk, quantity * offer.unit_price_cents, nature=Nature.SALE,
-                                           tax_rate=legal.sales_tax_rate(), key=key, reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now, operation="market_sale"))
-    common = dict(key=f"{key}:out", reference_kind=REFERENCE_KIND, reference_id=offer.pk, at=now)
+    done = deliver(offer.company_id, offer.product, quantity, offer.unit_price_cents, buyer, key=key, reference=(REFERENCE_KIND, offer.pk), actor=actor_id, now=now)
+    return ActionResult(True, "OK", {"offer": offer.pk, **done, "remaining": offer.remaining})
+
+
+def deliver(seller_id: int, product, quantity: int, unit_price: int, buyer: Dict[str, Any], *, key: str, reference: tuple, actor: Optional[int], now: int, uses=()) -> Dict[str, Any]:
+    """
+    A troca, para oferta e para ordem de compra: pagamento com o imposto do vendedor, saída do estoque (com capacidade de venda, no Varejo), entrada no destino e registro no
+    histórico. Quem chama já travou as partes e está numa transação; qualquer recusa desfaz tudo (`_Undo`).
+    """
+    to_player, to_government = buyer["kind"] == "player", buyer["kind"] == "government"
+    payer = buyer["id"] if to_government else (ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])).pk
+    quality = StockItem.objects.get(company_id=seller_id, product_id=product.pk).quality
+    kind, ref = reference
+    paid = _step(ledger.post_taxed_payment(payer, companies.company_account(seller_id).pk, quantity * unit_price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
+                                           reference_kind=kind, reference_id=ref, at=now, operation="market_sale", uses=uses))
+    common = dict(key=f"{key}:out", reference_kind=kind, reference_id=ref, at=now)
     if to_government:
-        _step(retail.fulfill_sale(offer.company_id, product, quantity, destination=buyer["destination"], **common))
+        _step(retail.fulfill_sale(seller_id, product.key, quantity, destination=buyer["destination"], **common))
     elif to_player:
-        _step(retail.fulfill_sale(offer.company_id, product, quantity, destination=f"player:{buyer['id']}", actor=actor_id, **common))
-        _step(inventory.credit(buyer["id"], product, quantity, operation=Operation.PURCHASE, origin=f"company:{offer.company_id}", key=f"{key}:in", reference_kind=REFERENCE_KIND, reference_id=offer.pk))
+        _step(retail.fulfill_sale(seller_id, product.key, quantity, destination=f"player:{buyer['id']}", actor=actor, **common))
+        _step(inventory.credit(buyer["id"], product.key, quantity, operation=Operation.PURCHASE, origin=f"company:{seller_id}", key=f"{key}:in", reference_kind=kind, reference_id=ref))
     else:
-        _step(stock.debit_stock(offer.company_id, product, quantity, operation=StockOperation.SALE, destination=f"company:{buyer['id']}", **common))
-        _step(stock.credit_stock(buyer["id"], product, quantity, operation=StockOperation.PURCHASE, origin=f"company:{offer.company_id}", quality=quality,
+        _step(stock.debit_stock(seller_id, product.key, quantity, operation=StockOperation.SALE, destination=f"company:{buyer['id']}", **common))
+        _step(stock.credit_stock(buyer["id"], product.key, quantity, operation=StockOperation.PURCHASE, origin=f"company:{seller_id}", quality=quality,
                                  **{**common, "key": f"{key}:in"}))
-    _step(recording.record_sale(product_key=product, quantity=quantity, unit_price_cents=offer.unit_price_cents, buyer_kind=buyer["kind"], buyer_id=buyer["id"],
-                                seller_kind="company", seller_id=offer.company_id, channel=(Channel.RETAIL if to_player or to_government else Channel.INTER_COMPANY).value, ledger_key=key))
-    return ActionResult(True, "OK", {"offer": offer.pk, "product": product, "quantity": quantity, "total_cents": quantity * offer.unit_price_cents, "tax_cents": paid.detail["tax"],
-                                     "seller_received_cents": paid.detail["net"], "remaining": offer.remaining, "ledger_key": key})
+    _step(recording.record_sale(product_key=product.key, quantity=quantity, unit_price_cents=unit_price, buyer_kind=buyer["kind"], buyer_id=buyer["id"], seller_kind="company",
+                                seller_id=seller_id, channel=(Channel.RETAIL if to_player or to_government else Channel.INTER_COMPANY).value, ledger_key=key))
+    return {"product": product.key, "quantity": quantity, "total_cents": quantity * unit_price, "tax_cents": paid.detail["tax"], "seller_received_cents": paid.detail["net"], "ledger_key": key}
 
 
 # --- integração ---------------------------------------------------------------------------------------------------------------------------

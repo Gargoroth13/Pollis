@@ -19,6 +19,14 @@ class Channel(str, enum.Enum):
     LIQUIDATION = "liquidation"          # leilão de empresa falida (25 F1/F2)
 
 
+class OrderStatus(str, enum.Enum):
+    """Ordem de compra (P1.05c)."""
+    OPEN = "open"
+    FILLED = "filled"
+    CANCELLED = "cancelled"
+    RELEASED = "released"           # falência do comprador
+
+
 class PartyKind(str, enum.Enum):
     PLAYER = "player"
     COMPANY = "company"

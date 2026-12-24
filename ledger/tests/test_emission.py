@@ -202,7 +202,7 @@ class GrantValidationTests(EmissionTestCase):
     def test_production_role_map_is_closed_to_the_documented_roles(self):
         from ledger import constants
         self.assertEqual(set(constants.GRANT_ROLE_KINDS) - {"test_any"},
-                         {"player", "union", "state", "municipality", "militia_bank"})
+                         {"player", "union", "state", "municipality", "militia_bank", "matrix_company", "industrial_company", "retail_company"})
 
     def test_a_grant_cannot_be_reversed(self):
         self.scenario()

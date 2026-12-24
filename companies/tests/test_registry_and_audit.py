@@ -72,9 +72,10 @@ class AuditTests(CompanyTestCase):
         expected |= {"production.producing_types", "production.units_per_work_base", "production.skill_per_level",
                      "production.specialization_per_point", "production.curve", "stock.capacity_per_star",
                      "quality.cap_per_star", "production.setup_seconds", "production.cooldown_seconds",
-                     "production.change_cost_cents", "support.engineer_bonus_per_work", "support.lawyer_reduction_per_work",
+                     "production.change_fee_rate", "support.engineer_bonus_per_work", "support.lawyer_reduction_per_work",
                      "support.limit_per_star", "support.lawyer_specialization_key",
                      "retail.sales_capacity_per_work", "retail.sales_specialization_key"}
+        expected |= {f"upgrade_cost_rate.{n}" for n in params.UPGRADE_COST_RATE}
         expected |= {f"construction.{k}" for k in params.CONSTRUCTION_PROJECTS}
         expected |= {"construction.consumes_materials", "construction.materials_per_work"}
         expected |= {"administration.capacity_per_star", "finance.insolvency_after_seconds", "finance.recovery_after_seconds",

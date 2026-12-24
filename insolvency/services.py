@@ -40,12 +40,13 @@ from geography.models import Lot
 from history import news
 from ledger import obligations
 from ledger import services as ledger
-from ledger.constants import Nature
+from ledger.constants import CancelKind, Nature
 from ledger.models import Account
-from market import recording, stats
+from market import recording
+from market.reference import valid_reference
 from players.models import Player
 from players.services import ActionResult
-from properties import services as properties
+from properties import services as properties, valuation
 from properties.common import account, authority, lock, parse_party, positive
 from properties.constants import OwnerKind
 
@@ -102,9 +103,9 @@ def founder_check(player_id: int, now: int) -> Optional[ActionResult]:
 # --- 1. decretar -----------------------------------------------------------------------------------------------------------------
 
 def _reference_of_product(product, quantity: int, now: int) -> Tuple[int, str]:
-    average = stats.avg_price_24h(product.pk, now)
-    if average.value is not None:
-        return max(1, int((Decimal(average.value) * quantity).to_integral_value(rounding=ROUND_CEILING))), "market_24h"
+    average, _why = valid_reference(product.pk, now)                    # só vendas entre partes não relacionadas, e em número bastante (D-12)
+    if average is not None:
+        return max(1, int((average * quantity).to_integral_value(rounding=ROUND_CEILING))), "market_24h"
     if product.base_price is None:
         raise ValueError(f"produto sem preço-base nem mercado: {product.key} (UNSPECIFIED_DESIGN_VALUE)")
     return max(1, int((Decimal(product.base_price) * 100 * quantity).to_integral_value(rounding=ROUND_CEILING))), "base_price"
@@ -162,11 +163,9 @@ def decree(company_id: int, now: int) -> Optional[Bankruptcy]:
             LiquidationLot.objects.create(bankruptcy=bankruptcy, kind=AssetKind.STOCK.value, product=item.product, quantity=item.quantity,
                                           reference_cents=reference, reference_source=source, min_bid_cents=_min_bid(reference, 0), ends_at=ends)
         for land_id in released["lots"]:
-            reference = properties.last_paid_price(land_id)
-            if reference is None:
-                raise ValueError(f"lote {land_id} da empresa {company_id} sem preço de aquisição (UNSPECIFIED_DESIGN_VALUE)")
+            reference, source, _why = valuation.value_of(land_id, now)         # mercado válido ou avaliação do terreno com o que há nele; nunca o último preço pago
             LiquidationLot.objects.create(bankruptcy=bankruptcy, kind=AssetKind.PROPERTY.value, land_id=land_id, reference_cents=reference,
-                                          reference_source="last_paid_price", min_bid_cents=_min_bid(reference, 0), ends_at=ends)
+                                          reference_source=source, min_bid_cents=_min_bid(reference, 0), ends_at=ends)
         news.company_bankrupt(company_id, company.name, company.stars, now)                    # 12 §12.5: só vira notícia global a de 5★
     return bankruptcy
 
@@ -365,7 +364,7 @@ def conclude(bankruptcy_id: int, now: int) -> bool:
             left = obligations.remaining(ob)
             kind, entity = owners[ob.creditor_id]
             CreditorLoss.objects.create(bankruptcy=b, obligation_id=ob.pk, creditor_kind=kind, creditor_id=entity, nature=ob.nature, amount=left)
-            done = obligations.cancel_obligation(ob.pk, f"bankruptcy:{b.pk}", at=now)
+            done = obligations.cancel_obligation(ob.pk, f"bankruptcy:{b.pk}", at=now, kind=CancelKind.BANKRUPTCY)
             if not done.ok:
                 raise RuntimeError(f"encerramento da obrigação {ob.pk}: {done.code} {done.detail}")
             b.losses += left

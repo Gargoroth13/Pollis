@@ -75,6 +75,8 @@ class Nature(str, enum.Enum):
     TRAVEL_FEE = "travel_fee"
     MAIL_FEE = "mail_fee"
     COMPANY_FOUNDING = "company_founding"
+    COMPANY_UPGRADE = "company_upgrade"                      # D-01 (GD 2026-12-24): empresa → União
+    PRODUCTION_CHANGE_FEE = "production_change_fee"          # D-03 (GD 2026-12-24): empresa → destino ainda não definido (P-01)
     AUCTION_PAYMENT = "auction_payment"
     TREATMENT = "treatment"
     # milícia e campanhas (destino: sumidouro)
@@ -110,6 +112,14 @@ class ObligationStatus(str, enum.Enum):
     OPEN = "open"
     PAID = "paid"
     CANCELLED = "cancelled"
+
+
+class CancelKind(str, enum.Enum):
+    """Por que uma obrigação deixou de existir sem ser paga (25, complemento D-10): decide se o relógio da inadimplência a esquece."""
+    CORRECTION = "correction"        # nunca foi devida (erro, estorno administrativo): o relógio a esquece
+    FORGIVENESS = "forgiveness"      # o credor abriu mão: a dívida acabou de verdade
+    SUBSTITUTION = "substitution"    # virou outra obrigação: a nova herda a data de vencimento da antiga
+    BANKRUPTCY = "bankruptcy"        # perda do credor no encerramento da liquidação
 
 
 class Policy(str, enum.Enum):

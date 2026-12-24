@@ -15,7 +15,7 @@ DISCOUNT = 0.9                      # peso do futuro: permite valorizar investim
 LEARNING_RATE = 0.05
 WEIGHT_LIMIT = 50.0                 # trava numérica contra divergência
 ID_KEYS = frozenset({"bond", "government", "id", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
-                     "recipient", "school", "offer", "buyer", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
+                     "recipient", "school", "offer", "order", "buyer", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
                      "from", "to"})        # identificam alguém ou alguma coisa: o modelo compartilhado não aprende preferência por pessoa
 
 Features = Dict[str, float]

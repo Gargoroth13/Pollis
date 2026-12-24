@@ -71,6 +71,8 @@ ACTION_NAMES = {
     "adopt_suggestion": "Formalizar sugestão como proposta",
     "dismiss_suggestion": "Descartar sugestão",
     "distribute_profit": "Distribuir lucro da empresa",
+    "create_order": "Publicar ordem de compra", "cancel_order": "Cancelar ordem de compra", "fill_order": "Atender ordem de compra",
+    "upgrade_company": "Melhorar a empresa (próxima estrela)", "renounce_owner_pay": "Renunciar ao próprio salário futuro de Dono",
     "bid_liquidation": "Dar lance em ativo de empresa falida",
     "register_candidacy": "Candidatar-se a cargo público",
     "vote": "Votar",

@@ -32,7 +32,7 @@ from ledger import services as ledger
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import search
+from market import orders, search
 from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
@@ -147,6 +147,12 @@ def _profit(v):
     return [{"company": c.pk, "amount_cents": a} for c in v.companies for a in _share(int(profit.distributable(c.pk).value), 50, 100)]
 
 
+@_for("upgrade_company")
+@_for("renounce_owner_pay")
+def _own_company(v):
+    return [{"company": c.pk} for c in v.companies]
+
+
 @_for("open_position")
 def _open_position(v):
     out = []
@@ -235,6 +241,54 @@ def _create_offer(v):
 @_for("cancel_offer")
 def _cancel_offer(v):
     return [{"offer": o} for o in Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
+
+
+def _wanted(v) -> List[Dict[str, Any]]:
+    """O que o jogador e as empresas dele podem encomendar: comida para si; insumos da receita ou mercadoria para a empresa."""
+    out = [({"kind": "player", "id": v.player_id}, key, v.money) for key in _foods()]
+    for c in v.companies:
+        if c.type == CompanyType.RETAIL.value:
+            keys = _foods()
+        else:
+            line = production.line_of(c.pk)
+            recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
+            keys = [i.key for i in recipe.inputs] if recipe is not None else []
+        out += [({"kind": "company", "id": c.pk}, key, v.cash(c)) for key in keys]
+    return out
+
+
+def _foods() -> List[str]:
+    return sorted(Product.objects.filter(food__nutrition_amount__gt=0, base_price__isnull=False).values_list("key", flat=True))
+
+
+@_for("create_order")
+def _create_order(v):
+    """Encomenda perto do preço-base público, sem repetir o que já está encomendado."""
+    already = {(o.buyer_kind, o.buyer_id, o.product.key) for o in (*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies]))}
+    out = []
+    for buyer, key, cash in v.pick(_wanted(v)):
+        price = max(1, int(catalog.base_price_of(key) * v.rng.choice((50, 70, 90, 110))))
+        units = min(8 if buyer["kind"] == "player" else 50, cash // (2 * price))
+        if units > 0 and (buyer["kind"], buyer["id"], key) not in already:
+            out.append({"buyer": buyer, "product": key, "quantity": units, "unit_price_cents": price})
+    return out
+
+
+@_for("cancel_order")
+def _cancel_order(v):
+    return [{"order": o.pk} for o in (*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies]))]
+
+
+@_for("fill_order")
+def _fill_order(v):
+    """Pedidos que a própria empresa consegue atender com o estoque livre de agora, do que paga mais para o que paga menos."""
+    out = []
+    for c in v.companies:
+        free = {i.product.key: i.quantity - stock.reserved_of(c.pk, i.product_id) for i in StockItem.objects.filter(company=c).select_related("product")}
+        have = [k for k, n in free.items() if n > 0]
+        rows = orders.listing(buyer_kind="player" if c.type == CompanyType.RETAIL.value else "company", products=have, exclude_companies=[c.pk], limit=MAX_CANDIDATES) if have else []
+        out += [{"order": r["order"], "company": c.pk, "quantity": min(r["remaining"], free[r["product"]])} for r in rows]
+    return out
 
 
 @_for("buy_offer")

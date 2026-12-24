@@ -18,6 +18,7 @@ from .constants import CompanyType, PositionKind
 
 SOURCE = "GD 2026-10-14 Q3 [PROV]"
 
+UPGRADE_COST_RATE = {2: Decimal("0.5"), 3: Decimal(1), 4: Decimal(2), 5: Decimal(4)}      # D-01 (GD 2026-12-24) [PROV]: fração do custo de fundação para CHEGAR à estrela
 INITIAL_STARS = 1        # estrela de uma empresa recém-fundada (02 §14; GD 2026-10-19: 1★ [PROV])
 
 # --- salário (01 §1.7; 11 §11.1.0) -------------------------------------------------------------------------------------
@@ -61,7 +62,8 @@ STOCK_CAPACITY_PER_STAR = {n: 500 * n for n in STARS}      # 02 §11.1, §22: un
 QUALITY_CAP_PER_STAR = {n: Decimal(100 * n) for n in STARS}    # 02 §8, §18: teto de qualidade, na escala dos níveis de skill
 SETUP_SECONDS = 6 * 3600                         # 02 §5.3: setup "significativamente menor que o cooldown"
 COOLDOWN_SECONDS = 7 * 86_400                    # 02 §5.3: "aproximadamente uma semana"
-PRODUCTION_CHANGE_COST_CENTS = 0                 # 02 §5.3: "custo fixo"; natureza/destino do dinheiro não definidos no 24 (GAP)
+PRODUCTION_CHANGE_FEE_RATE = Decimal("0.01")     # D-03 (GD 2026-12-24) [PROV]: 1% do custo de fundação por troca efetiva de produto
+PRODUCTION_CHANGE_FEE_RECIPIENT = None           # P-01: o destino não foi definido; sem destino, a taxa NÃO é cobrada (NULL ≠ União)
 
 
 # --- cargos de suporte (02 §9, §22) `[PROV]` ------------------------------------------------------------------------------------
@@ -136,7 +138,8 @@ class ProvisionalRow:
 
 
 def provisional_table() -> List[ProvisionalRow]:
-    rows = [ProvisionalRow("companies", "initial_stars", str(INITIAL_STARS),
+    rows = [*(ProvisionalRow("companies", f"upgrade_cost_rate.{n}", str(r), "fração do custo de fundação para chegar à estrela (D-01)", "GD 2026-12-24 [PROV]") for n, r in UPGRADE_COST_RATE.items()),
+            ProvisionalRow("companies", "initial_stars", str(INITIAL_STARS),
                            "estrela inicial; progressão por melhorias pagas pelo caixa (02 §25.1; proposta em 02a)", SOURCE)]
     rows.append(ProvisionalRow("companies", "min_wage_per_day_cents", str(MIN_WAGE_PER_DAY_CENTS),
                                "W: padrão da lei de salário mínimo (11 §11.1) até o sistema de leis existir", "11 §11.1 padrão"))
@@ -157,7 +160,7 @@ def provisional_table() -> List[ProvisionalRow]:
              "teto de qualidade por estrela (02 §8, §18)"),
             ("production.setup_seconds", str(SETUP_SECONDS), "setup ao trocar de produto (02 §5.3)"),
             ("production.cooldown_seconds", str(COOLDOWN_SECONDS), "cooldown entre trocas (02 §5.3)"),
-            ("production.change_cost_cents", str(PRODUCTION_CHANGE_COST_CENTS), "custo fixo da troca (02 §5.3); > 0 exige natureza no 24")):
+            ("production.change_fee_rate", str(PRODUCTION_CHANGE_FEE_RATE), "taxa por troca efetiva de produto, sobre o custo de fundação (D-03); não cobrada sem destino (P-01)")):
         rows.append(ProvisionalRow("companies", name, value, rule, SOURCE))
     for name, value, rule in (
             ("support.engineer_bonus_per_work", str(ENGINEER_BONUS_PER_WORK), "bônus diário de produção por trabalho de Engenheiro (02 §9.1)"),

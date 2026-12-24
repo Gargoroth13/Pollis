@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 from django.test import override_settings
 
 from companies import construction
+from companies.tests.stocking import put_stars
 from geography import zoning
 from geography.constants import Category, Occupation
 from geography.models import Lot
@@ -89,7 +90,7 @@ class MixedZoningTests(UseBase):
 
     def test_the_construction_company_builds_the_commercial_building_only_after_the_change(self):
         from companies.models import Company
-        Company.objects.filter(pk=self.build).update(stars=2)
+        put_stars(self.build, 2)
         lot = self.own(self.lot("residential", 3), self.build)
         self.assertEqual(construction.start_construction(self.boss.pk, self.build, "commercial_1", lot.pk).code, "LOT_USE_NOT_DESIGNATED")
         self.assertTrue(self.ask("commercial", lot=lot, owner=self.company_ref(self.build)).ok)

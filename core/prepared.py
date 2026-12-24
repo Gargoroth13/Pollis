@@ -22,7 +22,7 @@ from typing import Any, Callable, List
 from django.db import connections
 from django.db.models.query import ModelIterable, ValuesListIterable, get_related_populators
 
-_INT_MARK = 7_310_000_000_000
+_INT_MARK = 2_100_000_000          # cabe num inteiro de 32 bits: acima disso o Django descarta a comparação com um IntegerField como impossível
 
 
 class NotPreparable(TypeError):

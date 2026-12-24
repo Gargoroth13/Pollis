@@ -275,6 +275,7 @@ def location_view(company_id: int) -> Optional[Dict[str, Any]]:
 
 
 def register() -> None:
+    gates.register_stars_gate("properties", stars_allowed)               # 10 §16: a estrela pretendida pede o prédio dela
     gates.register_operation_gate(PROVIDER_NAME, operation_gate)
     production.register_site_provider(PROVIDER_NAME, terrain_categories)
     production.register_site_product_provider(PROVIDER_NAME, terrain_products)

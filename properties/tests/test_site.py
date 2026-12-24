@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from companies import construction, params as company_params
 from companies.models import ConstructionJob
+from companies.tests.stocking import put_stars
 from geography import zoning
 from geography.models import Lot
 from players import registry
@@ -162,7 +163,7 @@ class CompletionTests(SiteBase):
     def test_each_project_creates_the_building_of_its_type(self):
         from companies.models import Company
         self.audit_companies_at_end = False                  # `finish(shortcut=True)` adianta o progresso direto no banco (de propósito)
-        Company.objects.filter(pk=self.build).update(stars=5)
+        put_stars(self.build, 5)
         used = {}
         for key, kind in params.BUILDING_TYPES.items():
             if key in ("commercial_2", "commercial_4"):

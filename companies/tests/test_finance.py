@@ -11,7 +11,7 @@ from companies.models import FinancialEpisode, OwnerPayrollSuspension, Position
 from ledger import obligations
 from ledger import services as ledger
 from ledger.audit import ledger_metrics
-from ledger.constants import Nature
+from ledger.constants import CancelKind, Nature
 from ledger.models import Obligation
 from players import registry
 from players.services import sync_player
@@ -102,11 +102,41 @@ class StateTests(FinanceBase):
         start = self.clk.now()
         old = self.owe(5_000)
         self.clk.advance(days=2)
-        self.owe(5_000)
-        self.assertTrue(obligations.cancel_obligation(old.pk, "renegociada").ok)
+        new = self.owe(5_000)
+        self.assertTrue(obligations.cancel_obligation(old.pk, "renegociada", kind=CancelKind.SUBSTITUTION, replaced_by=new.pk).ok)
         self.assertEqual(finance.default_since(self.firm), start)
         self.clk.advance(days=1)
         self.assertIs(finance.state_of(self.firm), S.INSOLVENT)
+
+    def test_a_debt_cancelled_by_mistake_leaves_no_trace_in_the_clock(self):
+        self.drain()
+        wrong = self.owe(5_000)
+        self.clk.advance(days=2)
+        later = self.clk.now()
+        self.owe(100)
+        self.assertTrue(obligations.cancel_obligation(wrong.pk, "lançada em duplicidade").ok)
+        self.assertEqual(finance.default_since(self.firm), later)                  # vale a mais antiga que ainda existe
+        self.assertIs(finance.state_of(self.firm), S.DEFAULT)
+
+    def test_reopening_the_same_debt_after_forgiving_it_is_a_disguised_rollover(self):
+        self.drain()
+        start = self.clk.now()
+        def debt(key):
+            return obligations.open_obligation(self.firm_account().pk, ledger.player_account(self.third.pk).pk, 700, Nature.RENT, key=key, reference_kind="rent", reference_id="42").detail["obligation_id"]
+        old = debt("a")
+        self.clk.advance(days=3)
+        self.assertTrue(obligations.cancel_obligation(old, "acordo", kind=CancelKind.FORGIVENESS).ok)
+        self.assertIs(finance.state_of(self.firm), S.REGULAR)
+        debt("b")
+        self.assertEqual(finance.default_since(self.firm), start)
+        self.assertIs(finance.state_of(self.firm), S.INSOLVENT)
+
+    def test_a_substitution_must_name_the_new_debt_of_the_same_debtor(self):
+        self.drain()
+        old = self.owe(500)
+        self.assertEqual(obligations.cancel_obligation(old.pk, "x", kind=CancelKind.SUBSTITUTION).code, "REPLACEMENT_REQUIRED")
+        self.assertEqual(obligations.cancel_obligation(old.pk, "x", replaced_by=old.pk).code, "REPLACEMENT_NOT_ALLOWED")
+        self.assertEqual(obligations.cancel_obligation(old.pk, "x", kind=CancelKind.SUBSTITUTION, replaced_by=old.pk).code, "REPLACEMENT_INVALID")
 
     def test_a_debt_cancelled_before_the_current_episode_does_not_count(self):
         self.drain()

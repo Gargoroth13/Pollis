@@ -24,6 +24,7 @@ from catalog.models import Product
 from companies import construction, jobs, params, payroll, production, retail, services, stock, support
 from companies.audit import audit_companies
 from companies.constants import StockOperation
+from companies.tests.stocking import put_stars
 from companies.models import (Company, Position, ProductionLine, SalesCapacityUse, StockItem, StockMovement, SupportWork, WorkWage)
 from core import clock as _clock, ticks
 from core.models import WorldClock
@@ -648,7 +649,7 @@ class StockConcurrencyTests(TransactionTestCase):
 
     def test_simultaneous_support_workers_cannot_both_take_the_last_daily_slot(self):
         """REGRESSÃO A-02 sob concorrência: o limite diário é conferido de novo SOB o lock da empresa."""
-        Company.objects.filter(pk=self.firm).update(stars=2)
+        put_stars(self.firm, 2)
         first, first_pos = self._hire_support("engineer", "se0")
         self.refill(first)
         self.assertTrue(registry.execute_action(first.pk, "work", None).ok)               # 1 vaga usada de 2

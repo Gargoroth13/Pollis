@@ -5,6 +5,7 @@ from django.db import IntegrityError, transaction
 
 from companies import gates, production
 from companies.models import Company, ProductionLine
+from companies.tests.stocking import put_stars
 from geography.constants import Occupation
 from geography.models import Lot
 from properties import params, services, sites
@@ -31,7 +32,7 @@ class BuildingLocationBase(SitesBase):
         return lot
 
     def stars(self, company, n):
-        Company.objects.filter(pk=company).update(stars=n)
+        put_stars(company, n)
 
 
 class CommercialLevelTests(BuildingLocationBase):
@@ -190,7 +191,7 @@ class OperationGateTests(BuildingLocationBase):
         lot = self.building_for(company, "commercial_2")
         self.assertTrue(self.locate(company, lot).ok)
         self.assertEqual(retail_ops.sale_refusal(company, "zzz", 1).code, "UNKNOWN_PRODUCT")           # passou da porta
-        Company.objects.filter(pk=company).update(stars=3)                                              # subiu de estrela: o prédio não segura
+        put_stars(company, 3)                                              # subiu de estrela: o prédio não segura
         self.assertEqual(retail_ops.sale_refusal(company, "zzz", 1).code, "BUILDING_LEVEL_TOO_LOW")
 
     def test_industrial_work_is_blocked_without_the_building(self):
@@ -222,6 +223,7 @@ class AuditBuildingTests(BuildingLocationBase):
         lot = self.building_for(retail, "commercial_1")
         self.assertTrue(self.locate(retail, lot).ok)
         self.assertEqual(self.audit_codes(), set())
+        self.audit_companies_at_end = False                                                             # aqui a estrela sobe e desce à mão
         self.stars(retail, 4)                                                                           # estrela subiu sem o prédio acompanhar (P1.04f usaria stars_allowed)
         self.assertIn("LOCATED_COMPANY_BUILDING_LEVEL_TOO_LOW", self.audit_codes())
         self.stars(retail, 1)

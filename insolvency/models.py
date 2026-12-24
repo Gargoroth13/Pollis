@@ -59,7 +59,7 @@ class LiquidationLot(models.Model):
     quantity = models.PositiveBigIntegerField(null=True, blank=True)
     land = models.ForeignKey("geography.Lot", null=True, blank=True, on_delete=models.PROTECT, related_name="liquidations")
     reference_cents = models.BigIntegerField()                      # valor de referência do conjunto (F1/F2), congelado na decretação
-    reference_source = models.CharField(max_length=20)              # market_24h | base_price | last_paid_price
+    reference_source = models.CharField(max_length=20)              # market_24h | base_price | property_market | property_parametric
     status = models.CharField(max_length=8, choices=_choices(LotStatus), default=LotStatus.OPEN.value)
     tranche = models.PositiveSmallIntegerField(default=0)
     min_bid_cents = models.BigIntegerField()

@@ -7,6 +7,8 @@ from companies import jobs, params, payroll, production, services, stock
 from companies.audit import audit_companies
 from companies.constants import CompanyType, StockOperation
 from companies.models import Company, ProductionChange, ProductionLine, StockItem, StockMovement, WorkWage
+from companies.tests.stocking import put_stars
+from core import experimental
 from players import registry
 from players.tests.base import T0
 from skills.services import get_levels, get_skill_snapshot
@@ -36,7 +38,7 @@ class ProductionBase(WageBase):
         return res.detail["hooks"][production.ACTION_HOOK]
 
     def set_stars(self, stars, company=None):
-        Company.objects.filter(pk=company or self.firm).update(stars=stars)
+        put_stars(company or self.firm, stars)
 
 
 class SelectionTests(ProductionBase):
@@ -106,12 +108,11 @@ class SelectionTests(ProductionBase):
                           for c in ProductionChange.objects.filter(company_id=self.firm)],
                          [(1, None, "flour"), (2, "flour", "cheese"), (3, "cheese", "flour")])
 
-    def test_a_fixed_cost_above_zero_is_refused_until_the_design_defines_nature_and_destination(self):
-        with mock.patch.object(params, "PRODUCTION_CHANGE_COST_CENTS", 100):
-            self.assertRefused(production.set_production(self.boss.pk, self.firm, "cheese"), "PRODUCTION_CHANGE_COST_UNDEFINED")
+    def test_the_first_choice_is_never_a_change_even_when_changes_are_charged(self):
+        with experimental.experiment({production.FEE_PARAM: "union"}):
             fresh = self.found(self.boss, "industrial", "Nova", 0)
-            self.assertTrue(production.set_production(self.boss.pk, fresh, "flour").ok)        # a 1ª escolha não é troca
-        self.assertEqual(ProductionLine.objects.get(company_id=self.firm).product.key, "flour")
+            self.assertTrue(production.set_production(self.boss.pk, fresh, "flour").ok)
+        self.assertEqual(ProductionChange.objects.get(company_id=fresh).cost, 0)
 
     def test_the_owner_sees_what_each_product_would_need(self):
         rows = {r["product"]: r for r in production.producible_products(self.firm)}

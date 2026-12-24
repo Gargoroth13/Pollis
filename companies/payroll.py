@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from django.db import transaction
 
-from core import ticks
+from core import clock as game_clock, ticks
 from core.timeline import Tick, TickKind
 from ledger import obligations, remuneration
 from ledger import services as ledger
@@ -34,12 +34,13 @@ from ledger.money import competence_day_of
 from players.actions import Action
 from players.hooks import ActionHookContext, ActionHookRefusal, ActivityContext, register_action_hook, register_activity_provider
 from players.models import Player
+from players.services import ActionResult
 from skills.constants import Skill
 
 from . import finance, legal
 from .constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
 from .jobs import current_job, relevant_skill
-from .models import Company, OwnerPayrollSuspension, Position, WorkWage
+from .models import Company, OwnerPayRenunciation, OwnerPayrollSuspension, Position, WorkWage
 from .services import company_account
 
 WAGE_HOOK = "companies_work_wage"
@@ -152,6 +153,50 @@ def _lock_for_payroll(day: int, owner_by_company: Dict[int, int], debt_companies
     return {a.pk: a for a in Account.objects.select_for_update().filter(pk__in=sorted(ids)).order_by("pk")}
 
 
+def renunciation_refusal(player_id: int, company_id: Any) -> Optional[ActionResult]:
+    if not _company_id_ok(company_id):
+        return ActionResult(False, "INVALID_PARAMS", {"company": repr(company_id)[:40]})
+    if not Company.objects.filter(pk=company_id).exists():
+        return ActionResult(False, "COMPANY_NOT_FOUND", {"company": company_id})
+    position = Position.objects.filter(company_id=company_id, kind=PositionKind.OWNER.value, holder_id=player_id, company__status=CompanyStatus.OPERATING.value).first()
+    if position is None:
+        return ActionResult(False, "NOT_OWNER", {"company": company_id})
+    if position.salary == 0:
+        return ActionResult(False, "NO_OWNER_SALARY", {"company": company_id})
+    if OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=player_id).exists():
+        return ActionResult(False, "ALREADY_RENOUNCED", {"company": company_id})
+    return None
+
+
+def _company_id_ok(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < 2 ** 63
+
+
+def has_renounced(company_id: int, player_id: int) -> bool:
+    return OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=player_id).exists()
+
+
+def renounce_owner_pay(player_id: int, company_id: Any) -> ActionResult:
+    """
+    O Dono abre mão da própria remuneração FUTURA nesta empresa (D-11). Não toca em dívida já nascida, nem na de outros funcionários, nem na fila de credores, nem no lucro.
+    Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, COMPANY_NOT_FOUND, NOT_OWNER, NO_OWNER_SALARY, ALREADY_RENOUNCED.
+    """
+    with transaction.atomic():
+        if not list(Player.objects.select_for_update().filter(pk=player_id)):
+            return ActionResult(False, "PLAYER_NOT_FOUND", {"player": player_id})
+        if _company_id_ok(company_id):
+            list(Company.objects.select_for_update().filter(pk=company_id))
+        refusal = renunciation_refusal(player_id, company_id)
+        if refusal is not None:
+            return refusal
+        now = game_clock.now()
+        position = Position.objects.get(company_id=company_id, kind=PositionKind.OWNER.value)
+        OwnerPayRenunciation.objects.create(company_id=company_id, player_id=player_id, salary_then=position.salary, at=now)
+        owed = Obligation.objects.filter(debtor=company_account(company_id), creditor__owner_id=player_id, creditor__kind=AccountKind.PLAYER.value, nature=Nature.OWNER_SALARY.value,
+                                         status=ObligationStatus.OPEN.value)
+        return ActionResult(True, "OK", {"company": company_id, "salary_per_day": position.salary, "still_owed": sum(o.amount_due - o.amount_paid for o in owed)})
+
+
 def run_daily_payroll(at: int) -> Dict[str, Any]:
     """
     Folha do dia que abre em `at` (tick diário do mundo): 1) cada empresa com obrigações abertas quita o que o caixa permite
@@ -177,7 +222,10 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
             if result is not None and result["paid"]:
                 settled.append({"company": company_id, "total_gross": result["total_gross"]})
         keys = []
+        renounced = set(OwnerPayRenunciation.objects.filter(at__lt=at).values_list("company_id", "player_id"))
         for company_id, holder_id, salary in owners:
+            if (company_id, holder_id) in renounced:         # D-11: a renúncia impede obrigações NOVAS; as que já nasceram seguem devidas
+                continue
             state = finance.state_of(company_id, at)
             if state in finance.SUSPENDED_STATES:            # insolvente: nenhuma nova obrigação salarial, nem a do Dono (25 §25.2-25.3)
                 OwnerPayrollSuspension.objects.get_or_create(company_id=company_id, competence_day=day, defaults={"state": state.value, "at": at})

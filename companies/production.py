@@ -16,8 +16,8 @@ Produção empresarial (design/02 §5-8, §13, §18-20; 22 como fonte de produto
     escolher produto de Matriz é recusado (`MATRIX_SITE_UNDEFINED`); terreno sem tipo definido para a categoria: `TERRAIN_TYPE_UNDEFINED`;
     produto fora dos recursos do lote: `PRODUCT_NOT_IN_TERRAIN`. O Trabalho da Matriz também confere o terreno (`COMPANY_SITE_INVALID`).
     Nada é inventado.
-  - **Troca com custo**: o §5.3 diz "custo fixo", mas o `24` não tem natureza nem destino para esse dinheiro: o valor `[PROV]` é
-    0 e qualquer valor > 0 é recusado (`PRODUCTION_CHANGE_COST_UNDEFINED`) até o GD definir (CHANGELOG_DEV, 2026-10-20).
+  - **Troca com custo** (§5.3; D-03 do GD, 2026-12-24): 1% do custo de fundação `[PROV]`, natureza `PRODUCTION_CHANGE_FEE`, só na troca EFETIVA e na mesma transação dela. O destino
+    do dinheiro não foi definido (P-01): enquanto `PRODUCTION_CHANGE_FEE_RECIPIENT` for None, nada é cobrado.
 
 PROTOCOLO: jogador → empresa (trava a linha, o estoque e a produção da empresa) → registro monetário.
 """
@@ -33,7 +33,10 @@ from catalog import services as catalog
 from catalog.constants import RAW_SECTORS, Sector
 from catalog.models import Product
 from core import clock as game_clock
+from core import experimental
 from core.breakdown import Calc, Explained
+from ledger import services as ledger
+from ledger.constants import Nature
 from players.actions import Action
 from players.hooks import ActionHookContext, ActionHookRefusal, register_action_hook, register_block_provider
 from players.models import Player
@@ -44,10 +47,13 @@ from skills.services import get_levels, specialization_value
 from core.prepared import first, prepared
 
 from . import capacity, gates, params, stock
-from .constants import CompanyType, PositionKind, StockOperation
+from .constants import FOUNDING_COST_CENTS, CompanyType, PositionKind, StockOperation
 from .jobs import current_job, relevant_skill
 from .models import Company, Position, ProductionChange, ProductionLine, StockItem, WorkWage
-from .services import owner_of
+from .services import company_account, owner_of
+
+FEE_PARAM = "companies.production_change_fee_recipient"
+experimental.declare(FEE_PARAM, str, "destino da taxa de troca de produção (só `union` tem conta)", "02 §5.3, D-03; pendência P-01")
 
 BLOCK_PROVIDER = "companies_production"
 ACTION_HOOK = "companies_production"
@@ -252,9 +258,30 @@ def selection_refusal(player_id: int, company_id: Any, product_key: Any, now: Op
             return in_default
         if line.cooldown_until is not None and now < line.cooldown_until:
             return _refuse("COOLDOWN_ACTIVE", until=line.cooldown_until, remaining=line.cooldown_until - now)
-        if params.PRODUCTION_CHANGE_COST_CENTS > 0:
-            return _refuse("PRODUCTION_CHANGE_COST_UNDEFINED", cost=params.PRODUCTION_CHANGE_COST_CENTS)
+        fee = change_fee(company)
+        if fee is not None:
+            available = ledger.available_of(company_account(company_id).pk)
+            if available < int(fee.value):
+                return _refuse("INSUFFICIENT_FUNDS", required=int(fee.value), available=available, explained=fee.to_dict())
     return None
+
+
+def change_fee(company: Company) -> Optional[Explained]:
+    """Taxa da troca efetiva (D-03): 1% do custo de fundação. None enquanto o destino do dinheiro não estiver definido (P-01): sem destino não há cobrança."""
+    if fee_recipient() is None:
+        return None
+    return Calc("founding_cost", FOUNDING_COST_CENTS[CompanyType(company.type)]).mul("production_change_fee_rate", params.PRODUCTION_CHANGE_FEE_RATE).result()
+
+
+def fee_recipient() -> Optional[str]:
+    return params.PRODUCTION_CHANGE_FEE_RECIPIENT or experimental.value(FEE_PARAM)
+
+
+def _fee_account():
+    recipient = fee_recipient()
+    if recipient != "union":
+        raise ValueError(f"destino da taxa de troca sem conta conhecida: {recipient!r}")
+    return ledger.union_account()
 
 
 def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionResult:
@@ -263,7 +290,7 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
     o `carry` fracionário da produção anterior é descartado. Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS, COMPANY_NOT_FOUND,
     NOT_OWNER, COMPANY_TYPE_CANNOT_PRODUCE, UNKNOWN_PRODUCT, PRODUCT_NOT_FOR_COMPANY_TYPE, MATRIX_SITE_UNDEFINED,
     PRODUCT_OUTSIDE_TERRAIN_CATEGORY, PRODUCTION_NOT_READY, STARS_TOO_LOW, ALREADY_PRODUCING, COMPANY_IN_DEFAULT, COOLDOWN_ACTIVE,
-    PRODUCTION_CHANGE_COST_UNDEFINED.
+    INSUFFICIENT_FUNDS (só quando a taxa da troca é cobrada, D-03).
     """
     if not Player.objects.filter(pk=player_id).exists():
         return _refuse("PLAYER_NOT_FOUND", player=player_id)
@@ -276,6 +303,7 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
             return refusal
         now = game_clock.now()
         product = catalog.get_product(product_key)
+        fee = None if line_of(company_id) is None or line_of(company_id).product_id is None else change_fee(Company.objects.get(pk=company_id))
         line, _ = ProductionLine.objects.select_for_update().get_or_create(company_id=company_id)
         previous = line.product
         change = previous is not None
@@ -286,8 +314,14 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
         line.carry = Decimal(0)
         line.changes += 1
         line.save()
+        cost = 0 if fee is None else int(fee.value)
+        if cost:                                                        # mesma transação da troca: recusada a cobrança, nada muda
+            paid = ledger.transfer(company_account(company_id).pk, _fee_account().pk, cost, Nature.PRODUCTION_CHANGE_FEE, key=f"production_change:{company_id}:{line.changes}",
+                                   reference_kind="production_change", reference_id=f"{company_id}:{line.changes}", at=now, actor=f"player:{player_id}", operation="set_production")
+            if not paid.ok:
+                raise RuntimeError(f"taxa da troca de produção da empresa {company_id}: {paid.code} {paid.detail}")      # o caixa foi conferido sob a trava: desfaz tudo
         ProductionChange.objects.create(
-            company_id=company_id, sequence=line.changes, from_product=previous, to_product=product, at=now, cost=0,
+            company_id=company_id, sequence=line.changes, from_product=previous, to_product=product, at=now, cost=cost,
             setup_until=line.setup_until, cooldown_until=line.cooldown_until, actor=player_id,
             explained={"initial": not change, "setup_seconds": params.SETUP_SECONDS if change else 0,
                        "cooldown_seconds": params.COOLDOWN_SECONDS if change else 0})
