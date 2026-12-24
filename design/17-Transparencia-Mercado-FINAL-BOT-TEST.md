@@ -481,3 +481,11 @@ O Bot Test deve verificar, no mínimo:
 5. **Histórico completo:** o servidor mantém dados suficientes para auditoria e análise futura.
 6. **Desempenho:** páginas públicas utilizam agregados sempre que possível.
 7. **Extensibilidade:** o histórico deve permitir futuramente análises territoriais e comércio internacional sem redesenho estrutural.
+
+## Complemento de design — decisões do GD de 2026-12-24
+
+> Decisões novas nesta data (`CHANGELOG_DEV.md`, 2026-12-24). O estado do documento não muda.
+
+- **Mercado de ofertas:** preço definido pelo vendedor, estoque anunciado reservado, imposto do vendedor, compra atômica, recusa sem entrega parcial, liberação da reserva em cancelamento e falência.
+- **Pesquisa:** nome, categoria, subcategoria, produto, finalidade, faixa de preço, quantidade, localização; ordenação por preço, quantidade e data; paginação. O filtro vem **antes** de qualquer limite. Humanos e Bots usam a mesma pesquisa. A classificação é a do catálogo (`22`) e não cria propriedade econômica.
+- **Ordens de compra:** com reserva monetária (decisão de 2026-11-27, confirmada).
