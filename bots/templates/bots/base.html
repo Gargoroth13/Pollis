@@ -8,10 +8,12 @@
 body{font:14px/1.5 system-ui,sans-serif;margin:0 auto;max-width:1200px;padding:1rem}
 table{border-collapse:collapse;margin:.25rem 0}th,td{border:1px solid #8886;padding:.25rem .5rem;text-align:left;vertical-align:top}
 section{overflow-x:auto;margin-block:1.25rem}nav a{margin-right:1rem}
+.chart{display:block;width:100%;height:auto}.chart text{fill:currentColor;opacity:.7;font-size:11px}.chart .grid{stroke:#8886;stroke-width:1}.chart .mark{fill:#1b8a72}.chart circle.mark{stroke:Canvas;stroke-width:2}.chart .line{fill:none;stroke:#1b8a72;stroke-width:2;stroke-linejoin:round}.chart .hit rect{fill:transparent}.chart .hit:hover rect{fill:#8883}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(24rem,1fr));gap:1.5rem}figure{margin:0}figcaption{font-weight:600}summary{cursor:pointer}
 </style>
 </head>
 <body>
-<nav><a href="{% url 'bots:index' %}">Execuções</a>{% if run %}<a href="{% url 'bots:overview' run.pk %}">Visão geral</a><a href="{% url 'bots:archetypes' run.pk %}">Arquétipos</a><a href="{% url 'bots:bots' run.pk %}">Bots</a>{% endif %}</nav>
+<nav><a href="{% url 'bots:index' %}">Execuções</a><a href="{% url 'bots:integrity' %}">Integridade</a>{% if run %}<a href="{% url 'bots:overview' run.pk %}">Visão geral</a><a href="{% url 'bots:archetypes' run.pk %}">Arquétipos</a><a href="{% url 'bots:economy' run.pk %}">Economia</a><a href="{% url 'bots:bots' run.pk %}">Bots</a>{% endif %}</nav>
 {% block content %}{% endblock %}
 </body>
 </html>

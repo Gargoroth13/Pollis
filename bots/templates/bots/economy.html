@@ -1,0 +1,5 @@
+{% extends "bots/base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}<h1>{{ title }}</h1><div class="grid2">
+{% for c in charts %}<figure><figcaption>{{ c.title }}</figcaption>{{ c.svg }}{% if c.note %}<p>{{ c.note }}</p>{% endif %}
+{% if c.rows %}<details><summary>Ver em tabela</summary><table>{% for day, value in c.rows %}<tr><td>{{ day }}</td><td>{{ value }}</td></tr>{% endfor %}</table></details>{% endif %}</figure>{% endfor %}</div>{% endblock %}

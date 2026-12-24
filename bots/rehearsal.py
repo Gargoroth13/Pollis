@@ -6,26 +6,18 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from importlib import import_module
 from typing import Any, Callable, Dict, Optional
 
-from core import clock as game_clock, experimental, ticks
+from core import audits, clock as game_clock, experimental, ticks
 
 from . import indicators, learning, monitor, population, runner, scenario, shocks
 from .constants import BotStatus
 from .models import Bot, BotDecisionLog, BotRun
 from .policy import HybridPolicy
 
-AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "military", "insolvency", "rankings", "history", "hospital", "works", "procurement")
-
 
 def audit_everything() -> Dict[str, Any]:
-    out = {}
-    for app in AUDITS:
-        report = getattr(import_module(f"{app}.audit"), f"audit_{app}")()
-        ok, findings = (report["ok"], report["findings"]) if isinstance(report, dict) else (report.ok, report.findings)
-        out[app] = [] if ok else [str(f) for f in findings][:20]
-    return out
+    return {app: r["findings"] for app, r in audits.audit_everything().items()}
 
 
 def hardship(run: BotRun) -> Dict[str, Any]:

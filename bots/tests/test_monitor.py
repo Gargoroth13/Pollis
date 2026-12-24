@@ -85,7 +85,7 @@ class DashboardPageTests(BotsBase):
 
     def urls(self):
         d = BotDecisionLog.objects.first()
-        return [reverse("bots:index"), reverse("bots:overview", args=[self.run_.pk]), reverse("bots:archetypes", args=[self.run_.pk]), reverse("bots:bots", args=[self.run_.pk]),
+        return [reverse("bots:index"), reverse("bots:integrity"), reverse("bots:economy", args=[self.run_.pk]), reverse("bots:overview", args=[self.run_.pk]), reverse("bots:archetypes", args=[self.run_.pk]), reverse("bots:bots", args=[self.run_.pk]),
                 reverse("bots:bot", args=[self.bot.pk]), reverse("bots:decision", args=[d.pk]), reverse("bots:decision", args=[d.pk]) + "?replay=1"]
 
     def test_only_staff_can_see_who_is_a_bot(self):

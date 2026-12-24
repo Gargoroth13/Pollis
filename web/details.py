@@ -40,7 +40,7 @@ from procurement import services as procurement
 from schools import university
 from schools.models import School
 
-from . import charts
+from core import charts
 from .fields import party_name, player_name, reais
 from .texts import NATURES
 

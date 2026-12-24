@@ -13,7 +13,8 @@ from ledger.constants import Nature
 from players import registry
 from players.models import Player
 from players.tests.base import PlayerTestCase
-from web import charts, details, texts
+from core import charts
+from web import details, texts
 
 
 class TextTests(PlayerTestCase):
