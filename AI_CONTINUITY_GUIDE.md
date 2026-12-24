@@ -70,25 +70,25 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 - **Design 25 is binding where the GD approved it.** `design/25-Insolvencia-Recuperacao-Falencia-REVIEW.md` (PR #34) stays in `REVIEW` for integration details, but its explicitly approved decisions (administrative capacity, financial states, wage protection, creditor priority, bankruptcy, liquidation, ownership transfer, cumulative cooldown; F1–F10) are binding and are not reopened. Its open points are listed in its §25.8 and must be proposed to the GD before the affected parts are implemented. Do not build temporary mechanisms that conflict with it (audit findings A-01 and A-06 wait for it).
 - **Locking protocol.** Lock order is player → company → (stock / work) → ledger; PostgreSQL guarantees (`SELECT … FOR UPDATE`) are tested on PostgreSQL, because SQLite serializes writes differently and some tests are PostgreSQL-only.
 
-## 4. Repository snapshot (2026-12-24)
+## 4. Repository snapshot (2026-12-24, end of the second autonomous mandate)
 
 This is a **dated snapshot**, not a substitute for checking GitHub live.
 
-All PRs from #12 to #38 are merged, and so are #39 to #48 except **#45**. `main` holds: time, player state, skills, geography, catalog, ledger, inventory, companies (including design 25), market transparency, schools (core), contracts, properties, budget (including public debt), legislation with parametric laws, politics, rankings, world history, military (people and organization), bots (RL model, dashboards, gap detection, scenario, rehearsal) and the player UI.
+`main` holds every system with an approved rule: time, player state, skills, geography, catalog, ledger, inventory (with the one-time food basket), companies (design 25, paid stars, purchase orders), market offers and search, schools (university and diplomas; director and teachers behind a gate), hospital (feeding behind a gate), contracts (including government supply), public works, properties, budget and public debt (issuing refused), legislation, politics with government seats, rankings, world history, military (people, organization, supply), bots, and the player UI with detail pages.
 
-| Open PR | Content | Waits for |
-|---|---|---|
-| #45 (draft) | Market offers (P1.05b) | GD decision D-02. Do not merge before it |
+**Gates.** A mechanic whose number or rule the GD has not approved is off through `core/experimental.py` (declared key, always `None` in the normal game) or through a parameter that is `None`. `bot_rehearsal --experiment` turns it on only inside a throwaway database. Never activate one in `main` without a GD decision.
 
-Known technical follow-ups: throughput for 1,000 Bots (run several `bot_step --worker i/n` processes on PostgreSQL and measure), object detail pages in the UI, charts in the Bot dashboards.
+**Proposals.** `simulations/` holds pure functions with fixed seeds for the proposals in `design/*-PROPOSTA.md`. No game app may import it (tested).
+
+**Evidence.** `docs/relatorios/` (session report), `docs/simulacoes/` (rehearsals and benchmarks, with commands and seeds), `docs/auditoria/` (conformity matrix).
 
 ## 5. Execution direction (strategy, not a second queue)
 
-1. Apply the GD's answers to `DECISOES_PENDENTES.md` (section A first: they block the Bot Test). **D-20 comes before everything else:** in the rehearsals every Bot is hospitalized by hunger from game day 1 and the economy stops.
-2. Merge #45 if D-02 is approved as implemented; then P1.05c (purchase orders) and P1.04f (star progression, D-01).
-3. Military P1.17b after D-07 and D-08; schools P1.06b/c after D-09.
-4. Run longer rehearsals (`bot_rehearsal`, more Bots and days) after each integration: the audits at the end are the cheapest integration test available, and they already found real defects.
-5. Official scenario values (D-05) and only then ask for authorization to start the Bot Test.
+1. Apply the GD's answers to `DECISOES_PENDENTES.md`, section A first: they block the Bot Test.
+2. When a gate is approved: move the value from the experimental key to the owner system's `params`, delete the key, record it in the design document and the changelog.
+3. Military P1.17b after D-07 and D-08, starting from `design/19a`.
+4. Repeat the rehearsals in `docs/simulacoes/` after each integration, with the same seeds, and compare. The audits at the end are the cheapest integration test available.
+5. Official scenario values (D-05), and only then ask for authorization to start the Bot Test.
 
 ## 6. Standard loop for a task
 

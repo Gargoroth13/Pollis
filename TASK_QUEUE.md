@@ -257,7 +257,9 @@ Implementar `02` utilizando `22` como fonte de produtos/receitas. **Fatias** (or
 
 Implementar mercado e estatísticas de `17`.
 
-## [ ] P1.05c — Ordens de compra com reserva monetária  *(decisão do GD em 2026-11-27: fatia posterior ao P1.05b, **obrigatoriamente dentro do escopo do primeiro Bot Test**)*
+## [x] P1.05c — Ordens de compra com reserva monetária
+
+> **Situação (2026-12-24, segundo mandato):** implementada (#52).  *(decisão do GD em 2026-11-27: fatia posterior ao P1.05b, **obrigatoriamente dentro do escopo do primeiro Bot Test**)*
 
 **Depende de P1.05b e de P0.07 (retenção genérica, `24` §24.10).** Mecanismo recomendado: o comprador publica a ordem e o dinheiro fica retido; o vendedor atende por ação explícita; sem motor automático de casamento. Reserva conta como comprometida na checagem de folha do `25` §25.3; novas reservas discricionárias ficam bloqueadas na inadimplência (`25` F8). Detalhes na consolidação da Etapa 3 do GD; confirmar parâmetros antes de implementar.
 
@@ -269,7 +271,9 @@ Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na
 
 1★ opera em lote sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★; 2★–5★ exigem prédio de nível ≥ estrela. Implementar junto da localização das empresas (P1.07c) e com teste de catálogo da cadeia de materiais.
 
-## [ ] P1.06 — Escolas e universidades
+## [~] P1.06 — Escolas e universidades
+
+> **Situação (2026-12-24, segundo mandato):** universidade e diplomas ativos; Diretor e professores prontos e desligados (P-10); materiais por contrato público. **Falta:** decisões P-08 a P-12.
 
 **Depende de P0.07 se houver custos.** Proposta e lacunas: `design/03a-escolas-PROPOSTA.md`.
 
@@ -308,7 +312,7 @@ Implementar `18`.
 
 ## [~] P1.09 — Orçamento público
 
-**P1.09a feita** (branch `dev/p1.09a-orcamento-nucleo`, PR empilhado sobre o #26; `design/09a`): visão fiscal, teto de déficit, repasses, plano municipal com pisos, auditoria, ações. **P1.09c feita em 2026-12-24** (títulos; emissão espera D-19). **Restam:** P1.09b (projetos e contratos governamentais com Construtoras; depende de P1.08c e de D-04), P1.09d (subsídios, campanhas; D-14). **K1** (quem ocupa os cargos) vem da P1.11/cenário: obrigatório antes de ligar o Bot Test.
+**P1.09a feita** (branch `dev/p1.09a-orcamento-nucleo`, PR empilhado sobre o #26; `design/09a`): visão fiscal, teto de déficit, repasses, plano municipal com pisos, auditoria, ações. **P1.09c feita em 2026-12-24** (títulos; emissão espera D-19). **P1.09b feita em 2026-12-24** (apps `works` e `procurement`). **Restam:** materiais das obras (D-04a/b), P1.09d (subsídios, campanhas; D-14). **K1** (quem ocupa os cargos) vem da P1.11/cenário: obrigatório antes de ligar o Bot Test.
 
 **Depende de P0.07.** Não pode criar dinheiro por emissão de dívida; deve declarar a origem dos recursos. Pisos setoriais só no orçamento municipal, base de 30 dias para os três pisos (`11` 11.2.1); teto de déficit sem proposta até o P0.07a. Atribuição territorial da arrecadação e retenção: `09` §45.
 
@@ -352,7 +356,7 @@ Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empi
 
 Implementar `14`. Fatia 1 (P1.15a) implementada e **integrada na `main`** (PR #32, 2026-11-27); as fatias 2–5 continuam pendentes. Restam: fatia 2 (empresa/empregador/produção/recorde de empresa, após #15–#17), 3 (escola, #21), 4 (organização, P1.17), 5 (recorde presidencial, P1.11) A sequência de atividade usa outbox durável (implementada e integrada, PR #32; eventos processados mantidos sem poda durante o Bot Test — decisão do GD; reavaliar após as medições, preservando a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`). QoL: implementada por snapshots (PR #32, integrada).
 
-## [~] P1.16 — Sitemap / UI shell  *(navegação, estado e todas as ações implementados em 2026-12-24; faltam páginas de detalhe e refinamento visual)*
+## [~] P1.16 — Sitemap / UI shell  *(navegação, ações, páginas de detalhe, gráficos, extrato e busca implementados em 2026-12-24)*
 
 Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear ajustes de UX posteriores.
 
@@ -362,7 +366,7 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 
 ## [~] P1.17 — Militar  *(P1.17a implementada em 2026-12-24: pessoal, hierarquia, soldo, milícias)*
 
-> **Situação (2026-12-24):** **P1.17b (treinamento, melhorias, produção, requisições, mobilização, ações, combate) bloqueada** por D-07 e D-08.
+> **Situação (2026-12-24):** fornecimento ao Exército feito. **P1.17b (treinamento, melhorias, produção, requisições, mobilização, ações, combate)** espera D-07 e D-08; proposta com simulação em `design/19a`.
 
 **Depende de P0.07 e da P0.02** (produtos militares). Decisões aprovadas: multiplicadores de patente fixos `[PROV]` (Militar 1×, Capitão 2×, General 4×, Marechal 6×; não são leis); combate não reduz Saúde nesta versão; fallback da QoL nacional (último snapshot válido; sem snapshot, multiplicador 1). Dependências de execução em `19` 19.48. Implementar Milícia, Exército, mobilização, prontidão, treinamento, conflito e integração econômica.
 

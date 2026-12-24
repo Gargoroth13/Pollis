@@ -215,6 +215,7 @@ REASONS.update({
     "SAME_PARTY": "Os dois lados não podem ser a mesma parte.",
     "SAME_PLAYER": "Escolha outra pessoa.",
     "SANCTION_DEADLINE_PASSED": "O prazo para sancionar ou vetar já passou.",
+    "SCHOOL_BUDGET_RULES_PENDING": "O modelo de orçamento das escolas públicas ainda não está definido no jogo.",
     "SCHOOL_FULL": "Esta escola está cheia.",
     "SCHOOL_IN_OTHER_NEIGHBORHOOD": "Só dá para trocar por uma escola do mesmo bairro.",
     "SCHOOL_NOT_FOUND": "Escola não encontrada.",

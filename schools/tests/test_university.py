@@ -4,7 +4,7 @@ from decimal import Decimal
 from budget import authority, fiscal
 from budget.constants import Level
 from budget.govs import account_of
-from core import ticks
+from core import experimental, ticks
 from ledger import services as ledger
 from ledger.audit import audit_ledger
 from ledger.models import Obligation
@@ -88,6 +88,9 @@ class StaffTests(Base):
     def setUp(self):
         super().setUp()
         install_test_role(self)
+        ctx = experimental.experiment({staff.BUDGET_PARAM: {"model": "daily_allowance"}})              # P-10: o modelo de orçamento da escola só existe em ensaio
+        ctx.__enter__()
+        self.addCleanup(ctx.__exit__, None, None, None)
         self.mayor, self.director, self.teacher = (self.new_player(n) for n in ("prefeito", "diretora", "professor"))
         self.school = School.objects.select_related("neighborhood").filter(kind="public").order_by("pk").first()
         self.city = self.school.neighborhood.city_id
@@ -126,6 +129,11 @@ class StaffTests(Base):
         self.assertEqual(quality.quality_of(self.school.pk)["teacher_bonus"], 0)
         for report in (audit_schools(), audit_ledger()):
             self.assertTrue(report.ok, report.findings)
+
+    def test_without_an_approved_budget_model_nobody_is_hired(self):
+        with experimental.experiment({}):
+            for action, target in (("set_school_allowance", {"school": self.school.pk, "daily_cents": 1}), ("appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1})):
+                self.assertEqual(self.do(self.mayor, action, target).code, "SCHOOL_BUDGET_RULES_PENDING")
 
     def test_the_formula_has_diminishing_returns(self):
         points = [staff.teacher_contribution(Decimal(n), Decimal(0)).value for n in (1, 100, 200, 1000)]

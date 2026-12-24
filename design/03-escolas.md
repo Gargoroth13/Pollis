@@ -626,3 +626,12 @@ sistema geral de QoL.
 Esses sistemas possuem ou possuirão documentação própria.
 
 Este documento define apenas como o sistema de educação se conecta a eles.
+
+## Complemento de implementação — 2026-12-24 (D-09)
+
+> Registra o que foi implementado do que este documento já decidia. O estado do documento não muda.
+
+- Cursos: só os três do §18 (Medicina, Engenharia, Direito), 30 dias `[PROV]` (§19). O progresso é o tempo de matrícula; interromper guarda o que foi feito (§22). Estudar durante o curso desenvolve as skills do curso, e não é exigido para o diploma (§20).
+- Diretor nomeado pelo Prefeito e professores contratados pelo Diretor (`06` §06.16-06.17), pagos pelo Município. **Desligado** até o "modelo detalhado de orçamento das escolas públicas" (§28) ser definido: P-10.
+- Fórmula do professor (§11) com números `[PROV]` em `schools/params.py`.
+- Sem definição: custo dos cursos (P-08), escola particular (P-09), efeito da qualidade no aprendizado (P-11), outros cursos e estrelas da escola (P-12).

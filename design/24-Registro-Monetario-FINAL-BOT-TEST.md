@@ -555,3 +555,9 @@ Nenhuma altera mecânica de design.
 ## 24.22. Status
 
 FINAL — BOT TEST (aprovado pelo Game Director em 2026-10-15). Libera a P0.07b.
+
+## Complemento de implementação — 2026-12-24
+
+- Naturezas novas: `COMPANY_UPGRADE` (empresa → União, D-01) e `PRODUCTION_CHANGE_FEE` (empresa → destino não definido, D-03; P-01). Papéis de dotação de cenário novos: `matrix_company`, `industrial_company`, `retail_company` (D-20).
+- `Obligation.overdue_since`, `replaced_by` e o tipo do cancelamento (correção, perdão, substituição, falência) sustentam o relógio de D-10.
+- O imposto retido de um pagamento público leva a mesma área do pagamento.

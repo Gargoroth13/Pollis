@@ -1001,3 +1001,9 @@ As decisões de política deste documento foram aprovadas pelo Game Director. Fi
 - **Presença física:** a inscrição de candidatura exige estar na sede do governo correspondente ao cargo.
 - **Skills por cargo e perda de mandato por inatividade:** aprovadas; entram quando os parâmetros forem aprovados. A sucessão existente é preservada.
 - **Diploma do Presidente:** mantido, sem dispensa temporária.
+
+## Complemento de implementação — 2026-12-24
+
+- **§06.12:** as ações administrativas dos exemplos daquela seção custam 5 de Energia `[PROV]`, cobrados só quando a ação dá certo. Votar em lei e comandar tropas não estão na lista e não cobram.
+- **§06.23:** vale para obras públicas e contratos de fornecimento. Contrato assinado antes da posse continua.
+- **§06.13 e §06.27:** números propostos em `06a`; desligados até aprovação.

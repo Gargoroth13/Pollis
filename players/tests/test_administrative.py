@@ -3,17 +3,21 @@ from decimal import Decimal
 
 from budget import authority
 from budget.constants import Level
+from core import experimental
 from players import administrative, registry
 from players.balance import get_balance
 from players.models import Player
 from players.tests.base import PlayerTestCase
-from schools import services as schools
+from schools import services as schools, staff
 from schools.models import School
 
 
 class AdministrativeEnergyTests(PlayerTestCase):
     def setUp(self):
         super().setUp()
+        ctx = experimental.experiment({staff.BUDGET_PARAM: {"model": "daily_allowance"}})              # P-10: o modelo de orçamento da escola só existe em ensaio
+        ctx.__enter__()
+        self.addCleanup(ctx.__exit__, None, None, None)
         self.school = schools.current_enrollment(self.player.pk).school
         before = dict(authority._providers)
         authority.clear_office_providers()

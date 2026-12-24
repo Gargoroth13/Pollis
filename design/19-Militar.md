@@ -1272,3 +1272,8 @@ As decisões de design deste documento foram aprovadas pelo Game Director. Perma
 
 - **Confirmado:** alistamento direto em vaga aberta, cumpridos os requisitos; entrada em milícia por pedido aprovado pelo líder.
 - **Números e fórmulas de combate:** propostas experimentais, com simulação, até aprovação do GD.
+
+## Complemento de implementação — 2026-12-24
+
+- Fluxo B (§19.11) implementado sobre o motor de Contratos, com entrega no estoque público da União e sem encomenda de produção. O cenário pode dotar itens com origem explícita (§19.46).
+- Números e fórmulas do restante: proposta em `19a`, não aprovada.
