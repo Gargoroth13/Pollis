@@ -31,12 +31,12 @@ from skills.services import get_levels
 from core.prepared import prepared
 from companies.jobs import current_job
 
-from . import masking
+from . import business, masking
 
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -71,6 +71,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
     levels = {s.value: v for s, v in get_levels(player_id).items()}
     owned = [pk for pk, in _owned(player_id)]
     states = [finance.state_of(pk) for pk in owned]
+    to_sell, to_supply = business.needs(owned)
     parties = [("player", [player_id]), ("company", owned)]
     contract_q, title_q = Q(pk__in=[]), Q(pk__in=[])
     for kind, ids in parties:
@@ -90,6 +91,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "company_staff": 0 if not owned else Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
+        "companies_to_sell": len(to_sell), "companies_to_supply": len(to_supply),
         "properties": LotTitle.objects.filter(title_q).count(), "contracts_active": Contract.objects.filter(contract_q, status="active").count(),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,

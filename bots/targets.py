@@ -51,7 +51,10 @@ from schools.services import current_enrollment
 from works import services as works
 from works.models import PublicWork
 
+from . import business
+
 MAX_CANDIDATES = 6
+FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
 SWITCH_WORKING_LINE = 0.05                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
@@ -297,7 +300,10 @@ def _create_offer(v):
     """Anuncia o que a empresa tem livre, a uma fração do preço-base público (referência, 17 §20): o Bot aprende que margem vende."""
     out = []
     for c in v.companies:
+        inputs = business.inputs_of(c.pk)
         for item in StockItem.objects.filter(company=c).select_related("product"):
+            if item.product.key in inputs:
+                continue                                   # é o que a própria equipe vai usar
             free = item.quantity - stock.reserved_of(c.pk, item.product_id)
             if free > 0 and item.product.base_price is not None:
                 out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": max(1, int(item.product.base_price * v.rng.choice((40, 60, 80, 100, 120, 150))))})
@@ -366,7 +372,8 @@ def _buy_offer(v):
     out = []
     if v.money > 0:
         me = {"kind": "player", "id": v.player_id}
-        for r in v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
+        pantry = sum(InventoryItem.objects.filter(player_id=v.player_id, product__is_consumable=True).values_list("quantity", flat=True))
+        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
             out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
         goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money, sells_now=True), 10)
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
