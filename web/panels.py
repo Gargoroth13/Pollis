@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List
 
+from django.db.models import Q
+
 from budget import fiscal
 from budget.constants import Level
 from companies import finance, jobs, stock
@@ -70,7 +72,27 @@ def _alerts(p: int, snap) -> List[str]:
         s = finance.state_of(c.pk)
         if s is not finance.FinancialState.REGULAR:
             out.append(f"{c.name}: {_FINANCE[s.value]}.")
+    waiting = _waiting(p)
+    if waiting:
+        out.append(f"{waiting} proposta{'s' if waiting > 1 else ''} de contrato à espera da sua resposta.")
     return out
+
+
+def _waiting(p: int) -> int:
+    """Propostas em que falta só o aceite do jogador ou de uma empresa dele (SITEMAP: notificações)."""
+    from contracts.models import Contract
+    mine = Q(party_a_kind="player", party_a_id=p) | Q(party_a_kind="company", party_a_id__in=[c.pk for c in my_companies(p)])
+    other = Q(party_b_kind="player", party_b_id=p) | Q(party_b_kind="company", party_b_id__in=[c.pk for c in my_companies(p)])
+    return Contract.objects.filter(status="proposed").filter((mine & Q(accepted_a_at__isnull=True)) | (other & Q(accepted_b_at__isnull=True))).count()
+
+
+JOB_EVENTS = {"hired": "Contratado", "resigned": "Pediu demissão", "dismissed": "Dispensado"}
+
+
+def _career(p: int) -> List[Dict[str, Any]]:
+    from companies.models import PositionEvent
+    rows = PositionEvent.objects.select_related("position__company").filter(subject=p, kind__in=JOB_EVENTS).order_by("-id")[:30]
+    return [{"quando": describe(e.at), "o quê": JOB_EVENTS[e.kind], "empresa": e.position.company.name, "cargo": e.position.kind} for e in rows]
 
 
 _FINANCE = {"regular": "em dia", "default": "inadimplente", "insolvent": "insolvente", "recovery": "em recuperação", "bankruptcy_due": "à beira da falência"}
@@ -117,7 +139,7 @@ FEEDING = {"waiting": "à espera", "fed": "servida pelo hospital", "not_needed":
 
 def character(p: int) -> Dict[str, Any]:
     snap, worth = players.get_snapshot(p), net_worth_of(p)
-    return {"QoL atual": _explained(snap.qol_current), "Saúde por ciclo": _explained(snap.health_change_per_cycle), "Skills": _skills(get_skill_snapshot(p)),
+    return {"QoL atual": _explained(snap.qol_current), "Saúde por ciclo": _explained(snap.health_change_per_cycle), "Skills": _skills(get_skill_snapshot(p)), "Histórico profissional": _career(p),
             "Patrimônio": None if worth is None else {"Líquido": reais(worth["value"]), "Saldo": reais(worth["balance"]), "A receber": reais(worth["receivables"]), "A pagar": reais(worth["obligations_open"])}}
 
 

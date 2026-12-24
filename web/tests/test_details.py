@@ -87,6 +87,8 @@ class PageTests(PlayerTestCase):
         self.assertTrue(res.ok, res)
         cid = res.detail["contract"]
         self.assertContains(self.get("beto", "contract", cid), "Empréstimo")
+        self.assertContains(self.get("beto", "statement"), "1 proposta de contrato à espera")
+        self.assertNotContains(self.get("ana", "statement"), "à espera")                                  # quem propôs já aceitou
         clara = Client()
         clara.post(reverse("web:signup"), {"username": "clara", "password1": "polis-teste-1", "password2": "polis-teste-1"})
         self.assertEqual(clara.get(reverse("web:contract", args=[cid])).status_code, 404)
