@@ -13,6 +13,7 @@ Auditoria das Empresas (design/02 §16-17; 24). Só LÊ. Invariantes (numeraçã
   7  folha do Dono: exatamente UM pedido `OWNER_SALARY` por empresa e dia de tick diário depois da fundação (sem dia pulado nem
      pagamento duplicado), pago pela conta da empresa ao Dono pelo salário do cargo, sem pedido esquecido em `SUBMITTED`; nos dias de empresa insolvente há a
      suspensão registrada (`OwnerPayrollSuspension`) no lugar do pedido
+     (Dono que renunciou à remuneração futura, D-11: nenhum pedido depois da renúncia)
   8  estoque: quantidade = soma dos movimentos (nunca negativa em nenhum ponto); qualidade do item = a do último movimento; total em
      estoque dentro da capacidade da estrela
   9  produção: todo movimento de produção nasce de uma ação de Trabalhar paga (WorkWage) de um funcionário de produção da própria
@@ -30,6 +31,7 @@ Auditoria das Empresas (design/02 §16-17; 24). Só LÊ. Invariantes (numeraçã
      da obrigação aberta mais antiga; os episódios da empresa não se sobrepõem
  15  distribuição de lucros (02 complemento D): bruto = líquido (`PROFIT_DISTRIBUTION`, empresa → Dono) + imposto (`TAX_INCOME`) do mesmo
      lançamento; e, recalculando do registro monetário até ali, nenhuma distribuição passou do lucro operacional acumulado
+ 16  estrelas: a estrela atual = a inicial + uma melhoria paga por degrau, sem degrau pulado; cada melhoria tem o pagamento da empresa à União (D-01)
 """
 from __future__ import annotations
 
@@ -49,7 +51,7 @@ from ledger.money import competence_day_of
 from . import params, scenario
 from .constants import (DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind, PositionKind,
                         PositionStatus, ProjectStatus)
-from .models import (Application, CapitalContribution, Company, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayrollSuspension,
+from .models import (Application, CapitalContribution, Company, CompanyUpgrade, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayRenunciation, OwnerPayrollSuspension,
                      Position, PositionEvent,
                      ProductionChange, ProductionLine, ProfitDistribution, SalesCapacityUse, StockItem, StockMovement, SupportWork, WorkWage)
 
@@ -70,13 +72,18 @@ def audit_companies() -> AuditReport:
             problem = scenario.founding_problem(c)
             if problem is not None:
                 report.add(2, "SCENARIO_FOUNDING_INVALID", company=c.pk, **problem)
-            continue
-        entry = Entry.objects.filter(transaction__key=c.founding_key, nature=Nature.COMPANY_FOUNDING.value).first()
-        if entry is None:
+        elif (entry := Entry.objects.filter(transaction__key=c.founding_key, nature=Nature.COMPANY_FOUNDING.value).first()) is None:
             report.add(2, "FOUNDING_ENTRY_MISSING", company=c.pk)
         elif (entry.amount != c.founding_cost or entry.from_account.owner_id != c.founder_id
               or entry.from_account.kind != AccountKind.PLAYER.value or entry.to_account_id != union_id):
             report.add(2, "FOUNDING_ENTRY_MISMATCH", company=c.pk, cost=c.founding_cost, entry=entry.seq)
+        paid = list(CompanyUpgrade.objects.filter(company=c).order_by("stars"))
+        if c.stars != params.INITIAL_STARS + len(paid) or [u.stars for u in paid] != list(range(params.INITIAL_STARS + 1, c.stars + 1)):
+            report.add(16, "STARS_WITHOUT_UPGRADE", company=c.pk, stars=c.stars, upgrades=[u.stars for u in paid])
+        for u in paid:
+            entry = Entry.objects.filter(transaction__key=u.ledger_key, nature=Nature.COMPANY_UPGRADE.value).first()
+            if entry is None or (entry.amount, entry.from_account.owner_id, entry.to_account_id) != (u.cost, c.pk, union_id):
+                report.add(16, "UPGRADE_PAYMENT_MISMATCH", company=c.pk, stars=u.stars)
     contributions = 0
     for k in CapitalContribution.objects.select_related("company").order_by("id").iterator():
         contributions += 1
@@ -204,6 +211,13 @@ def _audit_owner_payroll(report: AuditReport) -> None:
             suspended = set(OwnerPayrollSuspension.objects.filter(company=c).values_list("competence_day", flat=True))
             if suspended & set(days):
                 report.add(7, "PAYROLL_ON_SUSPENDED_DAY", company=c.pk, days=sorted(suspended & set(days))[:5])
+            renounced = OwnerPayRenunciation.objects.filter(company=c, player_id=owner.holder_id).first()
+            if renounced is not None:                              # D-11: nenhuma folha nova depois da renúncia, todas as anteriores
+                since = {competence_day_of(t.at) for t in ticks_between(renounced.at, world_until if c.operated_until is None else c.operated_until, [TickKind.DAILY]) if t.at > renounced.at}
+                expected = [d for d in expected if d not in since]
+                if since & set(days):
+                    report.add(7, "PAYROLL_AFTER_RENUNCIATION", company=c.pk, days=sorted(since & set(days))[:5])
+                suspended -= since
             if sorted(set(days) | suspended) != expected:
                 report.add(7, "PAYROLL_DAYS_MISMATCH", company=c.pk, expected=len(expected), found=len(set(days)))
         for day, r in requests.get(c.pk, ()):

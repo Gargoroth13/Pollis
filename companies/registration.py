@@ -5,6 +5,7 @@ reais usam o mesmo caminho (CLAUDE.md §5.4).
 
   found_company  Fundar empresa   alvo = {"type": tipo, "name": texto, "owner_salary_cents": n}
   fund_company   Aportar capital  alvo = {"company": id, "amount_cents": n}
+  upgrade_company, renounce_owner_pay   alvo = {"company": id}   (D-01 e D-11, GD 2026-12-24)
   distribute_profit  Distribuir lucro  alvo = {"company": id, "amount_cents": n}   (02 complemento D)
 
 Cargos e mural (P1.04b; `jobs`): só o Dono abre/fecha vaga, aprova, rejeita e demite (GD 2026-10-19).
@@ -30,7 +31,8 @@ from typing import Any, Dict, Optional
 from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
 from players.services import ActionResult
 
-from . import construction, jobs, production, profit, services
+from . import construction, jobs, payroll, production, profit, services, upgrades
+from .models import Company
 
 FOUND_ID = "found_company"
 FUND_ID = "fund_company"
@@ -108,6 +110,43 @@ def _profit_preview(player, now, bal, target) -> Dict[str, Any]:
         return {}
     limit = profit.distributable(p["company"], now)
     return {"distributable": limit, "distributable_cents": int(limit.value)}
+
+
+COMPANY_ONLY = frozenset({"company"})
+
+
+def _company_action(action_id: str, name: str, refusal, execute, requirements, effects, cost=(), preview=None) -> None:
+    """Ação do Dono cujo único alvo é a empresa: {"company": id}."""
+    def check(player, now, bal, target):
+        if target is None:
+            return None
+        p = _params(target, COMPANY_ONLY)
+        return _invalid(action_id, COMPANY_ONLY, target) if p is None else refusal(player.pk, p["company"])
+
+    def run(player_id: int, target: Any) -> ActionResult:
+        p = _params(target, COMPANY_ONLY)
+        return _invalid(action_id, COMPANY_ONLY, target) if p is None else execute(player_id, p["company"])
+
+    def show(player, now, bal, target):
+        p = _params(target, COMPANY_ONLY) if target is not None else None
+        return {} if p is None or preview is None or not isinstance(p["company"], int) else preview(player, p["company"])
+
+    register_action(ActionDescriptor(id=action_id, name=name, requirements=("INVALID_PARAMS", "COMPANY_NOT_FOUND", "NOT_OWNER", *requirements), cost=cost,
+                                     target=TargetSpec(TARGET_PARAMS, required=True), effects=effects), check=check, execute=run, preview=show)
+
+
+def _upgrade_preview(player, company_id: int) -> Dict[str, Any]:
+    company = Company.objects.filter(pk=company_id).first()
+    cost = None if company is None else upgrades.cost_of(company.type, company.stars + 1)
+    return {} if cost is None else {"stars": company.stars + 1, "cost": cost, "cost_cents": int(cost.value)}
+
+
+def _register_owner_decisions() -> None:
+    _company_action("upgrade_company", "Melhorar a empresa (próxima estrela)", upgrades.upgrade_refusal, upgrades.upgrade_company,
+                    ("COMPANY_NOT_OPERATING", "MAX_STARS", "COMPANY_IN_DEFAULT", "COMPANY_NOT_LOCATED", "BUILDING_REQUIRED", "BUILDING_LEVEL_TOO_LOW", "INSUFFICIENT_FUNDS"),
+                    ("star_gained", "upgrade_paid_by_the_company"), cost=("company_money",), preview=_upgrade_preview)
+    _company_action("renounce_owner_pay", "Renunciar ao próprio salário futuro de Dono", payroll.renunciation_refusal, payroll.renounce_owner_pay,
+                    ("NO_OWNER_SALARY", "ALREADY_RENOUNCED"), ("future_owner_pay_stops",))
 
 
 OPEN_ID, CLOSE_ID, APPLY_ID = "open_position", "close_position", "apply_position"
@@ -221,7 +260,7 @@ def _register_production() -> None:
             requirements=("INVALID_PARAMS", "COMPANY_NOT_FOUND", "NOT_OWNER", "COMPANY_TYPE_CANNOT_PRODUCE", "UNKNOWN_PRODUCT",
                           "PRODUCT_NOT_FOR_COMPANY_TYPE", "MATRIX_SITE_UNDEFINED", "TERRAIN_TYPE_UNDEFINED", "PRODUCT_NOT_IN_TERRAIN", "PRODUCT_OUTSIDE_TERRAIN_CATEGORY",
                           "PRODUCTION_NOT_READY", "STARS_TOO_LOW", "ALREADY_PRODUCING", "COOLDOWN_ACTIVE",
-                          "PRODUCTION_CHANGE_COST_UNDEFINED"),
+                          "INSUFFICIENT_FUNDS"),
             cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("production_selected", "setup_started")),
         check=_set_production_check, execute=_set_production_execute, preview=_no_preview)
 
@@ -265,6 +304,7 @@ def register() -> None:
     _register_jobs()
     _register_production()
     _register_construction()
+    _register_owner_decisions()
     register_action(
         ActionDescriptor(
             id=FOUND_ID, name="Fundar empresa",

@@ -12,7 +12,7 @@ from django.db.models import Q
 from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 
-from .constants import (AccountKind, HoldStatus, Nature, ObligationStatus, Policy, RequestStatus)
+from .constants import (AccountKind, CancelKind, HoldStatus, Nature, ObligationStatus, Policy, RequestStatus)
 
 
 def _choices(enum_cls):
@@ -179,6 +179,9 @@ class Obligation(models.Model):
     tax_paid = models.BigIntegerField(default=0)
     status = models.CharField(max_length=10, choices=_choices(ObligationStatus), default=ObligationStatus.OPEN.value)
     created_at = models.BigIntegerField()
+    overdue_since = models.BigIntegerField()               # desde quando ESTA dívida está vencida, contando a que ela substituiu (25, D-10); nunca depois de `created_at`
+    replaced_by = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="replaces")
+    cancel_kind = models.CharField(max_length=12, blank=True, default="", choices=_choices(CancelKind))
     cancel_reason = models.CharField(max_length=200, blank=True, default="")
     cancelled_at = models.BigIntegerField(null=True, blank=True)
 

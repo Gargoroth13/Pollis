@@ -150,7 +150,7 @@ class DecreeTests(InsolvencyBase):
         self.break_company()
         self.assertEqual(ConstructionJob.objects.get(company_id=self.build).status, "cancelled")
         asset = LiquidationLot.objects.get(land=lot)
-        self.assertEqual((asset.reference_cents, asset.reference_source, asset.min_bid_cents), (300_000, "last_paid_price", 300_000))
+        self.assertEqual((asset.reference_cents, asset.reference_source, asset.min_bid_cents), (100_000, "property_parametric", 100_000))          # 20 dias de salário mínimo; os 300.000 pagos não são avaliação (D-12)
 
 
 class LiquidationTests(InsolvencyBase):

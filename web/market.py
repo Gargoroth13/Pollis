@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 from catalog.models import Product
 from geography.models import City, Neighborhood, State
-from market import search
+from market import orders, search
 
 from .fields import BadInput, Field, _me_or_companies, _read, dump, my_companies, reais
 
@@ -50,5 +50,6 @@ def view(player_id: int, params) -> Dict[str, Any]:
             "previous": link(page - 1) if page > 1 else "", "next": link(page + 1) if page < result["pages"] else "",
             "selects": [{"name": n, "label": label, "any": optional, "options": [(v, t, v == (raw[n] or ("price" if n == "sort" else ""))) for v, t in opts]} for n, label, opts, optional in choices],
             "offers": [{**o, "price": reais(o["unit_price_cents"])} for o in result["offers"]], "has_company": has_company,
+            "orders": [{**o, "price": reais(o["unit_price_cents"]), "who": "Empresa" if o["buyer_kind"] == "company" else "Jogador"} for o in orders.listing(limit=50)],
             "buyers": [(dump(v), label) for v, label in _me_or_companies(player_id)
                        if (v["kind"] == "company") == (raw["audience"] == "company")]}

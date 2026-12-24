@@ -91,11 +91,26 @@ COMPANY_SITE_USE: Dict[CompanyType, Category] = {
 TERRAIN_RULE = "G12-A"
 DEPOSIT_LOTS_ALSO_COMMON = True
 
+# Avaliação de lote (D-12, GD 2026-12-24: "avaliação parametrizada do imóvel com as edificações atuais"). A estrutura é a decisão; os números são `[PROV]`, na moeda do salário mínimo da
+# lei em vigor, para acompanharem a economia: um lote residencial vazio vale 20 dias de salário mínimo (R$ 1.000 no padrão), e uma obra vale os trabalhos que exige.
+VALUATION_WINDOW_SECONDS = 90 * 86_400
+VALUATION_MIN_DEALS = 3
+LAND_VALUE_WAGE_DAYS: Dict[str, int] = {Category.RESIDENTIAL.value: 20, Category.COMMERCIAL.value: 40, Category.INDUSTRIAL.value: 60, Category.RURAL.value: 40,
+                                        Category.INSTITUTIONAL.value: 40, Category.SPECIAL.value: 40}
+DEPOSIT_VALUE_WAGE_DAYS = 200
+VALUATION_WORKS_PER_WAGE_DAY = 10
+
 SOURCE = "10 FINAL; valores [PROV]"
+VALUATION_SOURCE = "D-12, GD 2026-12-24 [PROV]"
 
 
 def provisional_table() -> List[ProvisionalRow]:
     return [
+        ProvisionalRow("properties", "valuation_window_seconds", str(VALUATION_WINDOW_SECONDS), "negócios comparáveis considerados na avaliação", VALUATION_SOURCE),
+        ProvisionalRow("properties", "valuation_min_deals", str(VALUATION_MIN_DEALS), "negócios comparáveis mínimos (lotes distintos) para a mediana valer", VALUATION_SOURCE),
+        *(ProvisionalRow("properties", f"land_value_wage_days.{k}", str(v), "valor do terreno vazio em dias de salário mínimo", VALUATION_SOURCE) for k, v in sorted(LAND_VALUE_WAGE_DAYS.items())),
+        ProvisionalRow("properties", "deposit_value_wage_days", str(DEPOSIT_VALUE_WAGE_DAYS), "acréscimo por depósito mineral ou de petróleo", VALUATION_SOURCE),
+        ProvisionalRow("properties", "valuation_works_per_wage_day", str(VALUATION_WORKS_PER_WAGE_DAY), "trabalhos de obra que equivalem a um dia de salário mínimo", VALUATION_SOURCE),
         ProvisionalRow("properties", "auction_duration_seconds", str(AUCTION_DURATION_SECONDS),
                        "duração do leilão (10 §4.2 'parâmetro do sistema'; o número não existe no design)", SOURCE),
         ProvisionalRow("properties", "extension_window_seconds", str(EXTENSION_WINDOW_SECONDS),

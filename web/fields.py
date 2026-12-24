@@ -16,7 +16,7 @@ from catalog.models import Product
 from catalog import services as catalog
 from companies import jobs, params as company_params, production, stock
 from companies.constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
-from companies.models import Application, Company, Position
+from companies.models import Application, Company, Position, StockItem
 from contracts.models import Contract
 from core import clock as game_clock
 from geography.models import City, Lot, State
@@ -26,6 +26,7 @@ from inventory.models import InventoryItem
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
+from market import orders
 from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players.models import Player
@@ -77,6 +78,18 @@ def _stocked(p):
         for r in stock.stock_of(c.pk):
             out[r["product"]] = r["name"]
     return sorted(out.items(), key=lambda kv: kv[1])
+
+
+def _my_orders(p):
+    rows = (*orders.own("player", [p]), *orders.own("company", [c.pk for c in my_companies(p)]))
+    return [(o.pk, f"{o.product.name} · {reais(o.unit_price_cents)} · faltam {o.remaining}") for o in rows]
+
+
+def _orders_to_fill(p):
+    """Só pedidos de produtos que alguma empresa do jogador tem em estoque: o filtro vem antes do limite."""
+    mine = my_companies(p)
+    have = list(StockItem.objects.filter(company__in=mine, quantity__gt=0).values_list("product__key", flat=True).distinct())
+    return [(r["order"], f"{r['product_name']} · {reais(r['unit_price_cents'])} · {r['remaining']} un.") for r in orders.listing(products=have, exclude_companies=[c.pk for c in mine])] if have else []
 
 
 def _my_offers(p):
@@ -314,6 +327,8 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "change_school": (C("school", "Escola", _schools),),
     "found_company": (C("type", "Tipo", TYPES), Field("name", "Nome", "text"), M("owner_salary_cents", "Salário do Dono por dia (R$)")),
     "fund_company": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
+    "upgrade_company": (C("company", "Empresa", _companies),),
+    "renounce_owner_pay": (C("company", "Empresa", _companies),),
     "distribute_profit": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "open_position": (C("company", "Empresa", _companies), C("kind", "Cargo", KINDS), M("salary_cents", "Salário por Trabalhar (R$)"),
                       Field("requirements", "Requisitos", "json", required=False, help='Ex.: {"physical": 10}. Vazio = sem requisitos')),
@@ -334,6 +349,10 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "buy_offer": (Field("offer", "Número da oferta", help="Está na lista de ofertas desta página"), Field("quantity", "Quantidade"), C("buyer", "Para", _me_or_companies)),
     "create_offer": (C("company", "Empresa", _companies), C("product", "Produto", _stocked), Field("quantity", "Quantidade"), M("unit_price_cents", "Preço por unidade (R$)")),
     "cancel_offer": (C("offer", "Oferta", _my_offers),),
+    "create_order": (C("buyer", "Quem compra", _me_or_companies), C("product", "Produto", _all_products), Field("quantity", "Quantidade"),
+                     M("unit_price_cents", "Preço por unidade (R$)", help="O valor total fica reservado até a entrega ou o cancelamento")),
+    "fill_order": (C("order", "Pedido", _orders_to_fill), C("company", "Vender por", _companies), Field("quantity", "Quantidade")),
+    "cancel_order": (C("order", "Meu pedido", _my_orders),),
     "accept_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
     "decline_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
     "withdraw_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),

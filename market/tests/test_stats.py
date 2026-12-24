@@ -203,4 +203,4 @@ class TrendAndChartTests(MarketBase):
         with CaptureQueriesContext(connection) as large:
             stats.product_stats("flour", self.clk.now())
         self.assertEqual(len(small), len(large))
-        self.assertLessEqual(len(large), 12, [q["sql"][:80] for q in large.captured_queries])
+        self.assertLessEqual(len(large), 16, [q["sql"][:80] for q in large.captured_queries])

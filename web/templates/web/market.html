@@ -14,3 +14,8 @@
 <input name="quantity" type="number" min="1" max="{{ o.remaining }}" value="1" aria-label="Quantidade de {{ o.product_name }}"><select name="buyer" aria-label="Comprar para">{% for v, t in market.buyers %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select><button>Comprar</button></form>{% else %}Só empresas compram aqui{% endif %}</td></tr>{% endfor %}</table></div>
 {% elif not market.error %}<p>Nenhuma oferta com esses filtros.</p>{% endif %}
 <p>{% if market.previous %}<a href="{{ market.previous }}">Página anterior</a>{% endif %} {% if market.pages > 1 %}Página {{ market.page }} de {{ market.pages }}{% endif %} {% if market.next %}<a href="{{ market.next }}">Próxima página</a>{% endif %}</p>
+<h2>Pedidos de compra abertos</h2>
+{% if market.orders %}<div class="scroll"><table><tr><th scope="col">Nº</th><th scope="col">Produto</th><th scope="col">Paga por unidade</th><th scope="col">Falta comprar</th><th scope="col">Quem pede</th></tr>
+{% for o in market.orders %}<tr><td>{{ o.order }}</td><td>{{ o.product_name }}</td><td>{{ o.price }}</td><td>{{ o.remaining }}</td><td>{{ o.who }}</td></tr>{% endfor %}</table></div>
+<p>O dinheiro de cada pedido já está reservado. Para atender, use "Atender ordem de compra" nesta página.</p>
+{% else %}<p>Ninguém tem pedido de compra aberto agora.</p>{% endif %}

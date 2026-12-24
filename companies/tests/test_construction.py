@@ -4,6 +4,7 @@ from decimal import Decimal
 from companies import construction, params, services
 from companies.audit import audit_companies
 from companies.models import CompaniesImmutableError, Company, ConstructionJob, ConstructionWork, WorkWage
+from companies.tests.stocking import put_stars
 from players import registry
 
 from .test_production import ProductionBase
@@ -60,7 +61,7 @@ class StartTests(ConstructionBase):
                          {"low_density_simple": 1, "high_density_simple": 2, "low_density_luxury": 3, "high_density_luxury": 4,
                           "commercial_1": 1, "commercial_2": 1, "commercial_3": 2, "commercial_4": 3, "commercial_5": 4,
                           "industrial": 2})
-        Company.objects.filter(pk=self.build).update(stars=4)
+        put_stars(self.build, 4)
         self.assertTrue(self.start("high_density_luxury").ok)
 
     def test_the_registry_offers_the_same_refusals(self):

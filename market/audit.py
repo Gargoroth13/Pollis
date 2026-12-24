@@ -129,3 +129,19 @@ def _offers(report: AuditReport) -> None:
         if units > have:
             report.add(8, "OFFER_WITHOUT_STOCK", company=company, product=product, promised=units, have=have)
     report.stats["offers"] = n
+    _orders(report)
+
+
+def _orders(report: AuditReport) -> None:
+    """9: ordem de compra: o reservado é o que falta comprar, ordem fechada não reserva nada, e o entregue é o que o histórico registrou, ao preço dela."""
+    from . import orders
+    from .models import PurchaseOrder
+    for bad in orders.reserved_mismatch():
+        report.add(9, "ORDER_RESERVE_MISMATCH", **bad)
+    n = 0
+    for o in PurchaseOrder.objects.iterator():
+        n += 1
+        rows = list(MarketTransaction.objects.filter(ledger_key__startswith=f"purchase_order:{o.pk}:fill:").values_list("quantity", "unit_price_cents"))
+        if sum(q for q, _ in rows) != o.quantity - o.remaining or len(rows) != o.fills or any(p != o.unit_price_cents for _, p in rows):
+            report.add(9, "ORDER_FILLS_MISMATCH", order=o.pk)
+    report.stats["orders"] = n

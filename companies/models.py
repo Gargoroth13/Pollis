@@ -391,6 +391,39 @@ class OwnerPayrollSuspension(_Immutable):
         constraints = [models.UniqueConstraint(fields=["company", "competence_day"], name="payroll_suspension_unique_day")]
 
 
+class CompanyUpgrade(_Immutable):
+    """Estrela comprada (D-01, GD 2026-12-24). Uma linha por empresa e estrela: a unicidade impede cobrar duas vezes a mesma melhoria."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="upgrades")
+    stars = models.PositiveSmallIntegerField()              # a estrela alcançada
+    cost = models.BigIntegerField()                         # centavos
+    ledger_key = models.CharField(max_length=120, unique=True)
+    actor = models.BigIntegerField()                        # o Dono que decidiu
+    at = models.BigIntegerField()
+    explained = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["company", "stars"], name="company_upgrade_once_per_star"),
+                       models.CheckConstraint(condition=Q(stars__gte=2, cost__gt=0), name="company_upgrade_values")]
+
+
+class OwnerPayRenunciation(_Immutable):
+    """
+    Renúncia do Dono à PRÓPRIA remuneração futura (D-11, GD 2026-12-24). Vale para as folhas que nascem depois de `at`; o que já nasceu continua devido. Nada desfaz a renúncia nesta
+    versão: reativar é regra ainda não definida (P-04).
+    """
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="owner_pay_renunciations")
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="owner_pay_renunciations")
+    salary_then = models.BigIntegerField()                  # o salário diário a que se renunciou (centavos)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["company", "player"], name="owner_pay_renunciation_once")]
+
+
 class ProfitDistribution(_Immutable):
     """Distribuição de lucros ao Dono (design/02 complemento D): bruto, imposto retido e o distribuível calculado naquele momento."""
 

@@ -16,7 +16,7 @@ from django.db import IntegrityError, transaction
 from core import clock as game_clock
 from players.services import ActionResult
 
-from .constants import REMUNERATION_NATURES, AccountKind, Nature, ObligationStatus
+from .constants import REMUNERATION_NATURES, AccountKind, CancelKind, Nature, ObligationStatus
 from .models import Account, Obligation, Transaction
 from .money import (amount_problem, canonical_rate, competence_day_of, percent_of, tax_rate_problem,
                     tax_territory_problem)
@@ -55,6 +55,16 @@ def _priority_of(debtor: Account) -> NaturePriority:
 
 def _queue_position(ob: Obligation, priority: NaturePriority) -> Tuple[int, int, int]:
     return priority(Nature(ob.nature)), ob.competence_day, ob.pk
+
+
+def _inherited_since(debtor_id: int, creditor_id: int, reference_kind: str, reference_id: str, at: int) -> int:
+    """
+    Reabrir a MESMA dívida (mesmo devedor, credor e origem) depois de um cancelamento que não foi correção de erro continua o prazo dela, mesmo sem a troca ter sido declarada: é a rolagem
+    disfarçada que o 25 (D-10) manda não premiar.
+    """
+    old = Obligation.objects.filter(debtor_id=debtor_id, creditor_id=creditor_id, reference_kind=reference_kind, reference_id=reference_id, status=ObligationStatus.CANCELLED.value,
+                                    cancel_kind__in=(CancelKind.FORGIVENESS.value, CancelKind.SUBSTITUTION.value)).order_by("overdue_since").values_list("overdue_since", flat=True).first()
+    return at if old is None else min(at, old)
 
 
 @hooks.as_operation
@@ -107,7 +117,8 @@ def open_obligation(debtor_id: int, creditor_id: int, amount: int, nature: Natur
                 ob = Obligation.objects.create(
                     key=key, debtor_id=debtor_id, creditor_id=creditor_id, amount_due=amount, nature=nature.value,
                     competence_day=day, reference_kind=reference_kind, reference_id=reference_id,
-                    tax_rate=tax_rate, tax_territory=tax_territory, created_at=at)
+                    tax_rate=tax_rate, tax_territory=tax_territory, created_at=at,
+                    overdue_since=_inherited_since(debtor_id, creditor_id, reference_kind, reference_id, at))
         except IntegrityError:
             winner = Obligation.objects.filter(key=key).first()
             return _replay(winner) if winner is not None else _refuse("IDEMPOTENCY_CONFLICT", key=key)
@@ -225,20 +236,34 @@ def settle_obligations(debtor_id: int, *, batch_key: str, at: Optional[int] = No
 
 
 @hooks.as_operation
-def cancel_obligation(obligation_id: int, reason: str, *, at: Optional[int] = None) -> ActionResult:
-    """Cancelamento por regra do sistema de origem; exige motivo e guarda o que restava (nada some sem registro)."""
+def cancel_obligation(obligation_id: int, reason: str, *, at: Optional[int] = None, kind: CancelKind = CancelKind.CORRECTION,
+                      replaced_by: Optional[int] = None) -> ActionResult:
+    """
+    Cancelamento por regra do sistema de origem; exige motivo e guarda o que restava (nada some sem registro). `kind` diz por que a dívida deixou de existir.
+    Trocar uma dívida por outra é `kind=SUBSTITUTION` com `replaced_by`: a nova herda `overdue_since`, então rolar a dívida não reinicia a inadimplência (25, D-10).
+    """
     if not reason:
         return _refuse("REASON_REQUIRED")
+    kind = CancelKind(kind)
+    if (kind is CancelKind.SUBSTITUTION) != (replaced_by is not None):
+        return _refuse("REPLACEMENT_REQUIRED" if replaced_by is None else "REPLACEMENT_NOT_ALLOWED", kind=kind.value)
     at = game_clock.now() if at is None else at
     with transaction.atomic():
-        ob = Obligation.objects.select_for_update().filter(pk=obligation_id).first()
+        rows = {o.pk: o for o in Obligation.objects.select_for_update().filter(pk__in=[i for i in (obligation_id, replaced_by) if i is not None]).order_by("pk")}
+        ob = rows.get(obligation_id)
         if ob is None:
             return _refuse("OBLIGATION_NOT_FOUND", obligation=obligation_id)
+        if replaced_by is not None:
+            new = rows.get(replaced_by)
+            if new is None or new.pk == ob.pk or new.debtor_id != ob.debtor_id or new.status != ObligationStatus.OPEN.value:
+                return _refuse("REPLACEMENT_INVALID", obligation=obligation_id, replaced_by=replaced_by)
         if ob.status != ObligationStatus.OPEN.value:
             return _refuse("OBLIGATION_NOT_OPEN", obligation=obligation_id, status=ob.status)
         left = remaining(ob)
-        Obligation.objects.filter(pk=ob.pk).update(status=ObligationStatus.CANCELLED.value, cancel_reason=reason,
-                                                    cancelled_at=at)
+        Obligation.objects.filter(pk=ob.pk).update(status=ObligationStatus.CANCELLED.value, cancel_reason=reason, cancel_kind=kind.value,
+                                                    replaced_by_id=replaced_by, cancelled_at=at)
+        if replaced_by is not None:
+            Obligation.objects.filter(pk=replaced_by, overdue_since__gt=ob.overdue_since).update(overdue_since=ob.overdue_since)
         hooks.touch(ob.debtor_id, at)
         hooks.touch(ob.creditor_id, at)
         return ActionResult(True, "OK", {"obligation_id": ob.pk, "cancelled_remaining": left})
