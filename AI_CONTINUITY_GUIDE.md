@@ -74,7 +74,7 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 
 This is a **dated snapshot**, not a substitute for checking GitHub live.
 
-All PRs from #12 to #38 are merged, and so are #39 to #46 except **#45**. `main` holds: time, player state, skills, geography, catalog, ledger, inventory, companies (including design 25), market transparency, schools (core), contracts, properties, budget (including public debt), legislation with parametric laws, politics, rankings, world history, military (people and organization), bots (RL model, dashboards, gap detection, scenario, rehearsal) and the player UI.
+All PRs from #12 to #38 are merged, and so are #39 to #48 except **#45**. `main` holds: time, player state, skills, geography, catalog, ledger, inventory, companies (including design 25), market transparency, schools (core), contracts, properties, budget (including public debt), legislation with parametric laws, politics, rankings, world history, military (people and organization), bots (RL model, dashboards, gap detection, scenario, rehearsal) and the player UI.
 
 | Open PR | Content | Waits for |
 |---|---|---|
@@ -84,7 +84,7 @@ Known technical follow-ups: throughput for 1,000 Bots (run several `bot_step --w
 
 ## 5. Execution direction (strategy, not a second queue)
 
-1. Apply the GD's answers to `DECISOES_PENDENTES.md` (section A first: they block the Bot Test).
+1. Apply the GD's answers to `DECISOES_PENDENTES.md` (section A first: they block the Bot Test). **D-20 comes before everything else:** in the rehearsals every Bot is hospitalized by hunger from game day 1 and the economy stops.
 2. Merge #45 if D-02 is approved as implemented; then P1.05c (purchase orders) and P1.04f (star progression, D-01).
 3. Military P1.17b after D-07 and D-08; schools P1.06b/c after D-09.
 4. Run longer rehearsals (`bot_rehearsal`, more Bots and days) after each integration: the audits at the end are the cheapest integration test available, and they already found real defects.
