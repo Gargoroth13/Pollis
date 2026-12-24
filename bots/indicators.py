@@ -20,7 +20,7 @@ from django.db.models import Count, F, Sum
 
 from companies import finance
 from companies.constants import CompanyStatus, PositionKind, PositionStatus
-from companies.models import Company, Position, StockItem, StockMovement
+from companies.models import Company, Position, SalesCapacityUse, StockItem, StockMovement, SupportWork
 from core import clock as game_clock
 from hospital.models import HospitalStay
 from insolvency.models import Bankruptcy
@@ -105,10 +105,13 @@ def _food_points() -> Dict[str, float]:
 
 
 def _shops() -> Dict[str, int]:
-    """Lojas com comida à venda e quantas delas têm vendedor contratado: sem vendedor o produto fica na prateleira (02 §11.2)."""
+    """Atendimento do Varejo no último dia completo (02 §11.2). Lojas com comida à venda e quantas delas têm vendedor contratado: sem vendedor o produto fica na prateleira (02 §11.2)."""
     with_food = set(Offer.objects.filter(status="open", company__type="retail", product__food__isnull=False).values_list("company_id", flat=True))
     staffed = set(Position.objects.filter(company__in=with_food, kind=PositionKind.SALESPERSON.value, status=PositionStatus.FILLED.value).values_list("company_id", flat=True))
-    return {"with_food": len(with_food), "with_food_and_seller": len(staffed)}
+    today = competence_day_of(game_clock.now()) - 1                    # a foto sai no começo do dia: o último dia completo é ontem
+    made = SupportWork.objects.filter(kind=PositionKind.SALESPERSON.value, competence_day=today).aggregate(n=Sum("contribution"), w=Count("pk"))
+    return {"with_food": len(with_food), "with_food_and_seller": len(staffed), "sellers_works_yesterday": made["w"], "service_capacity_yesterday": int(made["n"] or 0),
+            "service_used_yesterday": SalesCapacityUse.objects.filter(competence_day=today).aggregate(n=Sum("quantity"))["n"] or 0}
 
 
 def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:

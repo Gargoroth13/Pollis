@@ -32,6 +32,7 @@ def summary(name: str, report: Dict[str, Any]) -> Dict[str, Any]:
         "in_hospital_at_end": last["health"]["in_hospital"], "stranded_at_end": last["health"]["stranded"], "hospital_fed": last["health"]["fed"], "hospital_food_cents": last["health"]["feeding_cost_cents"],
         "bread_per_person_day": round(mean(s["day_production"].get("bread", 0) / s["population"] for s in days), 2), "food_day_cents_first": days[0]["food"]["day_cost_cents"], "food_day_cents_last": last["food"]["day_cost_cents"],
         "food_coverage_days_last": last["food"]["coverage_days"], "day_wage_median_last": last["day_wage"]["median"], "purchasing_power_days_last": last["food"]["purchasing_power_days"],
+        "service_capacity_per_person_last": round(last["shops"].get("service_capacity_yesterday", 0) / population, 2), "service_used_per_person_last": round(last["shops"].get("service_used_yesterday", 0) / population, 2),
         "employed_share": round(last["employed"] / population, 2), "unemployed": last["unemployed"], "founded": last["companies"]["founded_total"], "bankruptcies": last["companies"]["bankruptcies_total"],
         "companies_in_trouble": sum(v for k, v in states.items() if k != "regular"), "companies_operating": sum(states.values()),
         "gini_first": first["wealth"]["gini"], "gini_last": last["wealth"]["gini"], "top10_share_last": last["wealth"]["top10_share"], "mobility": last["mobility_spearman"],
