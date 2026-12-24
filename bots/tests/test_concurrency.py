@@ -10,8 +10,8 @@ import unittest
 from django.db import connection
 from django.test import TransactionTestCase
 
-from bots import population, runner, scheduler
-from bots.models import Bot, BotActionLog, BotDecisionLog
+from bots import learning, population, runner, scheduler
+from bots.models import Bot, BotActionLog, BotDecisionLog, ModelVersion
 from bots.policy import Decision
 from catalog.loader import sync_catalog
 from core.clock import ManualClock, use_clock
@@ -96,6 +96,14 @@ class BotConcurrencyTests(TransactionTestCase):
             Bot.objects.update(next_eval_at=self.clk.now())
             jobs = run_together(*(self.at_clock(lambda a=a, b=b: runner.evaluate(a.pk, SendTo(b.player_id))) for a, b in (pair, pair[::-1])))
             self.assertEqual([j.result["result"] for j in jobs], ["OK", "OK"], [j.error for j in jobs])
+
+    @CROSS_ROW
+    def test_workers_starting_together_share_one_first_model(self):
+        for _ in range(ROUNDS):
+            ModelVersion.objects.all().delete()
+            jobs = run_together(self.at_clock(lambda: learning.ensure_active(self.run_).pk), self.at_clock(lambda: learning.ensure_active(self.run_).pk))
+            self.assertEqual([j.error for j in jobs], [None, None])
+            self.assertEqual((len({j.result for j in jobs}), ModelVersion.objects.count()), (1, 1))
 
     @CROSS_ROW
     def test_concurrent_creation_passes_never_exceed_the_slots_or_duplicate_an_index(self):

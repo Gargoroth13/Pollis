@@ -15,7 +15,7 @@ import time
 from collections import defaultdict
 from typing import Any, Dict, List, Optional
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max
 from django.utils import timezone
 
@@ -41,9 +41,14 @@ def active() -> Optional[ModelVersion]:
 
 def ensure_active(run: Optional[BotRun] = None) -> ModelVersion:
     """O primeiro modelo (NN-001) é neutro: pesos zero, só exploração e memória individual decidem."""
-    with transaction.atomic():
-        current = active()
-        return current or _new_version(run, None, {}, {"samples": 0, "note": "modelo inicial neutro"}, ModelStatus.ACTIVE)
+    current = active()
+    if current is not None:
+        return current
+    try:
+        with transaction.atomic():
+            return _new_version(run, None, {}, {"samples": 0, "note": "modelo inicial neutro"}, ModelStatus.ACTIVE)
+    except IntegrityError:                          # outro processo do Bot Test criou o mesmo NN-001 neste instante
+        return active()
 
 
 def _new_version(run, parent, weights, training, status, **extra) -> ModelVersion:
