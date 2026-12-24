@@ -21,6 +21,7 @@ from contracts.models import Contract
 from core import clock as game_clock
 from geography.models import City, Lot, State
 from insolvency import services as insolvency
+from inventory import basket
 from inventory.models import InventoryItem
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
@@ -105,7 +106,11 @@ def _my_items(p, **flt):
 
 
 def _food(p):
-    return _my_items(p, product__is_consumable=True)
+    """O que dá para comer: inventário e cesta inicial (D-20)."""
+    options, box = _my_items(p, product__is_consumable=True), basket.view(p)
+    if box is None or not box["remaining"]:
+        return options
+    return [(box["product"], f"{box['name']} (cesta inicial: {box['remaining']})")] + [o for o in options if o[0] != box["product"]]
 
 
 def _positions(status, owner=False):

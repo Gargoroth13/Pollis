@@ -1,0 +1,32 @@
+"""Internações e alimentação hospitalar (design/04 §14 e complemento D-20, 2026-12-24)."""
+from django.db import models
+from django.db.models import Q
+
+WAITING, FED, NOT_NEEDED, UNSERVED = "waiting", "fed", "not_needed", "unserved"
+
+
+class HospitalStay(models.Model):
+    """Uma internação, vista pela primeira vez no processamento do jogador. Só a parte alimentar muda, e uma única vez, de `waiting` para um estado final."""
+
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="hospital_stays")
+    admitted_at = models.BigIntegerField()
+    until = models.BigIntegerField()
+    malnutrition = models.BooleanField()                                 # a penalidade de Nutrição supera a recuperação de base
+    nutrition_at_admission = models.DecimalField(max_digits=12, decimal_places=6)
+    feeding = models.CharField(max_length=12, default=WAITING, choices=[(s, s) for s in (WAITING, FED, NOT_NEEDED, UNSERVED)])
+    reason = models.CharField(max_length=40, blank=True, default="")    # por que não foi servida (última recusa)
+    fed_at = models.BigIntegerField(null=True, blank=True)
+    product = models.ForeignKey("catalog.Product", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    units = models.PositiveIntegerField(default=0)
+    cost_cents = models.PositiveBigIntegerField(default=0)
+    patient_paid_cents = models.PositiveBigIntegerField(default=0)
+    payer_account = models.ForeignKey("ledger.Account", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    ledger_key = models.CharField(max_length=120, blank=True, default="")
+    explained = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["player", "until"], name="hospitalstay_unique_admission"),
+                       models.CheckConstraint(condition=~Q(feeding=FED) | Q(units__gt=0, fed_at__isnull=False, product__isnull=False) & ~Q(ledger_key=""), name="hospitalstay_fed_is_paid"),
+                       models.CheckConstraint(condition=Q(patient_paid_cents__lte=models.F("cost_cents")), name="hospitalstay_share_within_cost")]
+        indexes = [models.Index(fields=["feeding", "until"], name="hospitalstay_waiting")]

@@ -9,14 +9,14 @@ from collections import Counter
 from importlib import import_module
 from typing import Any, Callable, Dict, Optional
 
-from core import clock as game_clock, ticks
+from core import clock as game_clock, experimental, ticks
 
-from . import learning, monitor, population, runner, scenario
+from . import indicators, learning, monitor, population, runner, scenario, shocks
 from .constants import BotStatus
 from .models import Bot, BotDecisionLog, BotRun
 from .policy import HybridPolicy
 
-AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "military", "insolvency", "rankings", "history")
+AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "military", "insolvency", "rankings", "history", "hospital")
 
 
 def audit_everything() -> Dict[str, Any]:
@@ -40,12 +40,26 @@ def dashboard_models():
     return models_view()
 
 
-def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int = 5, train_every: int = learning.MIN_BATCH, progress: Optional[Callable] = None) -> Dict[str, Any]:
+def percentiles(values) -> Optional[Dict[str, float]]:
+    """Latência por decisão em milissegundos: média, P50, P95, P99 e a pior."""
+    if not values:
+        return None
+    v = sorted(values)
+    at = lambda q: round(v[min(len(v) - 1, int(q * len(v)))] * 1000, 1)
+    return {"n": len(v), "mean": round(sum(v) / len(v) * 1000, 1), "p50": at(0.5), "p95": at(0.95), "p99": at(0.99), "max": round(v[-1] * 1000, 1)}
+
+
+def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int = 5, train_every: int = learning.MIN_BATCH, learn: bool = True, planned=(),
+             progress: Optional[Callable] = None) -> Dict[str, Any]:
     """`days` dias de jogo em passos de `step_seconds`. Os Bots nascem `per_step` por passo até a população-alvo (no Bot Test real a taxa é por minuto REAL)."""
     clock = game_clock.get_clock()
     end, started = clock.now() + int(days * 86_400), time.perf_counter()
     evaluated = errors = 0
+    series = [indicators.snapshot()]
+    latency: list = []
+    applied: list = []
     while clock.now() < end:
+        applied += shocks.due(run, planned, applied, (clock.now() - run.started_game_at) / 86_400)
         clock.advance(seconds=min(step_seconds, end - clock.now()))
         ticks.advance_world()
         for _ in range(min(per_step, run.target_population - population.active_count(run))):
@@ -53,9 +67,11 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
         version = learning.ensure_active(run)
         m = runner.run_due(run, HybridPolicy(version.weights, version.key))
         evaluated, errors = evaluated + m.evaluated, errors + m.errors
+        latency += m.latencies
         if monitor.daily(run):
             population.snapshot_population(run)
-            trained = learning.cycle(run, minimum=train_every)
+            series.append(indicators.snapshot(series))
+            trained = learning.cycle(run, minimum=train_every) if learn else None
             if progress is not None:
                 h = hardship(run)
                 progress(f"dia {(clock.now() - run.started_game_at) // 86_400}: {population.active_count(run)} bots, {evaluated} decisões, {errors} erros, {h['no_nutrition']} sem nutrição, {h['hospitalized']} hospitalizados, {time.perf_counter() - started:.0f}s"
@@ -64,5 +80,6 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
     codes = Counter(BotDecisionLog.objects.filter(bot__run=run).values_list("chosen_action", "result_code"))
     return {"bots": Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).count(), "decisions": evaluated, "errors": errors, "seconds": round(seconds, 1),
             "decisions_per_second": round(evaluated / seconds, 2) if seconds else None,
+            "latency_ms": percentiles(latency), "series": indicators.public(series), "shocks": [s["result"] for s in applied], "experimental": experimental.active(),
             "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
             "hardship": hardship(run), "vacant_offices": scenario.inoperative(), "audits": audit_everything()}

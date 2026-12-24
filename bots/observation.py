@@ -15,6 +15,7 @@ from companies.models import Position
 from contracts.models import Contract
 from core import clock as game_clock
 from core.readscope import read_scope
+from inventory import basket
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from military.constants import Rank
@@ -62,7 +63,7 @@ def observe(player_id: int) -> Dict[str, Any]:
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
         "properties": LotTitle.objects.filter(title_q).count(), "contracts_active": Contract.objects.filter(contract_q, status="active").count(),
-        "food_units": InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).aggregate(s=Sum("quantity"))["s"] or 0,
+        "food_units": (InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).aggregate(s=Sum("quantity"))["s"] or 0) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
         "candidate": politics.open_candidacy(player_id) is not None,
         "army_rank": 0 if soldier is None else 1 + list(Rank).index(Rank(soldier.rank)), "in_militia": membership_of(player_id) is not None,

@@ -17,6 +17,7 @@ from inventory import services
 from inventory.audit import audit_inventory
 from inventory.constants import Operation
 from inventory.models import InventoryMovement, Shipment
+from inventory.tests.base import WithoutBasket
 from ledger import services as ledger
 from ledger.audit import audit_ledger, ledger_metrics
 from ledger.models import Entry
@@ -27,7 +28,7 @@ from players.services import create_player
 _seq = itertools.count(1)
 
 
-class ConcurrencyBase(TransactionTestCase):
+class ConcurrencyBase(WithoutBasket, TransactionTestCase):
     def setUp(self):
         install_test_role(self)
         generate_world(get_scenario(**SMALL))

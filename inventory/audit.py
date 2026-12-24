@@ -85,4 +85,17 @@ def audit_inventory() -> AuditReport:
                 report.add(3, "SHIPMENT_FEE_ENTRY_MISMATCH", shipment=s.pk, fee=s.fee, entry=entry.seq)
     report.stats.update({"movements": movements, "holdings": len(items), "shipments": shipments,
                          "units": sum(items.values())})
+    _baskets(report)
     return report
+
+
+def _baskets(report: AuditReport) -> None:
+    """5: cesta inicial: concedida uma vez, e o que resta é a concessão menos o consumido (D-20)."""
+    from .models import FoodBasket
+    n = 0
+    for b in FoodBasket.objects.prefetch_related("movements"):
+        n += 1
+        moves = list(b.movements.all())
+        if not moves or moves[0].delta != b.granted or any(m.delta != -1 for m in moves[1:]) or sum(m.delta for m in moves) != b.remaining:
+            report.add(5, "BASKET_MISMATCH", player=b.player_id, granted=b.granted, remaining=b.remaining)
+    report.stats["baskets"] = n

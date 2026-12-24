@@ -14,7 +14,7 @@ from typing import Any, Dict, Optional
 from players.registry import TARGET_PARAMS, TARGET_PRODUCT, ActionDescriptor, TargetSpec, register_action
 from players.services import ActionResult
 
-from . import auto, services
+from . import auto, basket, services
 
 CONSUME_ID = "consume"
 SEND_ID = "send_item"
@@ -31,7 +31,7 @@ def _consume_check(player, now, bal, target) -> Optional[ActionResult]:
     refusal = services.consumption_refusal(target)
     if refusal is not None:
         return refusal
-    if services.quantity_of(player.pk, target) < 1:
+    if services.edible_quantity(player.pk, target) < 1:
         return ActionResult(False, "NOT_IN_INVENTORY", {"key": target})
     return None
 
@@ -48,7 +48,7 @@ def _consume_preview(player, now, bal, target) -> Dict[str, Any]:
             "qol_effect": None if quote.qol_effect is None else {
                 "source": quote.qol_effect.source, "amount": quote.qol_effect.amount,
                 "duration_seconds": quote.qol_effect.duration_seconds},
-            "in_inventory": services.quantity_of(player.pk, target)}
+            "in_inventory": services.quantity_of(player.pk, target), "in_basket": basket.remaining(player.pk, target)}
 
 
 # --- Correio ------------------------------------------------------------------------------------------------------------

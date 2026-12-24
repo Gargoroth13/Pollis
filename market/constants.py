@@ -22,6 +22,7 @@ class Channel(str, enum.Enum):
 class PartyKind(str, enum.Enum):
     PLAYER = "player"
     COMPANY = "company"
+    GOVERNMENT = "government"        # só como comprador; o id é o da CONTA do governo (24 §24.4), que já identifica União, Estado ou Município
 
 
 class CostCategory:

@@ -20,7 +20,7 @@ from core import clock as game_clock
 
 from . import rollup
 from .constants import Channel, PartyKind
-from .recording import find_payment
+from .recording import find_payment, party_account_id
 from .models import CompanyCostDay, DailyProductStat, MarketTransaction, RollupMark
 
 
@@ -63,6 +63,8 @@ def rollup_party_account(kind: PartyKind, entity_id: int):
     from companies.models import Company
     from players.models import Player
     from ledger.constants import AccountKind
+    if kind is PartyKind.GOVERNMENT:
+        return party_account_id(kind, entity_id)
     if kind is PartyKind.PLAYER:
         exists, account_kind = Player.objects.filter(pk=entity_id).exists(), AccountKind.PLAYER.value
     else:

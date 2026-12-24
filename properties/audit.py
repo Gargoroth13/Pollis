@@ -85,7 +85,7 @@ def _titles(report: AuditReport) -> None:
                 report.add(2, "PUBLIC_TRANSFER_INVALID", lot=e.lot_id, sequence=e.sequence)
             continue
         if reason is TitleReason.SCENARIO:
-            if (e.sequence, e.price_cents, e.to_kind) != (1, 0, OwnerKind.PLAYER.value) or not e.reference_id:
+            if (e.sequence, e.price_cents, e.to_kind) != (1, 0, e.to_kind) or e.to_kind == OwnerKind.GOVERNMENT.value or not e.reference_id:
                 report.add(2, "SCENARIO_TITLE_INVALID", lot=e.lot_id, sequence=e.sequence)
             continue
         nature = Nature.AUCTION_PAYMENT if reason is TitleReason.AUCTION else Nature.SALE

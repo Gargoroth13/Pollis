@@ -1,4 +1,5 @@
 from decimal import Decimal
+from unittest import mock
 
 from catalog.loader import sync_catalog
 from catalog.models import FoodProfile, Product
@@ -15,7 +16,18 @@ from players.tests.base import PlayerTestCase
 D = Decimal
 
 
-class InventoryTestCase(LedgerHelpers, PlayerTestCase):
+class WithoutBasket:
+    """Jogadores deste teste nascem SEM a cesta inicial (D-20): o que ele mede é o inventário transferível, que começa vazio."""
+
+    @classmethod
+    def setUpClass(cls):
+        patcher = mock.patch("inventory.basket.grant", return_value=None)
+        patcher.start()
+        cls.addClassCleanup(patcher.stop)
+        super().setUpClass()
+
+
+class InventoryTestCase(WithoutBasket, LedgerHelpers, PlayerTestCase):
     """Mundo pequeno + catálogo do 22 + relógio manual + jogador; ao fim de TODO teste, o ledger e o inventário estão íntegros."""
 
     @classmethod

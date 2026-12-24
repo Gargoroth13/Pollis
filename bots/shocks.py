@@ -1,0 +1,82 @@
+"""
+Choques de um ensaio de estresse (GD 2026-12-24, §6): situações ruins impostas num dia marcado, para ver se o mundo se recupera. Só existem em ensaio (banco descartável).
+
+Cada choque usa os serviços do jogo ou some com ESTOQUE por uma saída registrada; nenhum cria dinheiro nem mexe em regra. O resultado diz exatamente o que foi feito.
+
+  closure      as `count` primeiras empresas que produzem `product` param de operar: o Dono retira as ofertas e dispensa todos (o que resta segue as regras de todos)
+  shortage     os Donos retiram as ofertas de alimento do Varejo (a comida existe, mas sai da prateleira)
+  late_entry   a população-alvo aumenta em `count` pessoas naquele dia (elas nascem no ritmo normal, com a dotação de todo jogador)
+  city_drain   cada Município perde `percent`% do caixa para a União, por transferência registrada (retrato de uma administração que gastou mal)
+
+Falência não é choque: nasce das regras. Para estudá-la, o cenário começa com empresas sem capital (`company_capital_days: 0`) e dura mais que os 30 dias do 25 §25.2.
+"""
+from __future__ import annotations
+
+from typing import Any, Dict, List
+
+from budget.constants import Level
+from budget.govs import account_of
+from companies.constants import CompanyStatus, PositionKind, PositionStatus
+from companies.models import Company, Position
+from companies.services import owner_of
+from core import clock as game_clock
+from geography.models import City
+from ledger import services as ledger
+from ledger.constants import Nature
+from market.models import Offer
+from players import registry
+
+KINDS = ("closure", "shortage", "late_entry", "city_drain")
+
+
+def parse(value: Any) -> List[Dict[str, Any]]:
+    rows = []
+    for s in value:
+        if not isinstance(s, dict) or s.get("kind") not in KINDS or not isinstance(s.get("day"), (int, float)):
+            raise ValueError(f"choque inválido: {s!r} (tipos: {KINDS})")
+        rows.append({"count": 1, "product": "bread", "percent": 100, **s})
+    return sorted(rows, key=lambda s: s["day"])
+
+
+def due(run, planned, applied, day: float) -> List[Dict[str, Any]]:
+    done = {id(a["shock"]) for a in applied}
+    return [{"shock": s, "result": {**s, "applied_at": game_clock.now(), **apply(run, s)}} for s in planned if s["day"] <= day and id(s) not in done]
+
+
+def apply(run, shock: Dict[str, Any]) -> Dict[str, Any]:
+    return {"closure": _closure, "shortage": _shortage, "late_entry": _late_entry, "city_drain": _city_drain}[shock["kind"]](run, shock)
+
+
+def _withdraw(offers) -> int:
+    return sum(registry.execute_action(owner_of(o.company_id), "cancel_offer", {"offer": o.pk}).ok for o in offers)
+
+
+def _closure(run, shock) -> Dict[str, Any]:
+    out = []
+    for c in Company.objects.filter(status=CompanyStatus.OPERATING.value, line__product__key=shock["product"]).order_by("pk")[:shock["count"]]:
+        withdrawn = _withdraw(list(Offer.objects.filter(status="open", company=c)))
+        staff = list(Position.objects.filter(company=c, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("pk", flat=True))
+        dismissed = sum(registry.execute_action(owner_of(c.pk), "dismiss_employee", {"position": p}).ok for p in staff)
+        out.append({"company": c.pk, "offers_withdrawn": withdrawn, "dismissed": dismissed})
+    return {"companies": out}
+
+
+def _shortage(run, shock) -> Dict[str, Any]:
+    return {"offers_withdrawn": _withdraw(list(Offer.objects.filter(status="open", company__type="retail", product__food__isnull=False).order_by("pk")))}
+
+
+def _late_entry(run, shock) -> Dict[str, Any]:
+    run.target_population += shock["count"]
+    run.save(update_fields=["target_population"])
+    return {"target_population": run.target_population}
+
+
+def _city_drain(run, shock) -> Dict[str, Any]:
+    moved = {}
+    for city in City.objects.order_by("pk").values_list("pk", flat=True):
+        account = account_of(Level.MUNICIPALITY, city)
+        amount = ledger.available_of(account.pk) * int(shock["percent"]) // 100
+        if amount:
+            res = ledger.transfer(account.pk, ledger.union_account().pk, amount, Nature.GOV_TRANSFER, key=f"shock:{run.pk}:{shock['day']}:{city}", reference_kind="rehearsal_shock", reference_id=run.pk)
+            moved[city] = amount if res.ok else res.code
+    return {"moved_cents": moved}

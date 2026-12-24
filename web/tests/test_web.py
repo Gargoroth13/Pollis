@@ -6,7 +6,7 @@ from bots.tests.test_monitor import CONFIG
 from catalog.loader import sync_catalog
 from django.test import Client
 from django.urls import reverse
-from inventory import services as inventory
+from inventory import basket, services as inventory
 from inventory.constants import Operation
 from ledger import services as ledger
 from players import registry
@@ -66,7 +66,8 @@ class GameTests(PlayerTestCase):
     def test_eating_uses_the_scalar_target(self):
         self.assertTrue(inventory.credit(self.ana.pk, "bread", 2, operation=Operation.PURCHASE, origin="test", key="k", reference_kind="test", reference_id=1).ok)
         self.act("inventario", "consume", product=json.dumps("bread"))
-        self.assertEqual(inventory.quantity_of(self.ana.pk, "bread"), 1)
+        self.assertEqual((inventory.quantity_of(self.ana.pk, "bread"), basket.remaining(self.ana.pk)), (2, 7))     # a cesta inicial primeiro (D-20)
+        self.assertContains(self.http.get(reverse("web:section", args=["inventario"])), "7 de 8")
 
     def test_bad_input_never_reaches_the_game(self):
         for amount in ("abc", "10,999", ""):

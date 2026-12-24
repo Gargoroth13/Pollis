@@ -9,6 +9,7 @@ garante é a forma: governos ocupados por contas reais de Bots, com residência 
      "auctions": [{"category": "...", "per_city": n, "min_bid_cents": c}],                         # quem abre leilões no jogo ainda é decisão aberta (D-06)
      "army": {"soldiers_per_state_capital": n, "vacancies": n},                                     # quartéis nas capitais estaduais com contas reais (19 §19.46)
      "militias": [{"name": "...", "members": n}],                                                  # com `grants.militia_bank` explícito
+     "food_economy": {...},                                                                         # fazendas, indústrias e lojas já operando (D-20): ver `economy.py`
      "world": {"seed": n, "states": n, "cities_per_state": n}}                                    # só se o mundo ainda não existe
 """
 from __future__ import annotations
@@ -19,6 +20,8 @@ from django.db import transaction
 
 from budget.constants import Level
 from budget.fiscal import account_of
+from catalog.loader import sync_catalog
+from catalog.models import Product
 from geography.balance import get_scenario
 from geography.constants import CATEGORY_NAMES
 from geography.generator import generate_world
@@ -31,12 +34,13 @@ from politics.models import Mandate
 from properties import services as properties
 from properties.scenario import grant_residence
 
-from . import population
+from . import economy, population
 from .models import BotRun
 
 GRANT_ROLES = ("player", "union", "state", "municipality")
 REQUIRED = ("name", "grants", "governments", "service_credit", "auctions")
-OPTIONAL = ("world", "note", "army", "militias")
+OPTIONAL = ("world", "note", "army", "militias", "food_economy")
+COMPANY_ROLES = frozenset(f"{t}_company" for t in economy.TYPES)
 AUCTION_KEYS = frozenset({"category", "per_city", "min_bid_cents"})
 
 
@@ -65,7 +69,7 @@ def validate(config: Any) -> Dict[str, Any]:
     for role in GRANT_ROLES:
         if "grants" in config and not _whole(grants.get(role)):
             problems.append(f"dotação de `{role}` não especificada (inteiro em centavos; 0 explícito vale)")
-    problems += [f"papel de dotação desconhecido `{r}`" for r in sorted(set(grants) - set(GRANT_ROLES) - {"militia_bank"})]
+    problems += [f"papel de dotação desconhecido `{r}`" for r in sorted(set(grants) - set(GRANT_ROLES) - {"militia_bank"} - COMPANY_ROLES)]
     if "governments" in config and config["governments"] is not True:
         problems.append("`governments` deve ser true: o cenário não pode deixar territórios politicamente inoperantes (R-BT-01)")
     credit = config.get("service_credit", {})
@@ -81,6 +85,8 @@ def validate(config: Any) -> Dict[str, Any]:
         problems.append("`militias` deve ser uma lista de {name, members}")
     elif militias and not _whole(grants.get("militia_bank")):
         problems.append("dotação de `militia_bank` não especificada (há milícias iniciais)")
+    if config.get("food_economy") is not None:
+        problems += economy.problems(config["food_economy"], grants)
     if problems:
         raise ScenarioError(problems)
     return config
@@ -111,6 +117,8 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
         run = BotRun.objects.select_for_update().get(pk=run.pk)
         if run.bots_created:
             raise ScenarioError(["a execução já tem Bots: o cenário é o ponto de partida"])
+        if not Product.objects.exists():
+            sync_catalog()                             # sem catálogo não há comida, produção nem comércio: o mundo de partida precisa dele
         if not State.objects.exists():
             generate_world(get_scenario(**config.get("world", {})))
         ledger.create_scenario(name, dict(config["grants"]))
@@ -130,6 +138,11 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
                     _must(politics.grant_service_credit(bot.player_id, Office(previous), terms, scenario=name), "crédito de serviço")
             _must(politics.seed_mandate(bot.player_id, office, territory, scenario=name, seat=seat), f"posse {office.value}")
         forces = _forces(run, name, config)
+        food = config.get("food_economy")
+        run.refresh_from_db()
+        if food is not None and run.bots_created + economy.people(food) > run.target_population:
+            raise ScenarioError([f"a população-alvo ({run.target_population}) não cobre a economia alimentar (cargos e forças: {run.bots_created}; empresas: {economy.people(food)})"])
+        forces.update({} if food is None else economy.establish(run, name, food, _must))
         auctions = _open_auctions(config["auctions"])
         run.refresh_from_db()
         run.config = {**run.config, "scenario": config}

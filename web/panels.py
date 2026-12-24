@@ -15,7 +15,8 @@ from core.timeline import describe
 from geography.models import City, State
 from history import views as history
 from insolvency import services as insolvency
-from inventory import services as inventory
+from hospital import services as hospital
+from inventory import basket, services as inventory
 from ledger import services as ledger
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal
@@ -102,6 +103,9 @@ def _skills(snapshot) -> Dict[str, str]:
     return {names.get(getattr(k, "value", k), str(k)): _n(v) for k, v in levels.items()}
 
 
+FEEDING = {"waiting": "à espera", "fed": "servida pelo hospital", "not_needed": "não precisou", "unserved": "não foi servida"}
+
+
 def character(p: int) -> Dict[str, Any]:
     snap, worth = players.get_snapshot(p), net_worth_of(p)
     return {"QoL atual": _explained(snap.qol_current), "Saúde por ciclo": _explained(snap.health_change_per_cycle), "Skills": _skills(get_skill_snapshot(p)),
@@ -110,11 +114,16 @@ def character(p: int) -> Dict[str, Any]:
 
 def day(p: int) -> Dict[str, Any]:
     snap = players.get_snapshot(p)
-    return {"Energia por ciclo": _explained(snap.energy_regen_per_cycle), "Burnout": _pct(snap.burnout)}
+    return {"Energia por ciclo": _explained(snap.energy_regen_per_cycle), "Burnout": _pct(snap.burnout),
+            "Internações": [{"entrada": describe(s["admitted_at"]), "alta": describe(s["until"]), "causa": "desnutrição" if s["malnutrition"] else "outra",
+                             "alimentação": FEEDING.get(s["feeding"], s["feeding"]), "você pagou": reais(s["patient_paid_cents"])} for s in hospital.view(p)]}
 
 
 def items(p: int) -> Dict[str, Any]:
-    return {"Meus produtos": [{"produto": getattr(i, "name", None) or i.product, "quantidade": i.quantity} for rows in inventory.inventory_of(p).values() for i in rows]}
+    box = basket.view(p)
+    return {"Cesta inicial": None if box is None else {"Alimento": box["name"], "Restam": f"{box['remaining']} de {box['granted']}",
+                                                       "Uso": "só para você comer: não se vende, não se envia e não vai para empresa"},
+            "Meus produtos": [{"produto": getattr(i, "name", None) or i.product, "quantidade": i.quantity} for rows in inventory.inventory_of(p).values() for i in rows]}
 
 
 def career(p: int) -> Dict[str, Any]:

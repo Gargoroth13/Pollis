@@ -97,13 +97,14 @@ MURAL_PAGE_LIMIT = 200               # técnico: o mural público é paginado (n
 class StockOperation(str, enum.Enum):
     """Tipo do movimento do estoque empresarial (05 §17, §19). Só existe o que o design documenta."""
     PRODUCTION = "production"                      # entra: o trabalho de um funcionário (02 §6-7)
+    SCENARIO = "scenario"                          # entra: estoque inicial de empresa estabelecida no cenário (D-20)
     PURCHASE = "purchase"                          # entra: compra de outra empresa/mercado (P1.05/P1.08)
     INPUT_CONSUMPTION = "input_consumption"        # sai: insumo da receita consumido pela produção (02 §5, §20)
     SALE = "sale"                                  # sai: venda (Varejo, P1.04e/P1.05)
     PUBLIC_TRANSFER = "public_transfer"            # sai: sobra da liquidação que vai ao estoque da União (25 F3)
 
 
-STOCK_CREDIT_OPERATIONS = frozenset({StockOperation.PRODUCTION, StockOperation.PURCHASE})
+STOCK_CREDIT_OPERATIONS = frozenset({StockOperation.PRODUCTION, StockOperation.PURCHASE, StockOperation.SCENARIO})
 STOCK_DEBIT_OPERATIONS = frozenset({StockOperation.INPUT_CONSUMPTION, StockOperation.SALE, StockOperation.PUBLIC_TRANSFER})
 # O que OUTROS sistemas podem pedir por `credit_stock`/`debit_stock` (a produção e o insumo só nascem dentro do Trabalho).
 EXTERNAL_STOCK_CREDIT = frozenset({StockOperation.PURCHASE})
