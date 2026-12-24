@@ -28,6 +28,7 @@ def audit_budget() -> AuditReport:
     _transfers(report)
     _gov_entries(report)
     _plans(report)
+    _bonds(report)
     return report
 
 
@@ -121,3 +122,27 @@ def _plans(report: AuditReport) -> None:
         if check.get("available") is None or plan.confirmed_total > check["available"]:
             report.add(4, "PLAN_OVER_AVAILABLE", plan=plan.pk, total=plan.confirmed_total, available=check.get("available"))
     report.stats["plans"] = n
+
+
+def _bonds(report: AuditReport) -> None:
+    """5: todo título vendido recebeu o principal do detentor; vencido, tem obrigação de principal (e de juros); quitado, ambas pagas; em aberto, nenhuma antes da hora."""
+    from ledger.constants import ObligationStatus
+    from ledger.models import Obligation
+    from . import bonds
+    from .constants import BondStatus
+    from .models import Bond
+    n = 0
+    for b in Bond.objects.all().order_by("pk"):
+        n += 1
+        paid = Entry.objects.filter(transaction__key=bonds.purchase_key(b.pk), nature=Nature.BOND_PURCHASE.value).values_list("amount", flat=True).first()
+        sold = b.holder_id is not None
+        if (paid is not None) != sold or (sold and paid != b.principal_cents):
+            report.add(5, "BOND_PURCHASE_MISMATCH", bond=b.pk, paid=paid)
+        owed = {o.nature: o for o in Obligation.objects.filter(reference_kind=bonds.REFERENCE_KIND, reference_id=str(b.pk))}
+        want = {} if b.status not in (BondStatus.OVERDUE.value, BondStatus.REDEEMED.value) else {
+            Nature.BOND_REDEMPTION.value: b.principal_cents, **({Nature.BOND_INTEREST.value: b.interest_cents} if b.interest_cents else {})}
+        if {k: o.amount_due for k, o in owed.items()} != want:
+            report.add(5, "BOND_OBLIGATIONS_MISMATCH", bond=b.pk, status=b.status)
+        if b.status == BondStatus.REDEEMED.value and any(o.status != ObligationStatus.PAID.value for o in owed.values()):
+            report.add(5, "BOND_REDEEMED_UNPAID", bond=b.pk)
+    report.stats["bonds"] = n

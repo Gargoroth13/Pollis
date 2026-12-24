@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 DISCOUNT = 0.9                      # peso do futuro: permite valorizar investimento (estudar, abrir empresa)
 LEARNING_RATE = 0.05
 WEIGHT_LIMIT = 50.0                 # trava numérica contra divergência
-ID_KEYS = frozenset({"id", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
+ID_KEYS = frozenset({"id", "bond", "government", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
                      "recipient", "school", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
                      "from", "to"})        # identificam alguém ou alguma coisa: o modelo compartilhado não aprende preferência por pessoa
 

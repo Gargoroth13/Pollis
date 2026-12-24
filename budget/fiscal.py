@@ -173,6 +173,7 @@ def fiscal_view(level: Level, ident: int, at: Optional[int] = None) -> Dict[str,
     """Os dados fiscais PÚBLICOS do governo (09 §33): situação, receitas e despesas do período de 30 dias, comprometido, teto de déficit."""
     at = game_clock.now() if at is None else at
     today = competence_day_of(at)
+    from . import bonds
     account = account_of(level, ident)
     balance = ledger.balance_of(account.pk)
     held = commitments(account.pk)
@@ -190,7 +191,7 @@ def fiscal_view(level: Level, ident: int, at: Optional[int] = None) -> Dict[str,
         "period": {"index": period, "first_day": first, "last_day": last, **current.to_dict()},
         "rolling_30_days": rolling.to_dict(),
         "deficit": deficit_check(level, ident, (), at).to_dict(),
-        "public_debt": None,          # a dívida pública (títulos) vem na etapa seguinte da P1.09; None ≠ 0
+        "public_debt": bonds.debt_view(level, ident),
     }
 
 

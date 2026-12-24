@@ -29,3 +29,4 @@ Registro consolidado (mandato do GD de 2026-12-23). Cada item bloqueia **somente
 | D-16 | Ranking de empregador = Dono; produção medida em preço-base do catálogo | implementado assim |
 | D-17 | Varejista insolvente não gera capacidade de venda (o Trabalho está suspenso) | leitura literal de `25` §25.2 |
 | D-18 | Exército e milícias: alistamento direto em vaga aberta; entrada na milícia por pedido aprovado pelo líder; capacidade orçamentária = um dia de soldos (com vagas) no caixa da União; soldo sem caixa vira obrigação | implementado assim (`19` não detalha) |
+| D-19 | **Títulos públicos:** juros totais máximos, prazo máximo e bloqueio de nova emissão enquanto houver título vencido (`09` §21–23) | emissão recusada até haver os dois limites; bloqueio por atraso implementado |

@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
 
-from . import fiscal, plans, transfers
+from . import bonds, fiscal, plans, transfers
 from .constants import Level
 from .govs import is_int, parse_gov
 
@@ -63,3 +63,13 @@ def register() -> None:
                          cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("budget_plan_confirmed", "decision_recorded")),
         check=lambda player, now, bal, target: None if target is None else plans.confirm_refusal(player.pk, target),
         execute=plans.confirm_plan, preview=_plan_preview)
+    for action_id, name, refusal, execute, codes, cost, effect in (
+            ("issue_bond", "Emitir título da dívida pública", bonds.issue_refusal, bonds.issue_bond,
+             ("INVALID_PARAMS", "PARAM_UNSPECIFIED", "INVALID_INTEREST_RATE", "INVALID_TERM", "INVALID_GOVERNMENT", "GOVERNMENT_NOT_FOUND", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER",
+              "OFFICE_CONFLICT", "BOND_OVERDUE", "DEFICIT_CEILING"), (), "bond_offered"),
+            ("withdraw_bond", "Retirar título não vendido", bonds.withdraw_refusal, bonds.withdraw_bond,
+             ("INVALID_PARAMS", "BOND_NOT_OFFERED", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER", "OFFICE_CONFLICT"), (), "bond_withdrawn"),
+            ("buy_bond", "Comprar título da dívida pública", bonds.buy_refusal, bonds.buy_bond, ("INVALID_PARAMS", "BOND_NOT_OFFERED", "INSUFFICIENT_FUNDS"), ("money",), "bond_bought")):
+        register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=cost, target=TargetSpec(TARGET_PARAMS, required=True), effects=(effect,)),
+                        check=lambda player, now, bal, target, fn=refusal: None if target is None else fn(player.pk, target),
+                        execute=execute, preview=lambda player, now, bal, target: {})

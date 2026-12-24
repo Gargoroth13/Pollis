@@ -4,6 +4,14 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Dívida pública (P1.09c; `09` §19–23, `24` §24.15)
+
+- `budget/bonds.py`: o ocupante do cargo oferece um título, um jogador o compra com dinheiro existente, e no vencimento o governo paga principal e juros. Sem caixa, o que falta vira obrigação pendente. A venda não é receita; os juros de todos os títulos em aberto entram no teto de déficit, então dividir a emissão não o contorna.
+- **Emissão recusada** (`PARAM_UNSPECIFIED`) até haver juros máximos e prazo máximo aprovados (D-19). Com eles livres, um governante compraria o próprio título e esvaziaria o caixa, porque o teto de déficit só vale depois de 30 dias de histórico.
+- **Quitação diária das obrigações dos governos** com o caixa que houver, da mais antiga para a mais nova (`24` §24.9). Antes, um salário político em atraso só era pago quando a folha seguinte do mesmo pagador rodava.
+
+---
+
 ## 2026-12-24 — Bots em vários processos (P1.18b)
 
 - **A-08 (defeito corrigido, ALTO para o Bot Test):** a avaliação de um Bot mantinha travadas a linha da execução inteira e a do próprio jogador até o fim da ação. Na prática só um processo avaliava Bots por vez. Soltar apenas a trava da execução abriria espaço para deadlock entre Bots que agem um sobre o outro. A avaliação agora é reservada numa transação curta e a ação trava na ordem global. O teste novo falha com o código anterior (o segundo processo fica parado).
