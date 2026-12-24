@@ -4,6 +4,14 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Interface do jogador (P1.16; `SITEMAP-REVIEW`)
+
+- App `web`: entrar, criar conta, 15 áreas do SITEMAP e Rankings. Cada área mostra o estado, as ações disponíveis com formulário e as indisponíveis com o motivo. Toda ação registrada é alcançável por alguma tela (há teste).
+- As ações passam pelo Action Registry, o mesmo caminho dos Bots. Números compostos mostram a conta que os formou (`20`).
+- O refinamento visual e as páginas de detalhe por objeto (SITEMAP §1.2) ficam para depois. O SITEMAP continua REVIEW.
+
+---
+
 ## 2026-12-24 — Militar, primeira fatia (P1.17a; `19` §19.1–19.4, §19.7, §19.9, §19.37)
 
 - App `military`: quartéis do cenário, vagas abertas pelo Presidente dentro do caixa federal, alistamento, incompatibilidades (emprego, empresa, cargo político), cadeia de comando, soldo diário (W × patente) pago pela União, milícias com liderança, sucessor designado, anonimato, banco e sucessão; consequência da tomada de poder. Ranking 9 (maior organização) ativo.

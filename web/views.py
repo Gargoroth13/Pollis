@@ -1,0 +1,99 @@
+"""Interface do jogador (SITEMAP): entrar, ver o estado e agir. As ações passam pelo Action Registry, o mesmo caminho dos Bots (CLAUDE.md §5.4)."""
+from __future__ import annotations
+
+from functools import wraps
+
+from django.contrib import messages
+from django.contrib.auth import login
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import UserCreationForm
+from django.db import transaction
+from django.http import Http404
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
+
+from accounts.models import Usuario
+from players import registry
+from players.models import Player
+from players.services import create_player
+
+from . import fields, nav, panels
+from .texts import reason
+
+
+class SignupForm(UserCreationForm):
+    class Meta(UserCreationForm.Meta):
+        model = Usuario
+        fields = ("username",)
+
+
+def with_player(view):
+    @wraps(view)
+    @login_required
+    def inner(request, *args, **kwargs):
+        player_id = Player.objects.filter(user=request.user).values_list("pk", flat=True).first()
+        if player_id is None:                                   # conta criada fora do cadastro (admin): o personagem nasce no primeiro acesso
+            player_id = create_player(request.user).pk
+        return view(request, player_id, *args, **kwargs)
+    return inner
+
+
+@require_http_methods(["GET", "POST"])
+def signup(request):
+    if request.user.is_authenticated:
+        return redirect("web:section", slug="inicio")
+    form = SignupForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            user = form.save()
+            create_player(user)
+        login(request, user)
+        return redirect("web:section", slug="inicio")
+    return render(request, "web/signup.html", {"form": form})
+
+
+def index(request):
+    return redirect("web:section", slug="inicio")
+
+
+def _card(player_id: int, form_id: str, available):
+    action_id = nav.action_of(form_id)
+    a = available[action_id]
+    form = fields.rendered(player_id, form_id) if a.available else []
+    empty = [f["label"] for f in form if f["kind"] == "choice" and f["required"] and not f["options"]]
+    return {"id": form_id, "name": nav.FORM_TITLES.get(form_id, a.name), "available": a.available and not empty, "fields": form,
+            "blocked": [reason(code) for code in (a.blocked_by or (a.code,))] if not a.available else [f"Nada disponível em “{label}” agora." for label in empty]}
+
+
+@require_GET
+@with_player
+def section(request, player_id, slug):
+    current = nav.BY_SLUG.get(slug)
+    if current is None:
+        raise Http404("área inexistente")
+    status = panels.state(player_id)
+    available = {a.action_id: a for a in registry.available_actions(player_id)} if current.actions else {}
+    cards = [_card(player_id, f, available) for f in current.actions]
+    return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
+                                                "cards": [c for c in cards if c["available"]], "blocked": [c for c in cards if not c["available"]]})
+
+
+@require_POST
+@with_player
+def act(request, player_id, slug, form_id):
+    current = nav.BY_SLUG.get(slug)
+    if current is None or form_id not in current.actions:
+        raise Http404("ação inexistente nesta área")
+    try:
+        needs_target = bool(fields.fields_of(form_id))
+        target = fields.target_from(form_id, request.POST, player_id) if needs_target else None
+    except fields.BadInput as e:
+        messages.error(request, str(e))
+        return redirect("web:section", slug=slug)
+    action_id = nav.action_of(form_id)
+    result = registry.execute_action(player_id, action_id, target)
+    if result.ok:
+        messages.success(request, f"{nav.FORM_TITLES.get(form_id, registry.get_descriptor(action_id).name)}: feito.")
+    else:
+        messages.error(request, reason(result.code, result.detail))
+    return redirect("web:section", slug=slug)
