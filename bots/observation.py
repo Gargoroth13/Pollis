@@ -14,7 +14,7 @@ from companies.constants import CompanyStatus, PositionKind, PositionStatus
 from companies.models import Position
 from contracts.models import Contract
 from core import clock as game_clock
-from core.readscope import read_scope
+from core.readscope import nested_scope
 from inventory import basket
 from inventory.models import InventoryItem
 from ledger import services as ledger
@@ -28,6 +28,8 @@ from rankings.live import net_worth_of
 from schools.services import current_enrollment
 from skills.services import get_levels
 
+from . import masking
+
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
@@ -36,8 +38,17 @@ ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "bur
 
 def observe(player_id: int) -> Dict[str, Any]:
     """Estado PRÓPRIO do jogador. Valores decimais viram texto exato (determinístico, serializável)."""
-    with read_scope():
-        snap = player_services.get_snapshot(player_id)
+    return perceive(player_id, with_mask=False)[0]
+
+
+def perceive(player_id: int, *, with_mask: bool = True):
+    """(observação, máscara de ações) do MESMO instante, numa única sessão sincronizada: um catch-up, uma trava e cada dado lido uma vez."""
+    with player_services.locked_player(player_id) as (player, at, bal):
+        with nested_scope():
+            return _state(player_id, player_services.snapshot_of(player, at, bal)), masking.mask_of(player, at, bal) if with_mask else None
+
+
+def _state(player_id: int, snap) -> Dict[str, Any]:
     account = ledger.player_account(player_id)
     levels = {s.value: v for s, v in get_levels(player_id).items()}
     owned = list(Position.objects.filter(holder_id=player_id, kind=PositionKind.OWNER.value, company__status=CompanyStatus.OPERATING.value)

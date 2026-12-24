@@ -17,6 +17,7 @@ from django.db import transaction
 from contracts.constants import RUNNING_STATUSES, ContractType
 from contracts.models import Contract
 from core import clock as game_clock
+from core.readscope import once
 from geography.models import Lot
 from ledger.money import competence_day_of
 from players.models import Player
@@ -117,7 +118,7 @@ def drop_unentitled_residents(lot_id: int) -> int:
 
 def qol_bonus(player: Player, at: int) -> Optional[Decimal]:
     """QoL Base: o bônus do imóvel da residência ativa (10 §7); moradia inicial = neutra (sem parcela)."""
-    row = ActiveResidence.objects.select_related("unit__building").filter(player_id=player.pk).first()
+    row = once(("active_residence", player.pk), lambda: ActiveResidence.objects.select_related("unit__building").filter(player_id=player.pk).first())
     return None if row is None else row.unit.building.qol_bonus
 
 

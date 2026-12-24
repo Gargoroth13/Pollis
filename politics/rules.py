@@ -5,6 +5,7 @@ sucessão usam as mesmas funções.
 from __future__ import annotations
 
 from datetime import datetime
+from core.readscope import memo
 from decimal import Decimal
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
@@ -166,6 +167,7 @@ def open_candidacy(player_id: int) -> Optional[Candidacy]:
     return Candidacy.objects.filter(player_id=player_id, election__status__in=OPEN).select_related("election").first()
 
 
+@memo
 def mandate_of(player_id: int) -> Optional[Mandate]:
     return Mandate.objects.filter(holder_id=player_id, ended_at__isnull=True).first()
 

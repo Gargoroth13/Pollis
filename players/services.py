@@ -21,6 +21,7 @@ from django.db import transaction
 
 from core import clock as game_clock
 from core.breakdown import D, Explained
+from core.readscope import once, read_scope
 from core.ticks import catch_up
 
 from . import hooks, rules
@@ -52,7 +53,21 @@ def _refuse(code: str, **detail) -> ActionResult:
 
 
 def _locked(player_id: int) -> Player:
-    return Player.objects.select_for_update().get(pk=player_id)
+    player = Player.objects.select_for_update().get(pk=player_id)
+    player._read = _values(player)
+    return player
+
+
+def _values(player: Player) -> tuple:
+    return tuple(getattr(player, f.attname) for f in Player._meta.concrete_fields)
+
+
+def _save(player: Player) -> None:
+    """Grava o jogador só se algo mudou desde a leitura: observar duas vezes no mesmo instante não reescreve a linha."""
+    values = _values(player)
+    if values != getattr(player, "_read", None):
+        player.save()
+        player._read = values
 
 
 def _catch_up(player: Player, now: int, *, access_hooks: bool = True) -> None:
@@ -64,11 +79,13 @@ def _catch_up(player: Player, now: int, *, access_hooks: bool = True) -> None:
     # são processados até `t`; os hooks de acesso (Auto-consumo, chegada de viagem...) continuam rodando UMA vez, no acesso
     # real (`now`), exatamente como sem checkpoints — quem lê um instante não pode alterar o resultado do jogo (design/14 §14.11).
     for t, callbacks in hooks.checkpoints_between(player, player.processed_until, now):
-        result = catch_up(PLAYER, player.processed_until, ctx, until=t)
+        with read_scope():                             # dentro dos ciclos a moradia não muda: é lida uma vez, não uma vez por ciclo
+            result = catch_up(PLAYER, player.processed_until, ctx, until=t)
         player.processed_until = max(player.processed_until, result.processed_until)
         for callback in callbacks:
             callback(player, t, bal)
-    result = catch_up(PLAYER, player.processed_until, ctx, until=now)
+    with read_scope():
+        result = catch_up(PLAYER, player.processed_until, ctx, until=now)
     player.processed_until = max(player.processed_until, result.processed_until)
     if access_hooks:
         hooks.run_access_hooks(player, now)  # ex.: concluir o que venceu entre o último ciclo e `now`
@@ -86,11 +103,17 @@ def locked_player(player_id: int):
         now = game_clock.now()
         _catch_up(player, now)
         yield player, now, get_balance()
-        player.save()
+        _save(player)
 
 
 def _block_reasons(player: Player, action: Action, now: int, bal, activity) -> List[str]:
     """Motivos do próprio players (04) + os acrescentados por outros sistemas via provedores de bloqueio."""
+    if activity is None:
+        return list(once(("block_reasons", player.pk, action, now), lambda: _compute_block_reasons(player, action, now, bal, None)))
+    return _compute_block_reasons(player, action, now, bal, activity)
+
+
+def _compute_block_reasons(player: Player, action: Action, now: int, bal, activity) -> List[str]:
     reasons = rules.block_reasons(player, action, now, bal)
     return reasons + [r for r in hooks.run_block_providers(player, action, now, activity) if r not in reasons]
 
@@ -186,26 +209,26 @@ class PlayerSnapshot:
 
 
 def get_snapshot(player_id: int) -> PlayerSnapshot:
-    bal = get_balance()
-    with transaction.atomic():
-        player = _locked(player_id)
-        now = game_clock.now()
-        _catch_up(player, now)
-        player.save()
-        structural = qol_base(player, now, bal)
-        effective = qol_base_effective(player, now, bal, structural=structural)
-        return PlayerSnapshot(
-            at=now, energy=player.energy, health=player.health, nutrition=player.nutrition,
-            burnout=player.burnout, burnout_active=player.burnout_active,
-            health_critical=player.health_critical, hospitalized=player.is_hospitalized(now),
-            work_blocked_by=_block_reasons(player, Action.WORK, now, bal, None),
-            study_blocked_by=_block_reasons(player, Action.STUDY, now, bal, None),
-            leisure_blocked_by=_block_reasons(player, Action.LEISURE, now, bal, None),
-            qol_base=structural, qol_base_effective=effective,
-            qol_current=qol_current(player, now, bal, effective=effective),
-            energy_regen_per_cycle=rules.energy_regen(player, now, bal),
-            health_change_per_cycle=rules.health_change(player, now, bal),
-        )
+    with locked_player(player_id) as (player, now, bal):
+        return snapshot_of(player, now, bal)
+
+
+def snapshot_of(player: Player, now: int, bal) -> PlayerSnapshot:
+    """O retrato de um jogador JÁ travado e processado até `now`. Não escreve."""
+    structural = qol_base(player, now, bal)
+    effective = qol_base_effective(player, now, bal, structural=structural)
+    return PlayerSnapshot(
+        at=now, energy=player.energy, health=player.health, nutrition=player.nutrition,
+        burnout=player.burnout, burnout_active=player.burnout_active,
+        health_critical=player.health_critical, hospitalized=player.is_hospitalized(now),
+        work_blocked_by=_block_reasons(player, Action.WORK, now, bal, None),
+        study_blocked_by=_block_reasons(player, Action.STUDY, now, bal, None),
+        leisure_blocked_by=_block_reasons(player, Action.LEISURE, now, bal, None),
+        qol_base=structural, qol_base_effective=effective,
+        qol_current=qol_current(player, now, bal, effective=effective),
+        energy_regen_per_cycle=rules.energy_regen(player, now, bal),
+        health_change_per_cycle=rules.health_change(player, now, bal),
+    )
 
 
 def burnout_risk_for(player: Player, action: Action, now: int, explicit=None):
@@ -243,11 +266,11 @@ def perform_action(player_id: int, action: Action, *, burnout_risk=None,
         raise ValueError("Só a ação de Lazer aplica efeito de QoL próprio (04 §19).")
     refusal = action_refusal(player, action, now, bal, activity)
     if refusal is not None:
-        player.save()
+        _save(player)
         return refusal
     cost = rules.energy_cost(action, bal)
 
-    player.save()                                        # o catch-up já feito fica gravado mesmo se um hook recusar adiante
+    _save(player)                                        # o catch-up já feito fica gravado mesmo se um hook recusar adiante
     savepoint = transaction.savepoint()
     player.energy = q(player.energy - cost)
     change = rules.burnout_change(action, risk, bal, risk_detail)

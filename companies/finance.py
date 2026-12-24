@@ -26,6 +26,7 @@ from __future__ import annotations
 import contextvars
 import enum
 from decimal import ROUND_FLOOR, Decimal
+from core.readscope import memo
 from typing import Any, Callable, Dict, FrozenSet, Optional
 
 from django.db import transaction
@@ -98,6 +99,7 @@ def _account(company_id: int) -> Optional[Account]:
     return Account.objects.filter(kind=AccountKind.COMPANY.value, owner_id=company_id).first()
 
 
+@memo
 def default_since(company_id: int) -> Optional[int]:
     """Instante de jogo em que começou a dívida que rege o relógio; None = nenhuma obrigação vencida."""
     account = _account(company_id)

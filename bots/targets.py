@@ -90,7 +90,7 @@ def candidates(player_id: int, action_id: str, rng: random.Random, view: View = 
     if fn is None:
         return []
     view = view or View(player_id, rng, game_clock.now())
-    return [t for t in view.pick(fn(view)) if registry.check_action(player_id, action_id, t).available]
+    return registry.accepted_targets(player_id, action_id, view.pick(fn(view)))
 
 
 def _share(amount: int, *percents: int) -> List[int]:

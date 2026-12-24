@@ -8,6 +8,7 @@ teve sucesso. Jogadores reais e bots usam, portanto, exatamente a mesma regra (d
 from __future__ import annotations
 
 from dataclasses import dataclass
+from core.readscope import memo
 from decimal import Decimal
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
@@ -68,6 +69,7 @@ def on_player_created(player: Player, now: int) -> None:
     ensure_skill_rows(player)
 
 
+@memo
 def get_levels(player_id: int) -> Dict[Skill, Decimal]:
     player = Player.objects.get(pk=player_id)
     return {s: r.level for s, r in ensure_skill_rows(player).items()}

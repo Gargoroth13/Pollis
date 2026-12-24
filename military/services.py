@@ -7,6 +7,7 @@ aqui. Travas: jogador(es) em ordem → quartel/milícia → contas (o protocolo 
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
+from core.readscope import memo
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -50,6 +51,7 @@ def _lock_players(ids: Iterable[int]) -> None:
 
 # --- Exército: leitura ----------------------------------------------------------------------------------------------------------------------
 
+@memo
 def soldier_of(player_id: int) -> Optional[Soldier]:
     return Soldier.objects.select_related("barracks__city").filter(player_id=player_id, ended_at__isnull=True).first()
 
@@ -235,6 +237,7 @@ def pay_soldiers(at: int) -> Dict[str, Any]:
 
 # --- Milícia: leitura ---------------------------------------------------------------------------------------------------------------------------------------
 
+@memo
 def membership_of(player_id: int) -> Optional[Membership]:
     return Membership.objects.select_related("militia").filter(player_id=player_id, ended_at__isnull=True).first()
 

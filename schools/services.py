@@ -12,6 +12,7 @@ de lotação") e a moradia inicial do jogador não consome capacidade (GD 2026-1
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, Optional
+from core.readscope import memo
 
 from django.db import IntegrityError, transaction
 
@@ -150,6 +151,7 @@ def ensure_public_school(neighborhood_id: int, now: Optional[int] = None) -> Sch
 
 # --- matrícula ----------------------------------------------------------------------------------------------------------------
 
+@memo
 def current_enrollment(player_id: int) -> Optional[Enrollment]:
     return Enrollment.objects.filter(player_id=player_id, ended_at__isnull=True).select_related("school").first()
 

@@ -66,6 +66,7 @@ def deposit_products(lot_id: int) -> FrozenSet[str]:
     return frozenset(ResourceDeposit.objects.filter(lot_id=lot_id).values_list("resource", flat=True))
 
 
+@catalog.static
 def common_products() -> FrozenSet[str]:
     """Matérias-primas de Agropecuária/Extrativismo SEM recurso espacial (as de depósito são o petróleo e os 9 minerais)."""
     return frozenset(Product.objects.filter(sector__in=[Sector.AGRO.value, Sector.EXTRACTIVE.value], resource__isnull=True)

@@ -17,9 +17,10 @@ from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from django.db import IntegrityError, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from core import clock as game_clock
+from core.readscope import memo
 from core.breakdown import Calc, Explained
 from players.services import ActionResult
 
@@ -79,9 +80,13 @@ def _owner_problem(kind: AccountKind, owner_id: int, owner_ref: str) -> Optional
     return None if exists else _refuse("ACCOUNT_OWNER_NOT_FOUND", kind=kind.value, owner_id=owner_id)
 
 
+@memo
 def get_or_create_account(kind: AccountKind, owner_id: int = 0, owner_ref: str = "", purpose: str = "") -> Account:
     """Conta de `(tipo, dono)`; cria se não existe (idempotente). `LedgerRefusal` se o dono é inválido."""
     kind = AccountKind(kind)
+    existing = Account.objects.filter(kind=kind.value, owner_id=owner_id, owner_ref=owner_ref).first() if isinstance(owner_id, int) else None
+    if existing is not None:                          # a conta só nasce de um dono válido, e donos não se apagam: não há o que revalidar
+        return existing
     problem = _owner_problem(kind, owner_id, owner_ref)
     if problem is not None:
         raise LedgerRefusal(problem)
@@ -137,9 +142,11 @@ def balance_of(account_id: int) -> int:
     return Account.objects.values_list("balance", flat=True).get(pk=account_id)
 
 
+@memo
 def available_of(account_id: int) -> int:
     """Disponível para gastar = saldo bruto − reservas ativas (nunca entra na conservação, §24.3.3)."""
-    return balance_of(account_id) - reserved_of(account_id)
+    row = Account.objects.filter(pk=account_id).annotate(held=Sum("holds__amount", filter=Q(holds__status=HoldStatus.ACTIVE.value))).values_list("balance", "held").get()
+    return row[0] - (row[1] or 0)
 
 
 @dataclass(frozen=True)
