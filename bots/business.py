@@ -12,7 +12,7 @@ from companies import production, stock
 from companies.constants import CompanyType, PositionKind, PositionStatus
 from companies.models import Company, Position, StockItem
 
-TO_SELL = 5                 # unidades livres que já valem um anúncio
+TO_SELL = 10                # unidades livres que já valem um anúncio
 LOW_STOCK = 20              # abaixo disto o Dono pensa em repor
 
 
