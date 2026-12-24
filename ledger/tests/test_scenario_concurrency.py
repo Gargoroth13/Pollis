@@ -569,7 +569,7 @@ class PostgresActivationStateOrderTests(ScenarioConcurrencyBase):
             {**self.forbidden_calls(), "A": lambda: ledger.activate_scenario("E2", ["union"])})
         self.assertTrue(rest["A"].result.ok)
         for name in ("Y", "Z", "A"):                                 # todas terminam depois de quem segurava os bloqueios
-            self.assertGreaterEqual(rest[name].ended, first.ended)
+            self.assertGreaterEqual(rest[name].ended, first.ended - 0.3)         # `ended` é medido depois do commit: folga para a ordem de despertar das threads
         self.assertFinal(first, rest, refused={"Y", "Z"}, expect_active=["E2"])
 
     def test_service_activation_holding_the_locks_makes_orm_deactivation_and_forbidden_activations_wait(self):
@@ -579,5 +579,5 @@ class PostgresActivationStateOrderTests(ScenarioConcurrencyBase):
             {**self.forbidden_calls(), "X": lambda: LedgerScenario.objects.filter(pk=e1).update(active=False)})
         self.assertTrue(first.result.ok)
         for name in ("X", "Y", "Z"):
-            self.assertGreaterEqual(rest[name].ended, first.ended)
+            self.assertGreaterEqual(rest[name].ended, first.ended - 0.3)         # `ended` é medido depois do commit: folga para a ordem de despertar das threads
         self.assertFinal(first, rest, refused={"Y", "Z"}, expect_active=["E2"])

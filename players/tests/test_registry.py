@@ -22,6 +22,57 @@ from travel.tests.base import CYCLE, HOUR, TravelTestCase
 
 D = Decimal
 PLAYER_ACTIONS = ("work", "study", "leisure")
+ACTION_NAMES = {
+    "work": "Trabalhar",
+    "study": "Estudar",
+    "leisure": "Lazer",
+    "travel": "Viajar",
+    "consume": "Consumir",
+    "send_item": "Enviar item pelo Correio",
+    "auto_consumption": "Configurar Auto-consumo",
+    "found_company": "Fundar empresa",
+    "fund_company": "Aportar capital na empresa",
+    "open_position": "Abrir vaga no mural",
+    "close_position": "Fechar vaga",
+    "apply_position": "Candidatar-se a uma vaga",
+    "withdraw_application": "Retirar candidatura",
+    "approve_application": "Aprovar candidato",
+    "reject_application": "Rejeitar candidato",
+    "dismiss_employee": "Demitir funcionário",
+    "resign": "Pedir demissão",
+    "change_school": "Trocar de escola",
+    "set_production": "Definir produção da empresa",
+    "start_construction": "Iniciar obra da Construtora",
+    "propose_contract": "Propor contrato",
+    "accept_contract": "Aceitar contrato",
+    "decline_contract": "Recusar proposta de contrato",
+    "withdraw_contract": "Retirar proposta de contrato",
+    "break_contract": "Quebrar contrato",
+    "bid_auction": "Dar lance em leilão",
+    "list_property": "Anunciar imóvel à venda",
+    "unlist_property": "Retirar anúncio de imóvel",
+    "buy_property": "Comprar imóvel anunciado",
+    "set_residence": "Definir residência ativa",
+    "list_rent": "Anunciar unidade para aluguel",
+    "unlist_rent": "Retirar anúncio de aluguel",
+    "rent_unit": "Alugar unidade anunciada",
+    "set_company_location": "Localizar empresa num lote",
+    "budget_transfer": "Repassar verba a outro governo",
+    "set_budget_plan": "Montar plano orçamentário municipal",
+    "confirm_budget_plan": "Confirmar plano orçamentário municipal",
+    "change_lot_use": "Pedir mudança de uso do lote",
+    "propose_law": "Formalizar proposta de lei",
+    "edit_proposal": "Alterar proposta na discussão",
+    "withdraw_proposal": "Retirar proposta na discussão",
+    "cast_vote": "Votar na Câmara",
+    "sanction_proposal": "Sancionar proposta aprovada",
+    "veto_proposal": "Vetar proposta aprovada",
+    "suggest_law": "Sugerir lei ao Presidente",
+    "adopt_suggestion": "Formalizar sugestão como proposta",
+    "dismiss_suggestion": "Descartar sugestão",
+    "distribute_profit": "Distribuir lucro da empresa",
+    "bid_liquidation": "Dar lance em ativo de empresa falida",
+}
 
 
 def avail(player_id):
@@ -32,52 +83,14 @@ class DescriptorContractTests(TravelTestCase):
     """21 §20: ID, nome, categoria, requisitos, custo, cooldown, alvo, efeitos, visibilidade. Nada inventado."""
 
     def test_the_actions_are_registered_with_stable_ids(self):
-        self.assertEqual([d.id for d in registry.list_descriptors()],
-                         ["accept_contract", "adopt_suggestion", "apply_position", "approve_application", "auto_consumption", "bid_auction",
-                          "break_contract", "budget_transfer", "buy_property", "cast_vote", "change_lot_use", "change_school", "close_position",
-                          "confirm_budget_plan", "consume", "decline_contract", "dismiss_employee", "dismiss_suggestion", "edit_proposal",
-                          "found_company", "fund_company", "leisure", "list_property", "list_rent", "open_position", "propose_contract",
-                          "propose_law", "reject_application", "rent_unit", "resign", "sanction_proposal", "send_item", "set_budget_plan",
-                          "set_company_location", "set_production", "set_residence", "start_construction", "study", "suggest_law", "travel",
-                          "unlist_property", "unlist_rent", "veto_proposal", "withdraw_application", "withdraw_contract", "withdraw_proposal",
-                          "work"])
-        self.assertEqual({d.id: d.name for d in registry.list_descriptors()},
-                         {"work": "Trabalhar", "study": "Estudar", "leisure": "Lazer", "travel": "Viajar",
-                          "consume": "Consumir", "send_item": "Enviar item pelo Correio",
-                          "auto_consumption": "Configurar Auto-consumo", "found_company": "Fundar empresa",
-                          "fund_company": "Aportar capital na empresa", "open_position": "Abrir vaga no mural",
-                          "close_position": "Fechar vaga", "apply_position": "Candidatar-se a uma vaga",
-                          "withdraw_application": "Retirar candidatura", "approve_application": "Aprovar candidato",
-                          "reject_application": "Rejeitar candidato", "dismiss_employee": "Demitir funcionário",
-                          "resign": "Pedir demissão", "change_school": "Trocar de escola", "set_production": "Definir produção da empresa",
-                          "start_construction": "Iniciar obra da Construtora", "propose_contract": "Propor contrato",
-                          "accept_contract": "Aceitar contrato", "decline_contract": "Recusar proposta de contrato",
-                          "withdraw_contract": "Retirar proposta de contrato", "break_contract": "Quebrar contrato",
-                          "bid_auction": "Dar lance em leilão", "list_property": "Anunciar imóvel à venda",
-                          "unlist_property": "Retirar anúncio de imóvel", "buy_property": "Comprar imóvel anunciado",
-                          "set_residence": "Definir residência ativa", "list_rent": "Anunciar unidade para aluguel",
-                          "unlist_rent": "Retirar anúncio de aluguel", "rent_unit": "Alugar unidade anunciada",
-                          "set_company_location": "Localizar empresa num lote",
-                          "budget_transfer": "Repassar verba a outro governo", "set_budget_plan": "Montar plano orçamentário municipal",
-                          "confirm_budget_plan": "Confirmar plano orçamentário municipal",
-                          "change_lot_use": "Pedir mudança de uso do lote",
-                          "propose_law": "Formalizar proposta de lei", "edit_proposal": "Alterar proposta na discussão",
-                          "withdraw_proposal": "Retirar proposta na discussão", "cast_vote": "Votar na Câmara",
-                          "sanction_proposal": "Sancionar proposta aprovada", "veto_proposal": "Vetar proposta aprovada",
-                          "suggest_law": "Sugerir lei ao Presidente", "adopt_suggestion": "Formalizar sugestão como proposta",
-                          "dismiss_suggestion": "Descartar sugestão"})
+        """O id é o contrato com a UI e os Bots: ação nova, renomeada ou removida precisa mudar esta lista de propósito."""
+        self.assertEqual([d.id for d in registry.list_descriptors()], sorted(ACTION_NAMES))
+        self.assertEqual({d.id: d.name for d in registry.list_descriptors()}, ACTION_NAMES)
 
     def test_travel_is_not_added_to_the_energy_action_enum(self):
         """Viajar não tem custo de Energia (04 §2.2): o enum Action continua com as 3 ações de custo fixo."""
-        self.assertEqual({a.value for a in Action}, {"work", "study", "leisure"})
-        self.assertEqual({d.id for d in registry.list_descriptors()} - {a.value for a in Action}, {
-            "travel", "consume", "send_item", "auto_consumption", "found_company", "fund_company", "open_position",
-            "close_position", "apply_position", "withdraw_application", "approve_application", "reject_application",
-            "dismiss_employee", "resign", "set_production", "start_construction", "change_school", "propose_contract",
-        "accept_contract", "decline_contract", "withdraw_contract", "break_contract", "bid_auction", "list_property", "unlist_property",
-            "buy_property", "set_residence", "list_rent", "unlist_rent", "rent_unit", "set_company_location",
-            "budget_transfer", "set_budget_plan", "confirm_budget_plan", "change_lot_use", "propose_law", "edit_proposal", "withdraw_proposal",
-            "cast_vote", "sanction_proposal", "veto_proposal", "suggest_law", "adopt_suggestion", "dismiss_suggestion"})
+        self.assertEqual({a.value for a in Action}, set(PLAYER_ACTIONS))
+        self.assertIn("travel", ACTION_NAMES)
 
     def test_every_contract_field_is_present(self):
         for d in registry.list_descriptors():
@@ -98,15 +111,7 @@ class DescriptorContractTests(TravelTestCase):
         self.assertEqual(registry.get_descriptor("auto_consumption").target, registry.TargetSpec(registry.TARGET_PARAMS, True))
 
     def test_availability_lists_actions_in_a_deterministic_id_order(self):
-        self.assertEqual([a.action_id for a in registry.available_actions(self.player.pk)],
-                         ["accept_contract", "adopt_suggestion", "apply_position", "approve_application", "auto_consumption", "bid_auction",
-                          "break_contract", "budget_transfer", "buy_property", "cast_vote", "change_lot_use", "change_school", "close_position",
-                          "confirm_budget_plan", "consume", "decline_contract", "dismiss_employee", "dismiss_suggestion", "edit_proposal",
-                          "found_company", "fund_company", "leisure", "list_property", "list_rent", "open_position", "propose_contract",
-                          "propose_law", "reject_application", "rent_unit", "resign", "sanction_proposal", "send_item", "set_budget_plan",
-                          "set_company_location", "set_production", "set_residence", "start_construction", "study", "suggest_law", "travel",
-                          "unlist_property", "unlist_rent", "veto_proposal", "withdraw_application", "withdraw_contract", "withdraw_proposal",
-                          "work"])
+        self.assertEqual([a.action_id for a in registry.available_actions(self.player.pk)], sorted(ACTION_NAMES))
 
     def test_descriptors_are_immutable(self):
         with self.assertRaises(Exception):
