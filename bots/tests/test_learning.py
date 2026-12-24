@@ -1,7 +1,7 @@
 """Modelo híbrido, memória, reward, treinamento, promoção e replay (P1.19; 21 §21.18-21.38, §21.48)."""
 import random
 
-from bots import learning, memory as mem, model, rewards, runner
+from bots import learning, memory as mem, model, rewards, runner, tuning
 from bots.actions import SYSTEM_OF
 from bots.constants import ModelStatus
 from bots.models import Bot, BotActionLog, BotDecisionLog, ModelVersion
@@ -137,6 +137,19 @@ class CycleTests(BotsBase):
         self.assertEqual(ModelVersion.objects.get(pk=self.version.pk).weights, old)
         self.assertEqual(learning.active().pk, self.version.pk)                              # experimental não substitui o ativo
         self.assertIsNone(learning.train(self.run_, minimum=20))                              # as mesmas experiências não treinam duas vezes
+
+    def test_a_model_that_looks_beyond_the_batch_is_not_punished_for_it(self):
+        """Reward constante r vale r/(1−γ) para sempre. A régua antiga, cortada no fim do lote, preferia o modelo que não previa nada."""
+        gamma, r = tuning.get("discount"), 0.1
+        rows, seen, tail = [], 0.0, 1.0
+        for i in range(60, 0, -1):
+            seen, tail = r + gamma * seen, gamma * tail
+            rows.append({"id": i, "goal": "wealth", "archetype": "x", "bot": 1, "action": "study", "target": None, "reward": r, "phi": {"bias": 1.0}, "next": {"bias": 1.0}, "actions": ["study"], "return": seen, "tail": tail})
+        for s in rows:
+            s["last"] = rows[0]
+        error = lambda weights: learning._measure(weights, rows)["groups"]["all"]["error"]                    # noqa: E731
+        self.assertLess(error({"*": {"bias": r / (1 - gamma)}}), 1e-6)
+        self.assertGreater(error({}), 1)
 
     def test_only_an_approved_model_is_promoted_and_rollback_restores_the_previous(self):
         self.play(12)
