@@ -16,6 +16,7 @@ DEFAULTS: Dict[str, Any] = {
     "player_reais": 50_000, "union_reais": 5_000_000, "state_reais": 500_000, "municipality_reais": 200_000, "company_capital_days": 14,
     "works_per_day": 15,                       # quantas vezes por dia se supõe que um empregado Trabalha (só dimensiona a economia inicial)
     "stock_days": 2, "salary_cents": 500, "wheat_cents": 500, "flour_cents": 900, "bread_cents": 1_300, "retail_cents": 1_600,
+    "min_companies": 2,                        # por etapa da cadeia: com uma só, a decisão de UM Dono (trocar de produto, falir) deixa todos sem comida
     "food_economy": True, "forces": False, "states": 2, "cities_per_state": 2, "world_seed": 7, "credit_mandates": 1,
     "auction_min_bid_cents": 50_000,
 }
@@ -33,12 +34,12 @@ def stages(population: int, p: Dict[str, Any]):
     out = []
     for product, kind, ingredient in (("wheat", "matrix", None), ("flour", "industrial", "wheat"), ("bread", "industrial", "flour")):
         need = size[product]
-        companies = max(1, -(-need["workers"] // WORKERS_PER_COMPANY))
+        companies = max(p["min_companies"], -(-need["workers"] // WORKERS_PER_COMPANY))
         units = min(cap // (1 if ingredient is None else 2), _split(need["units_per_day"] * p["stock_days"], companies))
         stock = {product: units, **({ingredient: units} if ingredient else {})}
         out.append({"type": kind, "product": product, "companies": companies, "workers": _split(need["workers"], companies), "salary_cents": p["salary_cents"], "price_cents": prices[product], "stock": stock})
     shops = size["retail"]
-    n = max(2, -(-shops["units_per_day"] * p["stock_days"] // cap))               # pelo menos duas lojas: comida não depende de uma só
+    n = max(2, p["min_companies"], -(-shops["units_per_day"] * p["stock_days"] // cap))               # pelo menos duas lojas: comida não depende de uma só
     out.append({"type": "retail", "product": "bread", "companies": n, "workers": max(1, _split(shops["workers"], n)), "salary_cents": p["salary_cents"], "price_cents": p["retail_cents"],
                 "stock": {"bread": min(cap, _split(shops["units_per_day"] * p["stock_days"], n))}})
     return out

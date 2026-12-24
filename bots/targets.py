@@ -52,6 +52,7 @@ from works import services as works
 from works.models import PublicWork
 
 MAX_CANDIDATES = 6
+SWITCH_WORKING_LINE = 0.05                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
 
@@ -190,6 +191,9 @@ def _change_school(v):
 
 @_for("found_company")
 def _found(v):
+    staffed = set(Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("company_id", flat=True))
+    if any(c.pk not in staffed for c in v.companies):
+        return []                                          # primeiro faz funcionar a que já tem
     kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.money]
     return [{"type": t.value, "name": f"{t.value.title()} {v.player_id}-{v.day}", "owner_salary_cents": v.rng.choice((0, *_SALARIES))} for t in kinds]
 
@@ -260,6 +264,8 @@ def _set_production(v):
     for c in v.companies:
         line = production.line_of(c.pk)
         now = line.product.key if line is not None and line.product_id else None
+        if now is not None and v.rng.random() >= SWITCH_WORKING_LINE:
+            continue                                       # a empresa já produz: trocar para a produção, perde os insumos e deixa os clientes sem fornecedor
         out += [{"company": c.pk, "product": r["product"]} for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
     return out
 
