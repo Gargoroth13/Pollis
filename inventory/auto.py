@@ -33,7 +33,7 @@ from core import clock as game_clock
 from players.models import Player
 from players.services import ActionResult
 
-from . import services
+from . import basket, services
 from .constants import AUTO_CONSUME_BELOW
 from .models import AutoConsumption, InventoryItem
 
@@ -86,6 +86,9 @@ def choose_food(player_id: int, preferred: Optional[str]) -> Optional[Tuple[str,
     {produto: ganho} dos elegíveis no inventário (vai para o detalhamento do movimento, 20).
     """
     held = list(InventoryItem.objects.filter(player_id=player_id, quantity__gt=0).values_list("product__key", flat=True))
+    in_basket = basket.food_in(player_id)                      # a cesta inicial também alimenta o Auto-consumo (D-20)
+    if in_basket is not None and in_basket not in held:
+        held.append(in_basket)
     gains = catalog.food_gains(held)
     if not gains:
         return None

@@ -26,6 +26,7 @@ from core import clock as game_clock
 from geography.models import City, Lot
 from insolvency import services as insolvency
 from inventory.auto import settings_of
+from inventory.basket import edible_keys
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from ledger.money import competence_day_of
@@ -105,7 +106,7 @@ def _travel(v):
 
 @_for("consume")
 def _consume(v):
-    return list(InventoryItem.objects.filter(player_id=v.player_id, quantity__gt=0, product__is_consumable=True).values_list("product__key", flat=True))
+    return edible_keys(v.player_id)
 
 
 @_for("send_item")

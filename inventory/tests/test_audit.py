@@ -36,7 +36,7 @@ class AuditTests(InventoryTestCase):
     def test_a_consistent_inventory_passes_and_reports_its_totals(self):
         report = audit_inventory()
         self.assertTrue(report.ok, report.findings)
-        self.assertEqual(report.stats, {"movements": 5, "holdings": 3, "shipments": 1, "units": 3 + 1 + 1})
+        self.assertEqual(report.stats, {"movements": 5, "holdings": 3, "shipments": 1, "units": 3 + 1 + 1, "baskets": 0})
 
     def test_a_changed_holding_is_detected(self):
         InventoryItem.objects.filter(player=self.player, product__key="hamburger").update(quantity=99)
@@ -86,4 +86,4 @@ class EmptyInventoryAuditTests(InventoryTestCase):
     def test_an_empty_inventory_passes(self):
         report = audit_inventory()
         self.assertTrue(report.ok)
-        self.assertEqual(report.stats, {"movements": 0, "holdings": 0, "shipments": 0, "units": 0})
+        self.assertEqual(report.stats, {"movements": 0, "holdings": 0, "shipments": 0, "units": 0, "baskets": 0})

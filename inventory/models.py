@@ -138,3 +138,45 @@ class InventoryMovement(models.Model):
 
     def delete(self, *args, **kwargs):
         raise InventoryImmutableError("movimentos são imutáveis")
+
+
+class FoodBasket(models.Model):
+    """Cesta alimentar inicial (D-20, 2026-12-24): saldo pessoal, um por jogador para sempre, fora do inventário transferível. Ver `basket.py`."""
+
+    player = models.OneToOneField("players.Player", on_delete=models.PROTECT, related_name="food_basket")
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
+    granted = models.PositiveIntegerField()
+    remaining = models.PositiveIntegerField()
+    granted_at = models.BigIntegerField()
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(granted__gt=0, remaining__lte=models.F("granted")), name="basket_never_grows")]
+
+    def delete(self, *args, **kwargs):
+        raise InventoryImmutableError("a cesta não se apaga: a linha é a proteção contra uma segunda concessão")
+
+
+class BasketMovement(models.Model):
+    """Trilha imutável da cesta: a concessão e cada unidade consumida."""
+
+    basket = models.ForeignKey(FoodBasket, on_delete=models.PROTECT, related_name="movements")
+    delta = models.IntegerField()
+    remaining_after = models.PositiveIntegerField()
+    key = models.CharField(max_length=80, unique=True)
+    at = models.BigIntegerField()
+    automatic = models.BooleanField(default=False)
+    explained = models.JSONField(default=dict, blank=True)
+
+    objects = _ImmutableQuerySet.as_manager()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=~Q(delta=0), name="basketmovement_delta_not_zero")]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise InventoryImmutableError("movimentos são imutáveis")
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise InventoryImmutableError("movimentos são imutáveis")

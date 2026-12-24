@@ -15,7 +15,7 @@ from core.timeline import describe
 from geography.models import City, State
 from history import views as history
 from insolvency import services as insolvency
-from inventory import services as inventory
+from inventory import basket, services as inventory
 from ledger import services as ledger
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal
@@ -114,7 +114,10 @@ def day(p: int) -> Dict[str, Any]:
 
 
 def items(p: int) -> Dict[str, Any]:
-    return {"Meus produtos": [{"produto": getattr(i, "name", None) or i.product, "quantidade": i.quantity} for rows in inventory.inventory_of(p).values() for i in rows]}
+    box = basket.view(p)
+    return {"Cesta inicial": None if box is None else {"Alimento": box["name"], "Restam": f"{box['remaining']} de {box['granted']}",
+                                                       "Uso": "só para você comer: não se vende, não se envia e não vai para empresa"},
+            "Meus produtos": [{"produto": getattr(i, "name", None) or i.product, "quantidade": i.quantity} for rows in inventory.inventory_of(p).values() for i in rows]}
 
 
 def career(p: int) -> Dict[str, Any]:

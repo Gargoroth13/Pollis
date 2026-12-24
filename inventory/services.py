@@ -42,7 +42,7 @@ from players.balance import get_balance
 from players.models import Player
 from players.services import ActionResult, EffectSpec
 
-from . import params
+from . import basket, params
 from .constants import (AUTO_CONSUMPTION_REFERENCE, AUTO_CONSUME_BELOW, EXTERNAL_CREDIT, EXTERNAL_DEBIT, MAX_QUANTITY,
                         Operation)
 from .models import InventoryItem, InventoryMovement, Shipment
@@ -233,6 +233,11 @@ def consumption_quote(player: Player, product_key: str, now: int) -> Consumption
     return ConsumptionQuote(product_key, nutrition, effect)
 
 
+def edible_quantity(player_id: int, product_key: str) -> int:
+    """O que o jogador pode COMER deste produto: inventário + cesta inicial. O que ele pode enviar ou vender é só `quantity_of`."""
+    return quantity_of(player_id, product_key) + basket.remaining(player_id, product_key)
+
+
 def consume_locked(player: Player, product_key: str, now: int, *, automatic: bool = False,
                    extra: Optional[Dict[str, Any]] = None) -> ActionResult:
     """
@@ -242,13 +247,16 @@ def consume_locked(player: Player, product_key: str, now: int, *, automatic: boo
     `consumption_refusal(product_key)` é None. Recusa NOT_IN_INVENTORY sem posse.
     """
     product = catalog.get_product(product_key)
-    if quantity_of(player.pk, product_key) < 1:
+    if edible_quantity(player.pk, product_key) < 1:
         return _refuse("NOT_IN_INVENTORY", key=product_key)
     quote = consumption_quote(player, product_key, now)
     before = player.nutrition
     explained = {"nutrition_gain": quote.nutrition.to_dict()}
     if automatic:
         explained.update(extra or {}, automatic=True, nutrition_before=str(before), threshold=str(AUTO_CONSUME_BELOW))
+    if basket.take_one(player.pk, product_key, now, automatic=automatic, explained=explained):       # a cesta inicial primeiro: é o que não se vende nem se envia
+        player_services.apply_food_locked(player, quote.nutrition.value, quote.qol_effect, now)
+        return _consumed(player, product_key, quantity_of(player.pk, product_key), quote, before, "basket")
     moved = _apply(player.pk, product, -1, Operation.CONSUMPTION, origin=f"player:{player.pk}", destination="consumption",
                    key=_next_key("consume", player.pk),
                    reference_kind=AUTO_CONSUMPTION_REFERENCE if automatic else "consumption", reference_id=product_key, at=now,
@@ -256,8 +264,12 @@ def consume_locked(player: Player, product_key: str, now: int, *, automatic: boo
     if not moved.ok:
         return moved
     player_services.apply_food_locked(player, quote.nutrition.value, quote.qol_effect, now)
+    return _consumed(player, product_key, moved.detail["quantity"], quote, before, "inventory")
+
+
+def _consumed(player: Player, product_key: str, quantity: int, quote: ConsumptionQuote, before: Decimal, source: str) -> ActionResult:
     return ActionResult(True, "OK", {
-        "product": product_key, "quantity": moved.detail["quantity"], "nutrition": player.nutrition,
+        "product": product_key, "source": source, "quantity": quantity, "nutrition": player.nutrition,
         "nutrition_gain": quote.nutrition, "nutrition_applied": player.nutrition - before,
         "qol_effect": None if quote.qol_effect is None else {
             "source": quote.qol_effect.source, "amount": quote.qol_effect.amount,
