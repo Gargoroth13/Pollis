@@ -87,7 +87,7 @@ This is a **dated snapshot**, not a substitute for checking GitHub live.
 1. Apply the GD's answers to `DECISOES_PENDENTES.md`, section A first: they block the Bot Test.
 2. When a gate is approved: move the value from the experimental key to the owner system's `params`, delete the key, record it in the design document and the changelog.
 3. Military P1.17b after D-07 and D-08, starting from `design/19a`.
-4. Repeat the rehearsals in `docs/simulacoes/` after each integration, with the same seeds, and compare. The audits at the end are the cheapest integration test available.
+4. Repeat the rehearsals in `docs/simulacoes/` after each integration, with the same seeds, and compare. The audits at the end are the cheapest integration test available. `rehearsal_compare` puts several reports in one table; `bots/shocks.py` lists the stress events; `bot_benchmark` measures capacity on PostgreSQL. Before blaming the game for a collapse, check the agent: `design/21a` §4 lists what went wrong before.
 5. Official scenario values (D-05), and only then ask for authorization to start the Bot Test.
 
 ## 6. Standard loop for a task

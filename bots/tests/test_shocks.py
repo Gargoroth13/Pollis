@@ -1,12 +1,18 @@
 """Choques de ensaio: passam pelos serviços do jogo, não criam dinheiro e dizem o que fizeram."""
 from bots import population, scenario, shocks
+from bots.models import Bot
 from bots.tests.test_monitor import CONFIG
 from budget.constants import Level
 from budget.govs import account_of
+from companies import services as companies
 from core import ticks
+from core.models import WorldClock
 from geography.models import City
+from insolvency.models import Bankruptcy
 from ledger import services as ledger
 from players.tests.base import PlayerTestCase
+from politics import rules
+from politics.constants import Office
 from politics.models import Election, Mandate
 
 
@@ -15,6 +21,8 @@ class ShockTests(PlayerTestCase):
         super().setUp()
         self.run_ = population.start_run("choque", target_population=30, creation_interval_real_seconds=1, global_seed=1)
         scenario.apply(self.run_, CONFIG)
+        WorldClock.load()
+        WorldClock.objects.update(world_processed_until=self.clk.now())            # o mundo parte do relógio do teste
 
     def test_only_known_shocks_with_a_day_are_accepted(self):
         for bad in ([{"kind": "meteoro", "day": 1}], [{"kind": "closure"}], ["closure"]):
@@ -44,3 +52,18 @@ class ShockTests(PlayerTestCase):
         self.clk.advance(days=1)
         ticks.advance_world()
         self.assertTrue(Election.objects.filter(office="mayor", status="registration").exists())
+
+    def test_veterans_become_eligible_by_age_and_charisma(self):
+        shocks.apply(self.run_, shocks.parse([{"kind": "veterans", "day": 0}])[0])
+        bot = Bot.objects.order_by("pk").first()
+        checks = {c["key"]: c["ok"] for c in rules.eligibility(bot.player_id, Office.DEPUTY, 0, rules.rules_in_force(Office.DEPUTY), self.clk.now())}
+        self.assertEqual((checks["account_days"], checks["charisma"]), (True, True))
+
+    def test_ruin_leads_to_a_bankruptcy_by_the_rules_of_the_game(self):
+        owner = Bot.objects.order_by("-pk").first().player_id
+        firm = companies.found_company(owner, "retail", "Loja", 0).detail["company"]
+        result = shocks.apply(self.run_, shocks.parse([{"kind": "ruin", "day": 0, "product": None}])[0])
+        self.assertEqual(list(result["owed_cents"]), [firm])
+        self.clk.advance(days=1)
+        ticks.advance_world()
+        self.assertEqual(Bankruptcy.objects.get().company_id, firm)

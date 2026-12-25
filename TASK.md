@@ -15,11 +15,11 @@ Preparar o **primeiro Bot Test**. Estado em 2026-12-24: a maior parte dos sistem
 |---|---|
 | Escolher os valores do cenário oficial | D-05 (medições em `docs/simulacoes/`) |
 | Ligar a comida do hospital, o orçamento das escolas e o custo dos cursos | P-02, P-10, P-08 |
-| Rever a perda de Saúde por fome | P-14 |
+| Decidir a loja sem Vendedor e a vaga política antes do dia 90 | P-15, P-16 |
 | Militar P1.17b | D-07, D-08 (proposta em `design/19a`) |
 | Materiais das obras | D-04a, D-04b (proposta em `design/10b`) |
 | Skills e perda de mandato na política; títulos públicos | D-13a/b, D-19a a d |
-| Vazão para 1.000 Bots | técnico (`docs/simulacoes/desempenho.md`) |
+| Repetir `bot_benchmark` na máquina do teste (em 2 núcleos, 1.000 Bots ficam no limite) | máquina com mais núcleos |
 | Início do Bot Test | autorização específica do GD |
 
 ---

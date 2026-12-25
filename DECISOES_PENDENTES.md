@@ -12,7 +12,8 @@ Registro consolidado. Cada item bloqueia **somente** o escopo indicado. Decisão
 | P-02 | Quem paga a alimentação hospitalar e quanto cabe ao paciente | D-20 | Comida no hospital (pronta, desligada) | Município paga; paciente paga até 50% do que tiver, nunca fica devendo |
 | P-08 | Custo dos cursos universitários e quem recebe | 03 §17, §28 | Cobrança (hoje nada é cobrado) | R$ 3.000 por curso, ao Município da universidade |
 | P-10 | Modelo de orçamento das escolas públicas | 03 §28 | Diretor e professores (prontos, desligados) | O Prefeito fixa um teto diário por escola |
-| P-14 | Nutrição e Saúde: quem come só quando a Nutrição cai abaixo de 10 perde Saúde sempre | 04; medido nos ensaios | Nada; é balanceamento | reduzir a perda máxima de Saúde por ciclo de 8 para 6 |
+| P-15 | Loja sem Vendedor: o Dono pode atender os clientes? | 02 §11.2, §16; medido nos ensaios | Nada parado, mas a comida fica na prateleira e o país para (`docs/simulacoes/2026-12-25-ensaios.md`) | o Dono atende com capacidade reduzida quando a loja não tem Vendedor contratado |
+| P-16 | Cargo que vaga antes de alguém poder se candidatar (conta com 90 dias) | 06 §06.3; 11; risco R-BT-01 | Nada parado; no ensaio, 3 cargos ficaram vagos por 13 dias, sem nenhum candidato possível | a lei começa o cenário no mínimo permitido (30 dias), e o jogo a muda depois |
 
 ## B. Destravam um sistema
 
@@ -35,6 +36,8 @@ Registro consolidado. Cada item bloqueia **somente** o escopo indicado. Decisão
 | P-09 | Escola particular: fundação, conta, mensalidade, aluno expulso | 03 §6, §28 | Não existe | depois do Bot Test |
 | P-11 | Como a qualidade da escola muda o aprendizado | 01 §1.3; 03 §8 | Fator neutro (1) | fator de 0,5 a 1,5, com 1 na qualidade 333 (escola 1★ cheia) |
 | P-12 | Outros cursos, estrelas da escola, fim da fase escolar | 03 §14–16, §28 | Só os três cursos do 03 §18 | depois do Bot Test |
+| P-14 | Nutrição e Saúde: quem come só quando a Nutrição cai abaixo de 10 perde Saúde sempre | 04; medido nos ensaios | Nada; é balanceamento | manter 8 por enquanto: com 6, o ensaio de 30 dias não melhorou |
+| P-17 | O dinheiro privado vai para os governos e não volta (40% a 60% em 10 dias) | medido nos ensaios | Nada; é balanceamento | decidir depois de ligar hospital, escolas e obras, que são o caminho de volta |
 | D-18b | O caixa da União precisa cobrir quantos dias de soldo para abrir vagas? | 19 §19.1.1 | 1 dia | 7 dias |
 
 **Resolvida pelo próprio design:** P-07 (Construtora ligada ao governante). O `06` §06.23 já proíbe contrato público a empresa de quem ocupa cargo político; aplicado a obras e fornecimentos.
