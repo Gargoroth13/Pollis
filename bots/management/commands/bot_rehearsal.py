@@ -1,5 +1,6 @@
 import contextlib
 import json
+import tempfile
 from pathlib import Path
 
 from django.core.management.base import BaseCommand
@@ -35,7 +36,8 @@ class Command(BaseCommand):
         parser.add_argument("--step", type=int, default=900, help="segundos de jogo por passo")
         parser.add_argument("--seed", type=int, default=1)
         parser.add_argument("--train-every", type=int, default=2000, help="experiências por treino")
-        parser.add_argument("--out", default=None, help="grava o relatório JSON completo aqui")
+        parser.add_argument("--out", default=None, help="grava o relatório JSON completo aqui; a cada dia de jogo, os indicadores até ali vão para o mesmo nome com .parcial")
+        parser.add_argument("--disk", action="store_true", help="SQLite: banco descartável em arquivo, não na memória (ensaios longos: 100 Bots por 80 dias passaram de 6 GB)")
 
     def handle(self, *args, **o):
         from bots import population, rehearsal, scenario, tuning
@@ -48,6 +50,11 @@ class Command(BaseCommand):
         agent = json.loads(o["agent"]) if o["agent"] else {}
         planned = shocks.parse(json.loads(o["shock"]) if o["shock"] else [])
         original = connection.settings_dict["NAME"]
+        partial = Path(o["out"] + ".parcial") if o["out"] else None
+        save = None if partial is None else lambda data: partial.write_text(json.dumps(data, ensure_ascii=False, default=str), encoding="utf-8")
+        folder = tempfile.TemporaryDirectory() if o["disk"] and connection.vendor == "sqlite" else None
+        if folder is not None:
+            connection.settings_dict["TEST"]["NAME"] = str(Path(folder.name) / "ensaio.sqlite3")
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
             with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), _balance(balance):
@@ -59,11 +66,15 @@ class Command(BaseCommand):
                 run = population.start_run("ensaio", target_population=o["bots"], creation_interval_real_seconds=1, global_seed=o["seed"])
                 self.stdout.write(json.dumps(scenario.apply(run, config), ensure_ascii=False))
                 run.refresh_from_db()
-                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], learn=not o["no_learning"], planned=planned, progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
+                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], learn=not o["no_learning"], planned=planned, checkpoint=save, progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
         finally:
             connection.creation.destroy_test_db(original, verbosity=0)
+            if folder is not None:
+                connection.settings_dict["TEST"]["NAME"] = None
+                folder.cleanup()
         report["parameters"] = {"bots": o["bots"], "days": o["days"], "step": o["step"], "seed": o["seed"], "train_every": o["train_every"], "learning": not o["no_learning"], "build": o["build"],
                                 "experiment": experiment, "balance": balance, "agent": {**tuning.DEFAULTS, **agent}, "shocks": o["shock"], "scenario": config}
         if o["out"]:
             Path(o["out"]).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
+            partial.unlink(missing_ok=True)
         self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "hardship", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
