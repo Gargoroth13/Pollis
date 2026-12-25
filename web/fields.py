@@ -33,7 +33,8 @@ from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
-from schools.models import School
+from schools import staff as school_staff, university
+from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 
 Option = Tuple[Any, str]
@@ -302,6 +303,31 @@ def _active_works(p):
     return [(w["work"], f"{w['name']} · {w['city']} · {reais(w['price_cents'])}") for w in works.listing() if w["status"] in ("open", "building")]
 
 
+def _courses(p):
+    return [(c["course"], f"{c['name']} · {c['days']} dias" + (f" · {c['days_done']} já cumpridos" if c["days_done"] else "")) for c in university.view(p)["courses"] if not c["graduated"]]
+
+
+def _teacher_openings(p):
+    return [(o["position"], f"{o['school']} · {o['city']} · {reais(o['salary'])}") for o in school_staff.openings()]
+
+
+def _public_schools(p):
+    """Só as escolas que o jogador administra: as da cidade de que é Prefeito e a que dirige."""
+    cities = list(Mandate.objects.filter(holder_id=p, office="mayor", ended_at__isnull=True).values_list("territory", flat=True))
+    rows = School.objects.select_related("neighborhood__city").filter(kind="public").filter(Q(neighborhood__city_id__in=cities) | Q(staff__holder_id=p, staff__kind="director", staff__status="filled"))
+    return [(s.pk, f"{s.name} · {s.neighborhood.city.name}") for s in rows.distinct().order_by("name")[:MAX_OPTIONS]]
+
+
+def _teacher_applications(p):
+    rows = StaffApplication.objects.select_related("player__user", "position").filter(pending=True, position__status="open", position__school__in=[pk for pk, _ in _public_schools(p)])
+    return [(a.pk, f"{a.player.user.username} · {reais(a.position.salary)}") for a in rows.order_by("pk")[:MAX_OPTIONS]]
+
+
+def _school_staff(p):
+    rows = StaffPosition.objects.select_related("holder__user", "school").filter(school__in=[pk for pk, _ in _public_schools(p)]).exclude(status="closed")
+    return [(s.pk, f"{'Diretor' if s.kind == 'director' else 'Professor'} · {s.holder.user.username if s.holder_id else 'vaga aberta'} · {s.school.name}") for s in rows.order_by("school_id", "pk")[:MAX_OPTIONS]]
+
+
 def _bonds(p):
     return [(b["bond"], f"{b['government']['level']} · {reais(b['principal_cents'])} → {reais(b['total_due_cents'])} em {b['term_days']} dias") for b in bonds.offers()]
 
@@ -360,6 +386,11 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "send_item": (C("recipient", "Para", _players), C("product", "Item", _my_items), Field("quantity", "Quantidade")),
     "auto_consumption": (Field("enabled", "Ligar", "bool"), C("preferred", "Alimento preferido", lambda p: [(None, "Sem preferência")] + _food(p))),
     "change_school": (C("school", "Escola", _schools),),
+    "enroll_course": (C("course", "Curso", _courses),), "leave_course": (), "resign_school": (),
+    "apply_teacher": (C("position", "Vaga", _teacher_openings),), "open_teacher_position": (C("school", "Escola", _public_schools), M("salary_cents", "Salário por Trabalhar (R$)")),
+    "hire_teacher": (C("application", "Candidatura", _teacher_applications),), "dismiss_school_staff": (C("position", "Quem", _school_staff),),
+    "set_school_allowance": (C("school", "Escola", _public_schools), M("daily_cents", "Máximo por dia com salários (R$)")),
+    "appoint_director": (C("school", "Escola", _public_schools), C("player", "Diretor", _players), M("salary_cents", "Salário por Trabalhar (R$)")),
     "found_company": (C("type", "Tipo", TYPES), Field("name", "Nome", "text"), M("owner_salary_cents", "Salário do Dono por dia (R$)")),
     "fund_company": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "upgrade_company": (C("company", "Empresa", _companies),),

@@ -404,12 +404,28 @@ def resign(player_id: int) -> ActionResult:
 
 def leave_for_office(player_id: int, now: int) -> Optional[int]:
     """Assumir cargo político encerra o emprego contratado (06 §06.23). Quem chama já travou o jogador. Devolve a vaga encerrada, ou None."""
+    for fn in _leave_hooks:
+        fn(player_id, now)
     position = current_job(player_id)
     if position is None:
         return None
     Company.objects.select_for_update().filter(pk=position.company_id).first()
     _leave(position, EventKind.RESIGNED, now, None, player_id)
     return position.pk
+
+
+_leave_hooks: List[Callable[[int, int], None]] = []
+
+
+def register_leave_hook(fn: Callable[[int, int], None]) -> None:
+    """`fn(jogador, instante)`: outro empregador encerra o vínculo de quem assume cargo político (06 §06.23)."""
+    if fn not in _leave_hooks:
+        _leave_hooks.append(fn)
+
+
+def hire_guard_refusal(player_id: int) -> Optional[ActionResult]:
+    """O que impede este jogador de ter um emprego agora, para QUALQUER empregador (cargo político, Exército, outro emprego fora das empresas)."""
+    return _hire_guard_refusal(player_id)
 
 
 HireGuard = Callable[[int], Optional[ActionResult]]

@@ -27,7 +27,7 @@ from ledger.constants import HoldStatus, Nature, ObligationStatus
 from ledger.money import competence_day_of
 
 from . import params, periods
-from .constants import Level
+from .constants import Area, Level
 from .govs import account_of
 
 
@@ -59,6 +59,14 @@ def _counts_expense(nature: Nature) -> bool:
     return nature not in params.NOT_EXPENSE
 
 
+# Folhas de pagamento públicas: o pedido de remuneração não leva área, e a origem do pagamento já diz qual é.
+AREA_BY_REFERENCE = {"school_wage": Area.EDUCATION.value, "soldier": Area.MILITARY.value, "mandate": Area.ADMINISTRATION.value, "hospital_stay": Area.HEALTH.value}
+
+
+def area_of(category: str, reference_kind: str) -> str:
+    return category or AREA_BY_REFERENCE.get(reference_kind, "uncategorized")
+
+
 def flows(account_id: int, first_day: int, last_day: int) -> Flows:
     """Receitas/despesas contáveis do período; lê só `Entry` (imutável). Estorno cancela a classificação do original."""
     rev, exp = defaultdict(int), defaultdict(int)
@@ -68,11 +76,11 @@ def flows(account_id: int, first_day: int, last_day: int) -> Flows:
         nature = Nature(row["nature"])
         (rev if _counts_revenue(nature) else ex_rev)[nature.value] += row["s"]
     out = base.filter(from_account_id=account_id).exclude(nature=Nature.REVERSAL.value)
-    for row in out.values("nature", "category").annotate(s=Sum("amount")):
+    for row in out.values("nature", "category", "reference_kind").annotate(s=Sum("amount")):
         nature = Nature(row["nature"])
         if _counts_expense(nature):
             exp[nature.value] += row["s"]
-            by_cat[row["category"] or "uncategorized"] += row["s"]
+            by_cat[area_of(row["category"], row["reference_kind"])] += row["s"]
         else:
             ex_exp[nature.value] += row["s"]
     for e in base.filter(nature=Nature.REVERSAL.value).filter(Q(to_account_id=account_id) | Q(from_account_id=account_id)).select_related("reverses"):
@@ -83,7 +91,7 @@ def flows(account_id: int, first_day: int, last_day: int) -> Flows:
         if e.to_account_id == account_id and orig.from_account_id == account_id:        # devolveu uma despesa
             if _counts_expense(nature):
                 exp[nature.value] -= e.amount
-                by_cat[orig.category or "uncategorized"] -= e.amount
+                by_cat[area_of(orig.category, orig.reference_kind)] -= e.amount
             else:
                 ex_exp[nature.value] -= e.amount
         elif e.from_account_id == account_id and orig.to_account_id == account_id:      # desfez uma receita

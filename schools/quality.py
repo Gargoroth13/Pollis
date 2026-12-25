@@ -26,6 +26,7 @@ from ledger.money import competence_day_of
 from . import materials, params
 from .constants import MaterialOperation
 from .models import MaterialMovement, QualityDay, School
+from .staff import bonus_of
 
 TICK_NAME = "schools_daily_cycle"
 
@@ -66,7 +67,7 @@ def run_cycle(day_start: int) -> Dict[str, int]:
             if QualityDay.objects.filter(school=school, day=day).exists():
                 continue                                                         # dia já processado (tick refeito)
             snapshot = materials.materials_at(school.pk, day_start)
-            _write_day(school, day, snapshot, Decimal(0), day_start)
+            _write_day(school, day, snapshot, bonus_of(school.pk, day), day_start)              # o trabalho dos professores de ontem vale hoje, e só hoje (§12)
             done += 1
             loss = materials.decay_of(snapshot)
             if loss > 0:
