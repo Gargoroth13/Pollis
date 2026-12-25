@@ -1,0 +1,4 @@
+<nav aria-label="Áreas do jogo"><form action="{% url 'web:search' %}" role="search" class="inline"><label class="sr" for="q">Buscar</label><input id="q" name="q" type="search" placeholder="Buscar" value="{{ page.query|default:'' }}"><button>Buscar</button></form><ul>
+{% for s in sections %}<li><a href="{% url 'web:section' s.slug %}"{% if s.slug == current.slug %} aria-current="page"{% endif %}>{{ s.title }}</a></li>{% endfor %}
+<li><a href="{% url 'rankings:index' %}">Rankings</a></li>
+<li><form method="post" action="{% url 'web:logout' %}">{% csrf_token %}<button class="link">Sair</button></form></li></ul></nav>

@@ -1,0 +1,16 @@
+{% extends "web/base.html" %}{% load bot_tree %}
+{% block title %}{{ page.title }} — Polis{% endblock %}
+{% block body %}<div class="shell">
+{% include "web/nav.html" %}
+<main>
+{% include "web/state.html" %}
+<h1>{{ page.title }}</h1>{% if page.subtitle %}<p class="hint">{{ page.subtitle }}</p>{% endif %}
+{% include "web/links.html" with links=page.links %}
+{% if page.query is not None %}{% for name, links in page.found %}<h2>{{ name }}</h2>{% include "web/links.html" %}{% empty %}<p>{% if page.query|length < 2 %}Escreva pelo menos duas letras.{% else %}Nada encontrado para “{{ page.query }}”.{% endif %}</p>{% endfor %}{% endif %}
+{% for c in page.charts %}<figure><figcaption>{{ c.title }}</figcaption>{{ c.svg }}{% if c.note %}<p class="hint">{{ c.note }}</p>{% endif %}
+{% if c.rows %}<details><summary>Ver em tabela</summary><div class="scroll"><table><thead><tr><th scope="col">Dia</th><th scope="col">Valor</th></tr></thead><tbody>{% for day, value in c.rows %}<tr><td>{{ day }}</td><td class="num">{{ value }}</td></tr>{% endfor %}</tbody></table></div></details>{% endif %}</figure>{% endfor %}
+{% for name, value in page.blocks.items %}<h2>{{ name }}</h2><div class="scroll">{{ value|tree }}</div>{% endfor %}
+{% if page.statement %}<h2>Movimentações</h2>{% if page.statement.rows %}<div class="scroll"><table><thead><tr><th scope="col">Quando</th><th scope="col">O quê</th><th scope="col">Com quem</th><th scope="col">Valor</th></tr></thead><tbody>
+{% for r in page.statement.rows %}<tr>{% for v in r.values %}<td{% if forloop.last %} class="num"{% endif %}>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+<p>{% if page.statement.previous %}<a href="?pagina={{ page.statement.previous }}">Mais recentes</a>{% endif %} {% if page.statement.next %}<a href="?pagina={{ page.statement.next }}">Mais antigas</a>{% endif %}</p>{% else %}<p>Nenhuma movimentação ainda.</p>{% endif %}{% endif %}
+</main></div>{% endblock %}
