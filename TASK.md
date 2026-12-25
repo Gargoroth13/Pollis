@@ -13,14 +13,14 @@ Preparar o **primeiro Bot Test**. Estado em 2026-12-24: a maior parte dos sistem
 
 | Próximo passo | Depende de |
 |---|---|
-| **Comida no começo do mundo e saída da hospitalização por fome: sem isto a economia para no 1º dia** | D-20 |
-| Integrar o Mercado (PR #45, rascunho) e fazer as ordens de compra (P1.05c) | D-02 |
-| Progressão de estrelas (P1.04f) | D-01 |
-| Militar P1.17b (treinamento, ações, combate) | D-07, D-08 |
-| Escolas P1.06b/c (cursos, diplomas) | D-09 |
-| Projetos e contratos governamentais (P1.08c, P1.09b) | D-04 para os materiais; o restante é técnico |
-| Vazão para 1.000 Bots: vários processos em PostgreSQL, medir | técnico |
-| Valores do cenário oficial e início do Bot Test | D-05, D-06 e autorização específica |
+| Escolher os valores do cenário oficial | D-05 (medições em `docs/simulacoes/`) |
+| Ligar a comida do hospital, o orçamento das escolas e o custo dos cursos | P-02, P-10, P-08 |
+| Rever a perda de Saúde por fome | P-14 |
+| Militar P1.17b | D-07, D-08 (proposta em `design/19a`) |
+| Materiais das obras | D-04a, D-04b (proposta em `design/10b`) |
+| Skills e perda de mandato na política; títulos públicos | D-13a/b, D-19a a d |
+| Vazão para 1.000 Bots | técnico (`docs/simulacoes/desempenho.md`) |
+| Início do Bot Test | autorização específica do GD |
 
 ---
 

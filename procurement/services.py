@@ -22,7 +22,7 @@ from budget.constants import Level
 from budget.govs import account_of, gov_of
 from catalog import services as catalog
 from catalog.models import Product
-from companies import legal
+from companies import legal, stock
 from companies.services import owner_of
 from contracts import handlers, schedule
 from contracts.constants import REFERENCE_KIND, ContractType, Frequency, PartyKind
@@ -56,7 +56,8 @@ def stock_of(account_id: int, product_key: str) -> int:
     return PublicStock.objects.filter(account_id=account_id, product__key=product_key).values_list("quantity", flat=True).first() or 0
 
 
-def move_stock(account_id: int, product_key: str, delta: int, operation: PublicStockOperation, *, key: str, reference_kind: str, reference_id, at: Optional[int] = None) -> ActionResult:
+def move_stock(account_id: int, product_key: str, delta: int, operation: PublicStockOperation, *, key: str, reference_kind: str, reference_id, at: Optional[int] = None,
+               quality: Optional[Decimal] = None) -> ActionResult:
     """Toda entrada e saída do estoque público. Idempotente por `key`; não fica negativo."""
     with transaction.atomic():
         done = PublicStockMovement.objects.filter(key=key).first()
@@ -66,8 +67,10 @@ def move_stock(account_id: int, product_key: str, delta: int, operation: PublicS
         row = PublicStock.objects.select_for_update().get(account_id=account_id, product__key=product_key)
         if delta == 0 or row.quantity + delta < 0:
             return refuse("INSUFFICIENT_PUBLIC_STOCK", have=row.quantity, required=-delta)
+        if delta > 0:
+            row.quality = stock._blend(row.quantity, row.quality, delta, quality)
         row.quantity += delta
-        row.save(update_fields=["quantity"])
+        row.save(update_fields=["quantity", "quality"])
         PublicStockMovement.objects.create(account_id=account_id, product_id=row.product_id, delta=delta, quantity_after=row.quantity, operation=operation.value, key=key, reference_kind=reference_kind,
                                            reference_id=str(reference_id), at=game_clock.now() if at is None else at)
         return ActionResult(True, "OK", {"quantity": row.quantity})
@@ -159,7 +162,7 @@ class GovernmentSupplyHandler(handlers.SupplyHandler):
         return {"uses": (HoldUse(self._hold(contract).pk, out),), "category": BUYS[level][contract.terms["product"]].value}
 
     def receive(self, contract, product, qty, *, key, quality, at, explained):
-        return move_stock(contract.party_b_id, product, qty, PublicStockOperation.CONTRACT, key=key, reference_kind=REFERENCE_KIND, reference_id=contract.pk, at=at)
+        return move_stock(contract.party_b_id, product, qty, PublicStockOperation.CONTRACT, key=key, reference_kind=REFERENCE_KIND, reference_id=contract.pk, at=at, quality=quality)
 
     def on_ended(self, contract, at, status):
         h = self._hold(contract)

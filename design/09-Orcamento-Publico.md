@@ -934,3 +934,10 @@ O sumidouro é uma conta contábil identificada e indisponível para gastos norm
 Saldos iniciais de caixas de governo também são configurados por cenário.
 
 A arquitetura do registro monetário (contas, lançamentos, reservas, obrigações pendentes, contadores salariais, retenções, dotações e relação com a dívida pública) está em `24 — Registro Monetário` (FINAL — BOT TEST, P0.07a), que também traz a definição do teto de déficit público (§24.16, decidida pelo Game Director em 2026-10-15).
+
+## Complemento de implementação — 2026-12-24
+
+- Projeto público e contrato (§14-15, §17): o valor inteiro fica reservado na conta do governo; o preço tem teto objetivo (referência × 1,2 `[PROV]`); multa de contrato público também tem teto.
+- Cada governo compra só o que tem uso definido para ele: União, equipamento do Exército; Município, Materiais escolares. O Estado ainda não tem produto com uso definido.
+- Gastos por área: soldo conta em Militar, salário político em Administração, hospital em Saúde, equipe de escola em Educação.
+- Limites dos títulos públicos: proposta em `09b`.

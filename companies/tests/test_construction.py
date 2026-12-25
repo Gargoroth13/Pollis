@@ -57,7 +57,7 @@ class StartTests(ConstructionBase):
         self.assertEqual(ConstructionJob.objects.count(), 1)
 
     def test_the_minimum_stars_follow_the_design_table(self):
-        self.assertEqual({k: p.min_stars for k, p in params.CONSTRUCTION_PROJECTS.items()},
+        self.assertEqual({k: p.min_stars for k, p in params.CONSTRUCTION_PROJECTS.items() if not k.startswith("public_")},
                          {"low_density_simple": 1, "high_density_simple": 2, "low_density_luxury": 3, "high_density_luxury": 4,
                           "commercial_1": 1, "commercial_2": 1, "commercial_3": 2, "commercial_4": 3, "commercial_5": 4,
                           "industrial": 2})

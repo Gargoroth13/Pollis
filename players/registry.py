@@ -33,7 +33,7 @@ from core import clock as game_clock
 
 from django.db import transaction
 
-from . import rules, services
+from . import administrative, rules, services
 from .actions import Action
 from .balance import Balance
 from .models import Player
@@ -114,7 +114,8 @@ def register_action(descriptor: ActionDescriptor, *, check: CheckFn, execute: Ex
     """Cada app registra as suas ações no `ready()` (como os hooks). Id duplicado é erro, nunca sobrescrita."""
     if descriptor.id in _actions:
         raise ValueError(f"Ação duplicada no registro: {descriptor.id}")
-    _actions[descriptor.id] = RegisteredAction(descriptor, check, execute, preview)
+    entry = RegisteredAction(descriptor, check, execute, preview)
+    _actions[descriptor.id] = administrative.charged(entry) if descriptor.id in administrative.ACTIONS else entry
 
 
 def unregister_action(action_id: str) -> None:   # para testes

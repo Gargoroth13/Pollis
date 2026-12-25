@@ -16,9 +16,12 @@ def audit_procurement() -> AuditReport:
         total = PublicStockMovement.objects.filter(account_id=s.account_id, product_id=s.product_id).aggregate(t=Sum("delta"))["t"] or 0
         if total != s.quantity:
             report.add(1, "PUBLIC_STOCK_MISMATCH", stock=s.pk, recorded=s.quantity, expected=total)
-    n = 0
-    for m in PublicStockMovement.objects.iterator():
+    n, running = 0, {}
+    for m in PublicStockMovement.objects.order_by("id").iterator():
         n += 1
+        running[(m.account_id, m.product_id)] = running.get((m.account_id, m.product_id), 0) + m.delta
+        if running[(m.account_id, m.product_id)] != m.quantity_after:
+            report.add(1, "PUBLIC_STOCK_CHAIN_BROKEN", movement=m.pk)
         if m.operation == PublicStockOperation.CONTRACT.value:
             _, contract, _, sequence, _ = m.key.split(":")
             c = Contract.objects.filter(pk=contract, type="government", executions__sequence=sequence, executions__status="success").first()

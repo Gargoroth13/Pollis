@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Dict
+from typing import Any, Dict, List
 
-from core import clock as game_clock
+from core import charts, clock as game_clock
+from ledger.money import competence_day_of
 
 from . import learning, memory as mem, monitor, population, scheduler
 from .actions import system_of
@@ -126,3 +127,29 @@ def models_view() -> Dict[str, Any]:
             "versions": [{"model": m.key, "parent": m.parent.key if m.parent else None, "status": m.status, "training": m.training,
                           "improved": (m.evaluation or {}).get("improved"), "regressed": (m.evaluation or {}).get("regressed"),
                           "checks": (m.evaluation or {}).get("checks")} for m in ModelVersion.objects.select_related("parent").order_by("-number")[:20]]}
+
+
+def economy_charts(run: BotRun) -> List[Dict[str, Any]]:
+    """Uma série por gráfico, dos retratos diários (`EconomyDay`) e das medidas de cada passada (`BotTickMetric`)."""
+    days = list(EconomyDay.objects.filter(run=run).order_by("game_day"))[-60:]
+    first = days[0].game_day if days else 0
+    label = lambda d: f"dia {d - first}"
+    plain = lambda v: f"{v:,.0f}".replace(",", ".")
+    two = lambda v: f"{v:.2f}".replace(".", ",")
+    money = lambda v: "R$ " + plain(v)
+    get = lambda read: [(label(d.game_day), read(d.data)) for d in days]
+    out = [charts.chart("Dinheiro com os jogadores", charts.line, get(lambda x: x["money_by_kind"].get("player", 0) / 100), money),
+           charts.chart("Dinheiro com as empresas", charts.line, get(lambda x: x["money_by_kind"].get("company", 0) / 100), money),
+           charts.chart("Dívida vencida em aberto", charts.line, get(lambda x: x["open_debt_cents"] / 100), money),
+           charts.chart("Desigualdade do dinheiro (Gini)", charts.line, get(lambda x: x["money_gini"]), two, "0 = todos iguais; 1 = um só com tudo."),
+           charts.chart("Pessoas empregadas", charts.bars, get(lambda x: float(x["employees"])), plain),
+           charts.chart("Empresas em operação", charts.bars, get(lambda x: float(sum(x["companies"].values()))), plain),
+           charts.chart("Falências acumuladas", charts.bars, get(lambda x: float(x["bankruptcies"])), plain)]
+    speed: Dict[int, List[float]] = {}
+    for at, n, seconds, backlog in BotTickMetric.objects.filter(run=run).order_by("game_at").values_list("game_at", "evaluated", "real_seconds", "backlog_after"):
+        row = speed.setdefault(competence_day_of(at), [0.0, 0.0, 0.0])
+        row[0], row[1], row[2] = row[0] + n, row[1] + seconds, max(row[2], backlog)
+    recent = sorted(speed.items())[-60:]
+    out += [charts.chart("Decisões por segundo", charts.line, [(label(d), r[0] / r[1] if r[1] else None) for d, r in recent], two),
+            charts.chart("Maior fila de Bots atrasados", charts.bars, [(label(d), r[2]) for d, r in recent], plain)]
+    return out

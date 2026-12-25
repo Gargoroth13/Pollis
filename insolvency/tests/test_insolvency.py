@@ -9,7 +9,8 @@ from contracts import services as contracts
 from contracts.models import Contract
 from insolvency import params, services
 from insolvency.audit import audit_insolvency
-from insolvency.models import Bankruptcy, CreditorLoss, InsolvencyImmutableError, LiquidationBid, LiquidationLot, PublicStockItem
+from procurement.models import PublicStock
+from insolvency.models import Bankruptcy, CreditorLoss, InsolvencyImmutableError, LiquidationBid, LiquidationLot
 from ledger import obligations
 from ledger import services as ledger
 from ledger.audit import ledger_metrics
@@ -185,7 +186,7 @@ class LiquidationTests(InsolvencyBase):
         for day in range(32, 62):
             self.go(day)
         self.assertEqual(set(LiquidationLot.objects.values_list("status", flat=True)), {"public"})
-        held = PublicStockItem.objects.get(product=Product.objects.get(key="wheat"))
+        held = PublicStock.objects.get(account__kind="union", product=Product.objects.get(key="wheat"))
         self.assertEqual((held.quantity, StockItem.objects.filter(company_id=self.firm).count()), (40, 0))
         self.assertEqual(owner_of_lot(land.pk), (OwnerKind.GOVERNMENT, None))
         b = Bankruptcy.objects.get()

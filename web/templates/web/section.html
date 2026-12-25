@@ -4,8 +4,6 @@
 {% include "web/nav.html" %}
 <main>
 {% include "web/state.html" %}
-{% for m in messages %}<p class="msg {{ m.tags }}" role="status">{{ m }}</p>{% endfor %}
-{% for a in state.alerts %}<p class="msg error">{{ a }}</p>{% endfor %}
 <h1>{{ current.title }}</h1>
 {% include "web/links.html" %}
 {% if market %}{% include "web/market.html" %}{% endif %}

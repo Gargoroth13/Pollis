@@ -16,6 +16,8 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 from django.db import transaction
 
 from core import clock as game_clock, ticks
+from core.prepared import first, prepared
+from core.readscope import memo
 from core.timeline import TickKind
 from players.actions import Action
 from players.hooks import ActivityContext, register_activity_provider
@@ -53,8 +55,14 @@ def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
 
 
+@prepared
+def _active(player_id):
+    return CourseEnrollment.objects.filter(player_id=player_id, active_since__isnull=False)[:1]
+
+
+@memo
 def active_course(player_id: int) -> Optional[CourseEnrollment]:
-    return CourseEnrollment.objects.filter(player_id=player_id, active_since__isnull=False).first()
+    return first(_active(player_id))
 
 
 def requirements_of(player_id: int, course: Course) -> List[Dict[str, Any]]:

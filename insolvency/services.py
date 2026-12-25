@@ -12,7 +12,7 @@ Nada cria dinheiro nem destrói bem. Quem não compra: o antigo proprietário e 
 leilão de lotes (10 §4.4): o saldo é conferido no lance e no encerramento; se faltar, o ativo segue para a fase seguinte.
 
 LOTES DE LEILÃO (escolha técnica, `DECISOES_PENDENTES.md`): o estoque sai em um lote por produto, inteiro; cada terreno, com o imóvel nele, é um lote.
-REFERÊNCIA: produto → média de mercado das últimas 24 h; sem vendas → preço-base do catálogo. Imóvel → último preço pago por ele.
+REFERÊNCIA (D-12): produto → média de 24 h só entre partes não relacionadas; sem ela → preço-base. Imóvel → vendas comparáveis válidas ou avaliação parametrizada; nunca o último preço pago.
 
 COOLDOWN (§25.6): função pura dos eventos públicos (`cooldown_from`); não há saldo guardado para dessincronizar.
 
@@ -46,13 +46,15 @@ from market import recording
 from market.reference import valid_reference
 from players.models import Player
 from players.services import ActionResult
+from procurement import services as public_stock
+from procurement.constants import PublicStockOperation
 from properties import services as properties, valuation
 from properties.common import account, authority, lock, parse_party, positive
 from properties.constants import OwnerKind
 
 from . import params
 from .constants import REFERENCE_KIND, AssetKind, BankruptcyStatus, LotStatus
-from .models import (Bankruptcy, CreditorLoss, LiquidationBid, LiquidationLot, PublicStockItem, PublicStockMovement)
+from .models import (Bankruptcy, CreditorLoss, LiquidationBid, LiquidationLot)
 
 TICK_NAME = "insolvency_daily"
 BID_KEYS = frozenset({"lot", "bidder", "amount_cents"})
@@ -297,11 +299,7 @@ def _to_public(lot: LiquidationLot, company_id: int, now: int) -> None:
                                destination="union_stock", key=key, reference_kind=REFERENCE_KIND, reference_id=lot.pk, at=now)
     if not moved.ok:
         raise RuntimeError(f"estoque da empresa falida mudou durante a liquidação: {moved.code} {moved.detail}")
-    held, _ = PublicStockItem.objects.select_for_update().get_or_create(product=lot.product)
-    held.quality = stock._blend(held.quantity, held.quality, lot.quantity, quality)
-    held.quantity += lot.quantity
-    held.save()
-    PublicStockMovement.objects.create(product=lot.product, delta=lot.quantity, quantity_after=held.quantity, key=key, origin=f"company:{company_id}", at=now)
+    public_stock.move_stock(ledger.union_account().pk, lot.product.key, lot.quantity, PublicStockOperation.LIQUIDATION, key=key, reference_kind=REFERENCE_KIND, reference_id=lot.pk, at=now, quality=quality)
 
 
 def close_lot(lot_id: int, now: int) -> Optional[str]:

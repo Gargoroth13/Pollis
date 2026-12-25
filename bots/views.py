@@ -9,6 +9,8 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
+from core.audits import audit_everything
+
 from . import admin_tools, dashboard, learning
 from .models import Bot, BotDecisionLog, BotRun
 
@@ -89,3 +91,19 @@ def freeze(request, bot_id):
     if not admin_tools.freeze(bot_id):
         admin_tools.unfreeze(bot_id)
     return redirect("bots:bot", bot_id=bot_id)
+
+
+@staff_member_required
+@require_GET
+def economy(request, run_id):
+    """Economia e desempenho da execução ao longo dos dias de jogo, em gráficos com a tabela de cada um."""
+    run = _run(run_id)
+    return render(request, "bots/economy.html", {"title": "Economia e desempenho", "run": run, "charts": dashboard.economy_charts(run)})
+
+
+@staff_member_required
+@require_GET
+def integrity(request):
+    """Todas as auditorias, agora. Só leitura; pode demorar num mundo grande."""
+    rows = audit_everything()
+    return _page(request, "Integridade", {"Auditorias": [{"sistema": app, "situação": "íntegro" if r["ok"] else f"{r['total']} problema(s)", "segundos": r["seconds"], "achados": r["findings"] or "—"} for app, r in rows.items()]})

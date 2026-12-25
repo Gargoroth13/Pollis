@@ -38,6 +38,7 @@ class Balance:
     energy_cost_work: Decimal = D(20)                  # [04 §2.2, §6]
     energy_cost_study: Decimal = D(10)                 # [04 §2.2, §8]
     energy_cost_leisure: Decimal = D(10)               # [04 §2.2, §19]
+    energy_cost_administrative: Decimal = D(5)         # [PROV] 06 §06.12, §06.34: ação administrativa relevante do cargo
     energy_regen_per_cycle: Decimal = D(5)             # [04 §2.3] 5 a cada 10 min de jogo
     energy_regen_modifier_cap: Decimal = D("0.10")     # [04 §2.3] modificador de QoL em [-10%, +10%]
     qol_neutral_point: Decimal = D(1)                  # [04 §2.3] QoL = 1,00 => modificador 0%
@@ -82,7 +83,7 @@ class Balance:
         for name in ("energy_max", "health_max", "nutrition_max", "burnout_max"):
             if getattr(self, name) <= 0:
                 e.append(f"{name} deve ser > 0")
-        for name in ("energy_cost_work", "energy_cost_study", "energy_cost_leisure"):
+        for name in ("energy_cost_work", "energy_cost_study", "energy_cost_leisure", "energy_cost_administrative"):
             if not 0 < getattr(self, name) <= self.energy_max:
                 e.append(f"{name} deve estar em (0, energy_max]")
         for name in ("energy_regen_per_cycle", "health_base_recovery_per_cycle", "burnout_recovery_per_cycle",

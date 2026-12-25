@@ -1,13 +1,18 @@
 """
 Quem trabalha na escola pública (03 §5.1, §10-12, §24; 06: "Prefeito → nomeia Diretor da escola → Diretor contrata professores e administra a escola").
 
-  Prefeito   fixa quanto a escola pode gastar por dia com salários (o repasse do 03 §5), nomeia o Diretor e define o salário dele
+  Prefeito   nomeia o Diretor e define o salário dele
   Diretor    abre vagas de professor, define os salários, contrata entre os candidatos e dispensa
   Professor  cada Trabalhar rende um bônus de qualidade que vale no dia SEGUINTE, e só nele (§12)
 
 Salários: o de cada Trabalhar, pago pela conta do Município na área de Educação (`WAGE`; `budget.fiscal.AREA_BY_REFERENCE`), com os mesmos limites W/S/T e a mesma pendência de qualquer salário. Quem trabalha na escola não
 tem outro emprego, cargo político nem serviço militar (os mesmos guardas de contratação das empresas).
-Não definido: escola particular (fundação, conta, mensalidade: P-09) e o efeito da qualidade no aprendizado (P-10).
+
+ORÇAMENTO DA ESCOLA (P-10): o 03 §28 deixa em aberto o "modelo detalhado de orçamento das escolas públicas". Sem ele ninguém é nomeado nem contratado (`SCHOOL_BUDGET_RULES_PENDING`): um
+Diretor sem limite gastaria o caixa do Município. O parâmetro experimental `schools.public_budget` liga, SÓ em simulação e teste, o modelo proposto `{"model": "daily_allowance"}`: o Prefeito
+fixa quanto a escola pode comprometer por dia com salários.
+
+Não definido também: escola particular (fundação, conta, mensalidade: P-09) e o efeito da qualidade no aprendizado (P-10).
 PROTOCOLO: jogadores em ordem crescente → escola → contas.
 """
 from __future__ import annotations
@@ -22,8 +27,10 @@ from budget.authority import authority_refusal
 from budget.constants import Level
 from budget.govs import account_of
 from companies import jobs, legal, payroll
-from core import clock as game_clock
+from core import clock as game_clock, experimental
 from core.breakdown import Calc, Explained
+from core.prepared import first, prepared
+from core.readscope import memo
 from ledger import remuneration
 from ledger.constants import Nature, Policy
 from ledger.money import competence_day_of
@@ -46,12 +53,24 @@ def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
 
 
+def _model(value: Any) -> Dict[str, str]:
+    if value != {"model": "daily_allowance"}:
+        raise ValueError('esperado {"model": "daily_allowance"}')
+    return value
+
+
 def _pos(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2 ** 63
 
 
+@prepared
+def _job(player_id):
+    return StaffPosition.objects.select_related("school__neighborhood").filter(holder_id=player_id, status=StaffStatus.FILLED.value)[:1]
+
+
+@memo
 def job_of(player_id: int) -> Optional[StaffPosition]:
-    return StaffPosition.objects.select_related("school__neighborhood").filter(holder_id=player_id, status=StaffStatus.FILLED.value).first()
+    return first(_job(player_id))
 
 
 def director_of(school_id: int) -> Optional[int]:
@@ -88,6 +107,14 @@ def _employable(player_id: int) -> Optional[ActionResult]:
     return jobs.hire_guard_refusal(player_id)
 
 
+BUDGET_PARAM = "schools.public_budget"
+experimental.declare(BUDGET_PARAM, _model, "modelo de orçamento da escola pública", "03 §28; pendência P-10")
+
+
+def budget_refusal() -> Optional[ActionResult]:
+    return None if experimental.value(BUDGET_PARAM) is not None else _refuse("SCHOOL_BUDGET_RULES_PENDING", why="o modelo de orçamento das escolas públicas ainda não foi definido (03 §28)")
+
+
 def _affordable(school: School, player_id: int, salary: int) -> Optional[ActionResult]:
     if school.daily_allowance_cents is None:
         return _refuse("ALLOWANCE_NOT_SET", school=school.pk, why="o Prefeito ainda não definiu quanto a escola pode gastar por dia")
@@ -109,7 +136,7 @@ def allowance_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionRe
     if not isinstance(target, dict) or set(target) != {"school", "daily_cents"} or not isinstance(target["daily_cents"], int) or isinstance(target["daily_cents"], bool) or not 0 <= target["daily_cents"] <= 10 ** 12:
         return _refuse("INVALID_PARAMS")
     s = _school(target["school"])
-    return s if isinstance(s, ActionResult) else _mayor(actor_id, s)
+    return s if isinstance(s, ActionResult) else _mayor(actor_id, s) or budget_refusal()
 
 
 def set_allowance(actor_id: int, target: Any) -> ActionResult:
@@ -129,7 +156,7 @@ def appoint_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResu
     s = _school(target["school"])
     if isinstance(s, ActionResult):
         return s
-    refusal = _mayor(actor_id, s)
+    refusal = _mayor(actor_id, s) or budget_refusal()
     if refusal is not None:
         return refusal
     if not Player.objects.filter(pk=target["player"]).exists():

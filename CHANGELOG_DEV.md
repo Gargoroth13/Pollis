@@ -4,6 +4,27 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-24 — Segundo mandato autônomo: o que foi implementado
+
+Decisões: ver "DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)", abaixo. Pendências: `DECISOES_PENDENTES.md`. Auditoria: `docs/auditoria/2026-12-24-conformidade-39-48.md`. Relatório: `docs/relatorios/2026-12-24-segundo-mandato.md`.
+
+- **D-20 (#50):** cesta inicial única de 8 Pães (3 dias de Nutrição, calculada), em saldo próprio que não se vende nem se envia; economia alimentar do cenário com origem explícita (`StockOperation.SCENARIO`, papéis de dotação `matrix_company`, `industrial_company`, `retail_company`); app `hospital` com alimentação de subsistência comprada no Varejo, **desligada** até haver pagador (P-02).
+- **Defeito corrigido nos ensaios (#50):** o banco descartável não carregava o catálogo de produtos. Os ensaios anteriores (#41, #48), inclusive "todos hospitalizados e nenhuma venda", rodaram sem produtos e **não valem como medida**.
+- **Desempenho (#51):** consultas preparadas e memória de leitura por decisão; 19,1 → 45,7 decisões/s no mesmo ensaio, com decisões idênticas.
+- **D-01, D-03, D-10, D-11, D-12, P1.05c (#52):** estrelas pagas; taxa de troca sem destino (nada é cobrado); relógio da inadimplência; renúncia do Dono; avaliação por referência válida; ordens de compra com reserva monetária.
+- **D-15:** sedes de governo (`GovernmentSeat`) em lotes institucionais; candidatura exige presença.
+- **D-06:** leilão de terreno público pelo Prefeito, com avaliação que não depende dele; recusado até os números serem aprovados (P-05).
+- **Obras públicas (app `works`, 09 §14-15; 10 §18-20):** projeto público, preço com teto objetivo, valor inteiro reservado, contrato com a primeira Construtora apta, pagamento na conclusão (`PUBLIC_WORKS_PAYMENT`).
+- **Contratos governamentais (app `procurement`, 18 §18.14 Fluxo B; 09 §17):** fornecimento ao Exército (União) e de Materiais escolares (Município), com reserva integral, teto de preço e de multa; estoque público único, para onde também vão as sobras de liquidação (25 F3).
+- **06 §06.23:** empresa de quem ocupa cargo político não recebe contrato público.
+- **06 §06.12:** ação administrativa do cargo custa 5 de Energia `[PROV]`.
+- **D-09 (03 §10-12, §17-23):** cursos de Medicina, Engenharia e Direito com progresso preservado e diploma permanente (sem cobrança: P-08); Diretor nomeado pelo Prefeito, professores contratados pelo Diretor, bônus de qualidade só no dia seguinte, tudo **desligado** até haver modelo de orçamento da escola (P-10).
+- **Interface:** páginas de empresa, produto, governo, contrato, jogador, falências e extrato; busca; gráficos com tabela; texto para todos os motivos de recusa. Informação privada só para quem pode ver, e página proibida responde como inexistente.
+- **Propostas com simulação, fora do jogo (`simulations/`):** `design/19a` (militar), `06a` (política), `09b` (títulos), `10b` (materiais). Nenhum app importa o pacote; há teste.
+- **Naturezas monetárias novas:** `COMPANY_UPGRADE` (empresa → União) e `PRODUCTION_CHANGE_FEE` (sem destino).
+
+---
+
 ## 2026-12-24 — DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)
 
 Decisões explícitas do GD, em resposta ao relatório de 2026-12-24. São **novas nesta data**, salvo quando dizem confirmar regra anterior; as decisões antigas continuam registradas nas suas datas.
@@ -37,6 +58,8 @@ Decisões explícitas do GD, em resposta ao relatório de 2026-12-24. São **nov
 ---
 
 ## 2026-12-24 — Ensaio técnico: a economia para no primeiro dia (D-20)
+
+> **Correção (2026-12-24, segundo mandato):** estes ensaios rodaram com o catálogo de produtos vazio. A conclusão de que faltava comida no início continua certa; os números não valem.
 
 - **Achado (BLOQUEADOR para o Bot Test):** num ensaio de 6 dias de jogo com 40 Bots, **todos** estavam hospitalizados na virada do primeiro dia (cerca de 10 minutos reais) e assim ficaram até o fim. Não existe comida no começo do mundo: o Pão, o alimento de cadeia mais curta, pede Matriz, moinho, padaria e Varejo de donos diferentes. Sem comida a Saúde chega a zero, o hospitalizado não trabalha, e ninguém mais produz. Com o Mercado do PR #45 o resultado é o mesmo: não houve nenhuma venda em 9 dias.
 - As regras funcionam como escritas; o que falta é decisão de design. Registrado como **D-20** em `DECISOES_PENDENTES.md`. Nada foi mudado no jogo.
