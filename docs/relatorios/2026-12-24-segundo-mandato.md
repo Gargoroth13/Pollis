@@ -5,8 +5,8 @@ Mandato do Game Director de 2026-12-24. Decisões registradas em `CHANGELOG_DEV.
 ## A. Resumo executivo
 
 - **Estado inicial:** `main` em `f6dcd82` (PR #48). Os ensaios paravam no primeiro dia, com todos os Bots hospitalizados e nenhuma venda.
-- **Estado final:** as decisões D-01 a D-20 estão implementadas, ou prontas e desligadas onde ainda falta um número seu. A economia alimentar se sustenta por 30 dias com 100 Bots.
-- **`main`:** todos os PRs do mandato estão mergeados (#45 e #49 a #60, mais este relatório). Nenhum PR aberto. Suítes completas na ponta integrada: PostgreSQL e SQLite sem falha (seção C).
+- **Estado final:** as decisões D-01 a D-20 estão implementadas, ou prontas e desligadas onde ainda falta um número seu. A economia alimentar se sustentou por 80 dias com 100 Bots, com a comida do hospital ligada.
+- **`main`:** todos os PRs do mandato estão mergeados (#45 e #49 a #63). Nenhum PR aberto. Suítes completas na ponta integrada: PostgreSQL e SQLite sem falha (seção C).
 - **Prontidão para o Bot Test:** o jogo roda de ponta a ponta. Faltam as dez primeiras decisões da seção F, uma máquina com mais de 2 núcleos e a sua autorização.
 - **Motivo do encerramento:** o que resta depende de decisão do Game Director (seção F) ou de uma máquina maior.
 
@@ -29,7 +29,7 @@ O relatório de 2026-12-24 dizia que a economia parava no primeiro dia por falta
 | D-06 leilão de terreno público | Pronta e recusada até aprovar os números (P-05) | #53 |
 | D-09 universidade, diplomas, Diretor e professores | Cursos ativos; equipe da escola desligada (P-10) | #54 |
 | D-04, D-07, D-08, D-13, D-19 materiais, militar, política, títulos | Propostas com simulação, fora do jogo | #55 |
-| D-05 dinheiro por jogador | Comparado (seção D) | este PR |
+| D-05 dinheiro por jogador | Comparado (seção D) | #61 |
 | D-14, D-16, D-17, D-18 | Conferidas; sem mudança necessária além do registrado na auditoria | #57 |
 
 ### Sistemas concluídos
@@ -60,6 +60,7 @@ A matriz dos PRs #39 a #48 está em `docs/auditoria/`. Problemas achados neste m
 | Alta | Nenhuma compra da União entrava no histórico do Mercado | Corrigido (#55) |
 | Alta | Dois processos de Bots iniciados juntos podiam falhar ao criar o primeiro modelo | Corrigido, com teste no PostgreSQL (#60) |
 | Alta | O aprendizado parava no quarto dia: a avaliação reprovava todo modelo novo | Corrigido (#60) |
+| Alta | Cada Trabalhar varria todos os salários já pagos: 43,8 ms com 300 mil salários | Corrigido: 0,15 ms (#62) |
 | Média | Ação administrativa do cargo não custava Energia, contra o 06 §06.12 | Corrigido (#57) |
 | Média | Dois estoques públicos separados | Unificados (#57) |
 | Média | Soldo, salário político e hospital apareciam "sem área" no orçamento | Corrigido (#55) |
@@ -73,7 +74,9 @@ A matriz dos PRs #39 a #48 está em `docs/auditoria/`. Problemas achados neste m
 |---|---|---|
 | Antes do merge de #50 a #52 (`eb77e6b`) | 2.401 sem falha | 2.401 sem falha |
 | Antes do merge de #53 a #60 (`8457260`) | 2.489 sem falha | 2.489 sem falha (29 são só do PostgreSQL) |
-| Este PR | 2.491 sem falha | 2.491 sem falha (29 são só do PostgreSQL) |
+| Relatório (#61, `e0dd3b5`) | 2.491 sem falha | 2.491 sem falha |
+| Índices (#62, `cb3774f`) | 2.492 sem falha | 2.492 sem falha |
+| Ponta final (#63) | 2.492 sem falha | 2.492 sem falha (29 são só do PostgreSQL) |
 
 Uma rodada intermediária (`25c0268`) teve 2 falhas em cada banco, ambas de testes que conferiam o caminho de gravação antigo. Foram corrigidos os testes; a garantia (nada fica gravado pela metade) continua coberta nos dois caminhos. A árvore da `main` depois dos merges é idêntica à testada.
 
@@ -81,18 +84,19 @@ Uma rodada intermediária (`25c0268`) teve 2 falhas em cada banco, ambas de test
 
 - Loja sem Vendedor pode travar o país (decisão 6).
 - Falências simultâneas na mesma cadeia param a produção por mais de uma semana.
+- A internação cresce devagar ao longo dos meses, mesmo com comida no hospital.
 - O aprendizado foi medido com duas sementes e não mostrou ganho consistente.
 - Capacidade no limite em 2 núcleos; não medida em máquina maior.
-- Combate militar, eleições depois do dia 90 e mundo com mais de 40 dias nunca rodaram em ensaio.
+- Combate militar, eleições com contas de idade normal (a partir do dia 90) e mundo com mais de 80 dias nunca rodaram em ensaio.
 
 ## D. Simulações econômicas
 
 Configurações, tabela completa, comparações e limites: `docs/simulacoes/2026-12-25-ensaios.md`. Dados por ensaio: `docs/simulacoes/dados/ensaios.json`.
 
-**Resultado principal:** 100 Bots por 30 dias, com o Município pagando a comida do hospital: comida suficiente para 28 dias no fim, no máximo 6 internados, nenhuma falência, nenhum achado nas auditorias. Sem comida no hospital, 18 internados e gente que não sai mais.
+**Resultado principal:** 100 Bots por 80 dias, com o Município pagando a comida do hospital: no máximo 14 internados, nenhum colapso, nenhum erro. No ensaio irmão de 30 dias, com relatório completo: comida para 28 dias no fim, no máximo 6 internados, nenhuma falência e nenhum achado nas auditorias. Sem comida no hospital, 18 internados e gente que não sai mais.
 
-- **Populações:** 40, 60, 100, 250, 500 e 1.000 (esta com 822 Bots nascidos). **Duração:** de meio dia a 40 dias.
-- **O que não foi feito:** 250 Bots por 90 dias. Rodaram 3 dias, sem erro nem achado de auditoria. Na velocidade medida, 90 dias levariam mais de 9 horas de máquina.
+- **Populações:** 40, 60, 100, 250, 500 e 1.000 (esta com 822 Bots nascidos). **Duração:** de meio dia a 80 dias.
+- **O que não foi feito:** 250 Bots por 90 dias. Rodaram 3 dias com relatório completo, sem erro nem achado de auditoria. Na velocidade medida, 90 dias levariam bem mais de 9 horas. O de 100 Bots por 90 dias parou no 80º, por falta de memória.
 - **Sustentabilidade:** a comida deixou de ser o limite; os riscos são Vendedor, hospital sem comida e cadeia com poucos produtores.
 - **Estratégias que surgiram:** Bots migram para o produto em falta; fundam empresas em massa nos três primeiros dias; vendem comida perto do teto de preço; Donos cobrem dívida antes dos 30 dias, por isso ninguém faliu sozinho em 40 dias.
 - **Aprendizado:** os Bots aprendem a comprar comida (12% a 22% das vezes contra 4% no controle), mas o resultado geral não melhorou nas duas sementes.
@@ -366,5 +370,8 @@ O início do Bot Test continua dependendo de uma autorização sua, separada des
 | #58 | Bots que percebem fome, ofertas e a própria empresa |
 | #59 | A conta por trás dos números |
 | #60 | Vazão para 1.000 Bots |
+| #61 | Relatório, ensaios e choques |
+| #62 | Índices: custo por decisão não cresce com o histórico |
+| #63 | Ensaios longos em disco e fechamento deste relatório |
 
 Para refazer um ensaio: `manage.py bot_rehearsal` com a semente e os parâmetros gravados em `docs/simulacoes/dados/ensaios.json`. Para medir capacidade: `manage.py bot_benchmark --bots 1000 --workers 1 2 4`.
