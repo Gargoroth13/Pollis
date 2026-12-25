@@ -104,6 +104,13 @@ def _food_points() -> Dict[str, float]:
             "homes": points(InventoryItem.objects.filter(**nutrition), "quantity"), "baskets": points(FoodBasket.objects.filter(remaining__gt=0), "remaining")}
 
 
+def _shops() -> Dict[str, int]:
+    """Lojas com comida à venda e quantas delas têm vendedor contratado: sem vendedor o produto fica na prateleira (02 §11.2)."""
+    with_food = set(Offer.objects.filter(status="open", company__type="retail", product__food__isnull=False).values_list("company_id", flat=True))
+    staffed = set(Position.objects.filter(company__in=with_food, kind=PositionKind.SALESPERSON.value, status=PositionStatus.FILLED.value).values_list("company_id", flat=True))
+    return {"with_food": len(with_food), "with_food_and_seller": len(staffed)}
+
+
 def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Uma foto. As variáveis de fluxo (`day_*`) cobrem as últimas 24 h de jogo."""
     now, today = game_clock.now(), competence_day_of(game_clock.now())
@@ -174,7 +181,7 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
                    "stays_total": stays.count(), "stays_day": stays.filter(admitted_at__gt=since).count(), "malnutrition_total": stays.filter(malnutrition=True).count(),
                    "patients": len(per_player), "recurrent_patients": sum(v > 1 for v in per_player.values()), "fed": stays.filter(feeding="fed").count(),
                    "feeding_cost_cents": stays.aggregate(v=Sum("cost_cents"))["v"] or 0, "stranded": len(stranded)},
-        "companies": {"by_type": dict(companies), "states": dict(states), "stars": dict(Counter(Company.objects.filter(status=CompanyStatus.OPERATING.value).values_list("stars", flat=True))),
+        "shops": _shops(), "companies": {"by_type": dict(companies), "states": dict(states), "stars": dict(Counter(Company.objects.filter(status=CompanyStatus.OPERATING.value).values_list("stars", flat=True))),
                       "founded_total": Company.objects.exclude(founding_key__startswith="scenario:").count(), "founded_day": Company.objects.filter(founded_at__gt=since).exclude(founding_key__startswith="scenario:").count(),
                       "bankruptcies_total": Bankruptcy.objects.count(), "sales_hhi": round(sum((v / sold) ** 2 for v in by_seller.values()), 4) if sold else None,
                       "owners_top_share": round(max(Counter(Position.objects.filter(kind=PositionKind.OWNER.value, holder__isnull=False, company__status=CompanyStatus.OPERATING.value).values_list("holder_id", flat=True)).values(), default=0) / max(1, sum(companies.values())), 4)},

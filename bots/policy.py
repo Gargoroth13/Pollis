@@ -8,10 +8,11 @@ interface): nunca o `Bot`, o `Player`, a seed ou dados de Admin (21 §21.17, §2
 from __future__ import annotations
 
 import random
+from itertools import chain
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol
 
-from . import memory as mem, model, params
+from . import memory as mem, model, params, tuning, visible
 
 
 @dataclass(frozen=True)
@@ -67,7 +68,7 @@ class HybridPolicy:
 
     def rank(self, observation, mask, ctx: Context) -> List[tuple]:
         phi = model.state_features(observation)
-        rows = [(model.score(self.weights, ctx.goal, a, phi) + mem.bias(ctx.memory, a) - CAUTION.get(a, 0.0), a) for a, m in mask.items() if m["available"]]
+        rows = [(model.score(self.weights, ctx.goal, a, phi) + mem.bias(ctx.memory, a) - CAUTION.get(a, 0.0) + tuning.instinct(observation, a), a) for a, m in mask.items() if m["available"]]
         return sorted(rows, key=lambda r: (-r[0], r[1]))
 
     def decide(self, observation, mask, rng, ctx: Context) -> Optional[Decision]:
@@ -79,12 +80,14 @@ class HybridPolicy:
         consulted: Dict[str, List[Any]] = {}
         order = self._novel_first(ranked, ctx, rng) if exploring else [a for _, a in ranked]
         scores = {a: s for s, a in ranked}
-        for position, action in enumerate(order):
+        left: List[str] = []                       # ainda não consultadas: só se nada mais servir (senão o Bot ficaria parado com uma ação útil logo adiante)
+        for position, action in enumerate(chain(order, left)):
             target = None
             if position and action in CAUTION:
                 continue                           # só se desfaz algo por escolha (primeira da lista), nunca por falta de outra ação
             if mask[action]["target_required"]:
-                if len(consulted) >= self.TARGET_TRIES:
+                if position < len(order) and len(consulted) >= self.TARGET_TRIES:
+                    left.append(action)
                     continue
                 consulted[action] = ctx.targets(action)
                 if not consulted[action]:
@@ -105,7 +108,7 @@ class HybridPolicy:
         if exploring:
             return rng.choice(options)
         block = self.weights.get(f"{action}>")
-        scored = [(model.dot(block, model.target_features(t)), i) for i, t in enumerate(options)]
+        scored = [(model.dot(block, model.target_features(visible.enrich(t))), i) for i, t in enumerate(options)]
         top = max(s for s, _ in scored)
         return options[rng.choice([i for s, i in scored if s == top])]
 
@@ -114,7 +117,7 @@ class HybridPolicy:
         top = ranked[:5]
         confidence = 1.0 if len(ranked) == 1 else ranked[0][0] - ranked[1][0]
         return {"kind": "explore" if exploring else "exploit", "epsilon": epsilon, "considered": [[a, round(s, 4)] for s, a in top], "margin": round(confidence, 4),
-                "factors": model.explain(self.weights, ctx.goal, action, model.state_features(observation), target),
+                "factors": model.explain(self.weights, ctx.goal, action, model.state_features(observation), visible.enrich(target)),
                 "memory": {"traits": dict(ctx.memory["traits"]), "last_action": ctx.memory.get("last_action"),
                            "actions": {a: {"n": e["n"], "mean": e["mean"]} for a, e in ctx.memory["actions"].items()}},
                 "targets": consulted, "targeted": sorted(a for a, m in mask.items() if m["available"] and m["target_required"])}

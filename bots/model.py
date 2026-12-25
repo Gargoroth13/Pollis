@@ -1,7 +1,11 @@
 """
 Modelo de Reinforcement Learning do primeiro Bot Test (21 §21.18-21.19, §21.26): Q-função LINEAR, compartilhada pela população e condicionada ao objetivo.
 
-  Q(s, a, objetivo) = w[a]·φ(s)  +  w[objetivo/a]·φ(s)  +  w[alvo de a]·ψ(alvo)
+  Q(s, a, objetivo) = v·φ(s) + v[objetivo]·φ(s)  +  w[a]·φ(s) + w[objetivo/a]·φ(s) + w[alvo de a]·ψ(alvo)
+                      valor da SITUAÇÃO (igual p/ todas)   vantagem da AÇÃO naquela situação
+
+A primeira parte não muda a escolha: serve para a ação não levar o crédito (nem a culpa) do estado em que foi usada. Sem ela, o que o Bot já tentou em tempos bons parecia ótimo para sempre, e no
+hospital toda ação conhecida parecia pior do que uma nunca tentada.
 
 É pequena de propósito: roda na CPU, sem dependência nova, é determinística, cabe num JSON versionado e cada fator de uma decisão pode ser mostrado no Dashboard.
 Sem LLM (21 §21.59). Os hiperparâmetros são técnicos do agente de teste (21 §21.31), não regras do jogo.
@@ -11,8 +15,6 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-DISCOUNT = 0.9                      # peso do futuro: permite valorizar investimento (estudar, abrir empresa)
-LEARNING_RATE = 0.05
 WEIGHT_LIMIT = 50.0                 # trava numérica contra divergência
 ID_KEYS = frozenset({"bond", "government", "id", "lot", "unit", "listing", "auction", "position", "application", "contract", "proposal", "suggestion", "election", "candidate", "player",
                      "recipient", "school", "offer", "order", "buyer", "barracks", "militia", "request", "company", "starts_on", "ends_on", "name", "proposer", "counterparty", "party", "bidder", "owner", "tenant", "city",
@@ -39,7 +41,7 @@ def state_features(obs: Mapping[str, Any]) -> Features:
     for key in ("employed", "enrolled", "candidate", "in_militia", "hospitalized", "burnout_active", "health_critical"):
         f[key] = float(bool(obs.get(key)))
     f["in_office"], f["has_food"] = float(bool(obs.get("office"))), float(int(obs.get("food_units") or 0) > 0)
-    for key, scale in (("companies_owned", 3), ("company_stars", 5), ("company_staff", 10), ("companies_in_default", 1), ("companies_insolvent", 1), ("properties", 3),
+    for key, scale in (("companies_owned", 3), ("company_stars", 5), ("company_staff", 10), ("companies_in_default", 1), ("companies_insolvent", 1), ("companies_to_sell", 1), ("companies_to_supply", 1), ("properties", 3),
                        ("contracts_active", 5), ("army_rank", 4)):
         f[key] = min(1.0, float(obs.get(key) or 0) / scale)
     return {k: v for k, v in f.items() if v}
@@ -68,8 +70,8 @@ def dot(weights: Optional[Mapping[str, float]], features: Mapping[str, float]) -
     return sum(weights.get(k, 0.0) * v for k, v in features.items()) if weights else 0.0
 
 
-def blocks(action: str, goal: str) -> Tuple[str, str]:
-    return action, f"{goal}/{action}"
+def blocks(action: str, goal: str) -> Tuple[str, ...]:
+    return "*", f"{goal}/*", action, f"{goal}/{action}"
 
 
 def score(weights: Weights, goal: str, action: str, phi: Features, target: Any = None) -> float:
@@ -80,11 +82,11 @@ def best_value(weights: Weights, goal: str, phi: Features, actions: Iterable[str
     return max((score(weights, goal, a, phi) for a in actions), default=0.0)
 
 
-def update(weights: Weights, goal: str, action: str, phi: Features, target: Any, error: float, rate: float = LEARNING_RATE) -> None:
+def update(weights: Weights, goal: str, action: str, phi: Features, target: Any, error: float, rate: float = 0.05) -> None:
     """Um passo de TD semi-gradiente, normalizado pelo tamanho do vetor (estável com qualquer número de fatores)."""
     psi = target_features(target)
     step = rate * error / (1.0 + sum(v * v for v in phi.values()) + sum(v * v for v in psi.values()))
-    for name, features in ((action, phi), (f"{goal}/{action}", phi), (f"{action}>", psi)):
+    for name, features in (*((b, phi) for b in blocks(action, goal)), (f"{action}>", psi)):
         if features:
             block = weights.setdefault(name, {})
             for key, value in features.items():
@@ -94,7 +96,7 @@ def update(weights: Weights, goal: str, action: str, phi: Features, target: Any,
 def explain(weights: Weights, goal: str, action: str, phi: Features, target: Any = None, top: int = 5) -> List[Dict[str, float]]:
     """Maiores contribuições para a nota (21 §21.46: "fatores objetivos que levam à decisão")."""
     parts: Dict[str, float] = {}
-    for b in blocks(action, goal):
+    for b in blocks(action, goal)[2:]:                      # só a vantagem da ação: o valor da situação é igual para todas e não explica a escolha
         for k, v in phi.items():
             parts[k] = parts.get(k, 0.0) + (weights.get(b) or {}).get(k, 0.0) * v
     for k, v in target_features(target).items():

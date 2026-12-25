@@ -1,8 +1,14 @@
 """A medida de comportamento conta só as situações em que o Bot podia escolher, e separa "não aconteceu" de "não fez"."""
+import random
 from collections import Counter
 
-from bots import behaviour, population
+from bots import behaviour, business, memory, model, population, targets, tuning, visible
 from bots.models import BotDecisionLog
+from bots.policy import Context, HybridPolicy
+from catalog.loader import sync_catalog
+from catalog.models import Product
+from companies.models import Company, Position, ProductionLine, StockItem
+from market.models import Offer
 from players.tests.base import PlayerTestCase
 
 
@@ -32,3 +38,84 @@ class BehaviourTests(PlayerTestCase):
 
     def test_variety(self):
         self.assertEqual((behaviour.entropy(Counter(a=5)), behaviour.entropy(Counter(a=5, b=5))), (0.0, 1.0))
+
+
+class AgentTests(PlayerTestCase):
+    """O agente não pode ficar parado de fome com comida na mão, e vê o produto do anúncio como qualquer jogador."""
+
+    def context(self, targets):
+        return Context("wealth", memory.new_memory("casual", random.Random(1)), lambda a: targets.get(a, []))
+
+    def test_an_action_far_down_the_list_is_still_found_before_giving_up(self):
+        mask = {a: {"available": True, "target_required": True} for a in ("apply_position", "bid_auction", "buy_property", "cast_vote", "create_offer", "hire_teacher", "rent_unit")}
+        d = HybridPolicy({}, "NN-001").decide({"nutrition": "90"}, mask, random.Random(3), self.context({"rent_unit": [{"listing": 1}]}))
+        self.assertEqual(d.action_id, "rent_unit")
+        self.assertIsNone(HybridPolicy({}, "NN-001").decide({"nutrition": "90"}, mask, random.Random(3), self.context({})))
+
+    def test_hunger_is_a_starting_point_that_the_model_can_override(self):
+        hungry, full = {"nutrition": "4", "food_units": 1}, {"nutrition": "90", "food_units": 1}
+        mask = {a: {"available": True, "target_required": False} for a in ("consume", "study")}
+        rank = lambda obs, w: HybridPolicy(w, "x").rank(obs, mask, self.context({}))[0][1]
+        self.assertEqual(rank(hungry, {}), "consume")
+        self.assertEqual(rank(hungry, {"study": {"bias": 2.0}}), "study")
+        self.assertEqual((tuning.instinct(full, "consume"), tuning.instinct({"nutrition": "4"}, "consume")), (0.0, 0.0))
+        self.assertGreater(tuning.instinct({"nutrition": "4"}, "buy_offer"), 0)
+
+    def test_the_model_sees_the_product_and_never_the_seller(self):
+        sync_catalog()
+        visible.forget()
+        owner = self.new_player("dona")
+        company = Company.objects.create(name="Padaria", type="retail", stars=1, founder_id=owner.pk, founded_at=0, founding_cost=1, founding_sequence=1)
+        offer = Offer.objects.create(company=company, product=Product.objects.get(key="bread"), unit_price_cents=1, quantity=1, remaining=1, created_by=1, created_at=0)
+        target = {"offer": offer.pk, "quantity": 1, "buyer": {"kind": "player", "id": 1}}
+        self.assertEqual(model.target_features(visible.enrich(target)), {"good=bread": 1.0, "quantity~": model._money(1)})
+        self.assertNotIn("good", target)
+
+    def test_the_knobs_are_restored_after_a_rehearsal(self):
+        with tuning.override({"discount": 0.5}):
+            self.assertEqual(tuning.get("discount"), 0.5)
+        self.assertEqual(tuning.active(), tuning.DEFAULTS)
+        with self.assertRaises(ValueError), tuning.override({"sorte": 1}):
+            pass
+
+
+class OwnerTests(PlayerTestCase):
+    """O Dono percebe mercadoria parada e equipe sem insumo; a heurística leva a anunciar e a repor, e o aprendizado pode vencê-la."""
+
+    def setUp(self):
+        super().setUp()
+        sync_catalog()
+        self.owner, self.staff = self.new_player("dona"), self.new_player("empregado")
+        self.mill = self.company("industrial", 1, "flour", "worker")
+        self.shop = self.company("retail", 2, None, "salesperson")
+
+    def company(self, kind, sequence, product, position):
+        c = Company.objects.create(name=kind, type=kind, stars=1, founder_id=self.owner.pk, founded_at=0, founding_cost=1, founding_sequence=sequence)
+        Position.objects.create(company=c, kind="owner", status="filled", holder=self.owner, salary=0, created_at=0)
+        if product:
+            ProductionLine.objects.create(company=c, product=Product.objects.get(key=product), changes=1)
+        if kind == "industrial":                                    # um jogador só ocupa um cargo pago: a loja começa sem Vendedor
+            Position.objects.create(company=c, kind=position, status="filled", holder=self.staff, salary=1, created_at=0, hired_at=0)
+        return c
+
+    def put(self, company, product, quantity):
+        StockItem.objects.create(company=company, product=Product.objects.get(key=product), quantity=quantity)
+
+    def test_what_the_owner_notices(self):
+        both = [self.mill.pk, self.shop.pk]
+        self.assertEqual(business.needs(both), (set(), {self.mill.pk}))          # moinho com gente e sem trigo; loja sem Vendedor não precisa repor
+        self.put(self.mill, "wheat", 100)
+        self.assertEqual(business.needs(both), (set(), set()))                   # insumo não é mercadoria
+        self.put(self.mill, "flour", 30)
+        self.assertEqual(business.needs(both), ({self.mill.pk}, set()))
+        self.assertEqual(business.needs([]), (set(), set()))
+
+    def test_noticing_pushes_towards_offering_and_buying(self):
+        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({}, "create_offer"))],
+                         [tuning.get("business"), tuning.get("business"), 0.0])
+
+    def test_inputs_are_not_offered_for_sale(self):
+        self.put(self.mill, "wheat", 100)
+        self.put(self.mill, "flour", 30)
+        view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
+        self.assertEqual({t["product"] for t in targets.ENUMERATORS["create_offer"](view)}, {"flour"})

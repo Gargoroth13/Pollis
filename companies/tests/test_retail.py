@@ -140,6 +140,13 @@ class CapacityTests(RetailBase):
         self.assertEqual(retail.fulfill_sale(self.shop, "bread", 1, destination="", key="z6", reference_kind="t",
                                              reference_id="1").code, "INVALID_PARAMS")
 
+    def test_the_shop_list_agrees_with_the_status_of_each_shop(self):
+        self.assertEqual(retail.selling_now(), {})
+        self.work(self.seller)
+        self.assertEqual(retail.selling_now(), {self.shop: retail.capacity_status(self.shop)["available"]})
+        self.clk.advance(days=1)
+        self.assertEqual(retail.selling_now(), {})                         # o que sobrou não passa para o dia seguinte
+
     def test_the_other_salesperson_of_another_shop_does_not_add_capacity_here(self):
         other = self.found(self.boss, "retail", "Outra", 0)
         self.assertEqual(retail.capacity_status(other, self.clk.now())["available"], 0)

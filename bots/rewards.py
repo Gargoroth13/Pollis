@@ -11,6 +11,7 @@ import math
 from typing import Any, Dict, Mapping
 
 from core.breakdown import Calc
+from . import tuning
 from .actions import SOCIAL_ACTIONS, system_of
 from .constants import Goal, Personality
 
@@ -84,7 +85,7 @@ def reward(personality: str, goal: str, parts: Mapping[str, float]):
     g, p = GOAL_WEIGHTS[Goal(goal)], PERSONALITY_WEIGHTS[Personality(personality)]
     contributions = {}
     for name in COMPONENTS:
-        weight = GOAL_SHARE * g.get(name, 0.0) + PERSONALITY_SHARE * p.get(name, 0.0)
+        weight = GOAL_SHARE * g.get(name, 0.0) + PERSONALITY_SHARE * (p.get(name, 0.0) + (tuning.get("survival") if name == "survival" else 0.0))
         if weight and parts[name]:
             contributions[name] = round(weight * parts[name], 6)
     calc = Calc("base", 0)

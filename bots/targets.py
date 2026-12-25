@@ -51,7 +51,11 @@ from schools.services import current_enrollment
 from works import services as works
 from works.models import PublicWork
 
+from . import business
+
 MAX_CANDIDATES = 6
+FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
+SWITCH_WORKING_LINE = 0.01                             # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido
 _SALARIES = (1_000, 2_000, 4_000)                      # centavos por Trabalhar: ofertas de partida; o Bot aprende quais atraem e quais quebram a empresa
 
 
@@ -190,6 +194,9 @@ def _change_school(v):
 
 @_for("found_company")
 def _found(v):
+    staffed = set(Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("company_id", flat=True))
+    if any(c.pk not in staffed for c in v.companies):
+        return []                                          # primeiro faz funcionar a que já tem
     kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.money]
     return [{"type": t.value, "name": f"{t.value.title()} {v.player_id}-{v.day}", "owner_salary_cents": v.rng.choice((0, *_SALARIES))} for t in kinds]
 
@@ -215,8 +222,11 @@ def _open_position(v):
     out = []
     for c in v.companies:
         if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() < 3:            # não inunda o próprio mural
-            out += [{"company": c.pk, "kind": k.value, "salary_cents": v.rng.choice(_SALARIES), "requirements": {}}
-                    for k in sorted(company_params.HIRABLE_KINDS[CompanyType(c.type)], key=lambda k: k.value)]
+            kinds = sorted(company_params.HIRABLE_KINDS[CompanyType(c.type)], key=lambda k: k.value)
+            essential = [k for k in kinds if k in (PositionKind.WORKER, PositionKind.SALESPERSON)]            # quem produz ou vende: sem ele a empresa não funciona
+            if essential and not Position.objects.filter(company=c, kind__in=[k.value for k in essential], status=PositionStatus.FILLED.value).exists():
+                kinds = essential
+            out += [{"company": c.pk, "kind": k.value, "salary_cents": v.rng.choice(_SALARIES), "requirements": {}} for k in kinds]
     return out
 
 
@@ -257,6 +267,8 @@ def _set_production(v):
     for c in v.companies:
         line = production.line_of(c.pk)
         now = line.product.key if line is not None and line.product_id else None
+        if now is not None and v.rng.random() >= SWITCH_WORKING_LINE:
+            continue                                       # a empresa já produz: trocar para a produção, perde os insumos e deixa os clientes sem fornecedor
         out += [{"company": c.pk, "product": r["product"]} for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
     return out
 
@@ -288,7 +300,10 @@ def _create_offer(v):
     """Anuncia o que a empresa tem livre, a uma fração do preço-base público (referência, 17 §20): o Bot aprende que margem vende."""
     out = []
     for c in v.companies:
+        inputs = business.inputs_of(c.pk)
         for item in StockItem.objects.filter(company=c).select_related("product"):
+            if item.product.key in inputs:
+                continue                                   # é o que a própria equipe vai usar
             free = item.quantity - stock.reserved_of(c.pk, item.product_id)
             if free > 0 and item.product.base_price is not None:
                 out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": max(1, int(item.product.base_price * v.rng.choice((40, 60, 80, 100, 120, 150))))})
@@ -357,9 +372,10 @@ def _buy_offer(v):
     out = []
     if v.money > 0:
         me = {"kind": "player", "id": v.player_id}
-        for r in v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money)), 3):
+        pantry = sum(InventoryItem.objects.filter(player_id=v.player_id, product__is_consumable=True).values_list("quantity", flat=True))
+        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
             out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
-        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money), 10)
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money, sells_now=True), 10)
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
         cash = v.cash(c)
@@ -367,6 +383,8 @@ def _buy_offer(v):
             continue
         query = search.Query(audience="company", max_price=cash, exclude_companies=tuple(x.pk for x in v.companies))
         if c.type == CompanyType.RETAIL.value:
+            if not Position.objects.filter(company=c, kind=PositionKind.SALESPERSON.value, status=PositionStatus.FILLED.value).exists():
+                continue                                   # sem vendedor a loja não vende: encher a prateleira só tira a comida de circulação
             sold = frozenset(p.key for p in Product.objects.all() if Channel.RETAIL_SALE.value in p.commercial_channels)
             rows = v.pick(search.cheapest_per_product(replace(query, products=sold)), 3)
         else:
