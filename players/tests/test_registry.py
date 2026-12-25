@@ -72,6 +72,8 @@ ACTION_NAMES = {
     "dismiss_suggestion": "Descartar sugestão",
     "distribute_profit": "Distribuir lucro da empresa",
     "create_order": "Publicar ordem de compra", "cancel_order": "Cancelar ordem de compra", "fill_order": "Atender ordem de compra",
+    "create_public_work": "Abrir obra pública", "cancel_public_work": "Cancelar obra pública", "take_public_work": "Assumir obra pública",
+    "open_public_auction": "Leiloar terreno público (Prefeito)",
     "upgrade_company": "Melhorar a empresa (próxima estrela)", "renounce_owner_pay": "Renunciar ao próprio salário futuro de Dono",
     "bid_liquidation": "Dar lance em ativo de empresa falida",
     "register_candidacy": "Candidatar-se a cargo público",

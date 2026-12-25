@@ -39,7 +39,7 @@ from players.models import Player
 from players.services import ActionResult
 from rankings.records import record_presidential_result
 
-from . import params, rules
+from . import params, rules, seats
 from .constants import NORMAL_LOSS, ElectionKind, ElectionStatus, EndReason, MandateKind, Office
 from .models import Candidacy, Election, Mandate, ServiceCredit, SubstituteNomination, Vote
 from .rules import refuse
@@ -208,11 +208,14 @@ def candidacy_refusal(player_id: Any, target: Any, now: Optional[int] = None) ->
         return refuse("ALREADY_CANDIDATE", election=other.election_id, office=other.election.office)        # 06.5: uma candidatura por vez
     checks = rules.eligibility(player_id, Office(election.office), election.territory, election.rules, now)
     failed = rules.missing(checks)
-    return refuse("NOT_ELIGIBLE", missing=failed, requirements=checks) if failed else None
+    if failed:
+        return refuse("NOT_ELIGIBLE", missing=failed, requirements=checks)
+    where = seats.presence(player_id, Office(election.office), election.territory, now)                          # 06.5, D-15: presencialmente, na sede do governo do cargo
+    return None if where["ok"] else refuse("NOT_AT_GOVERNMENT_SEAT", **where)
 
 
 def register_candidacy(player_id: Any, target: Any) -> ActionResult:
-    """Inscrição de candidatura (06.5). Recusas: ver `candidacy_refusal`. O design pede presença num prédio governamental: lacuna em `DECISOES_PENDENTES.md`."""
+    """Inscrição de candidatura (06.5). Recusas: ver `candidacy_refusal`. Exige estar na sede do governo do cargo (D-15)."""
     first = candidacy_refusal(player_id, target)
     if first is not None:
         return first

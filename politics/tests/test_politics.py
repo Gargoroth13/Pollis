@@ -12,10 +12,12 @@ from ledger.constants import AccountKind, Nature, ObligationStatus
 from ledger.models import Obligation, RemunerationRequest
 from legislation import authority as law_authority
 from legislation.tests.enact import enact
+from geography.models import Lot
 from players import registry
 from players.models import Player
 from players.tests.base import T0
-from politics import params, rules, services
+from travel.models import Journey, PlayerLocation
+from politics import params, rules, seats, services
 from politics.audit import audit_politics
 from politics.constants import ElectionKind, MandateKind, Office
 from politics.models import Candidacy, Election, Mandate, PoliticsImmutableError, Vote
@@ -60,7 +62,12 @@ class PoliticsBase(CompanyTestCase):
     def election(self, office, territory=0):
         return Election.objects.filter(office=office.value, territory=territory, status__in=("registration", "voting")).order_by("-id").first()
 
+    def go_to_seat(self, player, election):
+        """Põe o jogador na sede do governo do cargo: aqui não se testa a viagem."""
+        PlayerLocation.objects.filter(player=player).update(lot_id=seats.seat_of(Office(election.office), election.territory))
+
     def run_for(self, player, election):
+        self.go_to_seat(player, election)
         return services.register_candidacy(player.pk, {"election": election.pk})
 
     def cast(self, voter, election, candidate):
@@ -340,6 +347,14 @@ class RegistryTests(PoliticsBase):
         self.at(0)
         e = self.election(Office.MAYOR, self.capital)
         a = self.voters[0]
+        seat = seats.seat_of(Office(e.office), e.territory)
+        PlayerLocation.objects.filter(player=a).update(lot_id=Lot.objects.exclude(pk=seat).order_by("pk").values_list("pk", flat=True).first())
+        res = registry.execute_action(a.pk, "register_candidacy", {"election": e.pk})
+        self.assertEqual((res.code, res.detail["seat"], res.detail["traveling"]), ("NOT_AT_GOVERNMENT_SEAT", seat, False))       # D-15: só na sede
+        self.assertTrue(registry.execute_action(a.pk, "travel", seat).ok)
+        self.assertTrue(registry.execute_action(a.pk, "register_candidacy", {"election": e.pk}).detail["traveling"])
+        self.go_to_seat(a, e)
+        Journey.objects.filter(player=a).update(completed=True)
         self.assertTrue(registry.execute_action(a.pk, "register_candidacy", {"election": e.pk}).ok)
         self.assertEqual(registry.execute_action(a.pk, "register_candidacy", {"election": e.pk}).code, "ALREADY_CANDIDATE")
         self.assertEqual(registry.execute_action(a.pk, "vote", {"election": e.pk, "candidate": a.pk}).code, "VOTING_CLOSED")

@@ -148,7 +148,7 @@ class Building(models.Model):
 
     lot = models.OneToOneField("geography.Lot", on_delete=models.PROTECT, related_name="building")
     kind = models.CharField(max_length=30)
-    family = models.CharField(max_length=12, choices=_choices(BuildingFamily), default=BuildingFamily.RESIDENTIAL.value)
+    family = models.CharField(max_length=16, choices=_choices(BuildingFamily), default=BuildingFamily.RESIDENTIAL.value)
     level = models.PositiveSmallIntegerField(null=True, blank=True)       # só o comercial tem nível (G5): empresa de N estrelas precisa de nível ≥ N
     units = models.PositiveIntegerField()
     qol_bonus = models.DecimalField(max_digits=4, decimal_places=2)
@@ -159,7 +159,7 @@ class Building(models.Model):
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(family="residential", units__gt=0, level__isnull=True) | Q(family="commercial", units=0, level__isnull=False, level__gte=1)
-                                   | Q(family="industrial", units=0, level__isnull=True), name="building_family_shape"),
+                                   | Q(family__in=("industrial", "institutional"), units=0, level__isnull=True), name="building_family_shape"),
         ]
 
 
@@ -277,3 +277,19 @@ class CompanyLocation(models.Model):
     company = models.OneToOneField("companies.Company", on_delete=models.PROTECT, related_name="location")
     lot = models.OneToOneField("geography.Lot", on_delete=models.PROTECT, related_name="company_location")
     since = models.BigIntegerField()
+
+
+class PublicAuction(models.Model):
+    """Leilão de terreno público aberto pelo Prefeito (D-06): quem abriu, a avaliação que definiu o lance mínimo e se o vencedor tinha ligação com o governante."""
+
+    auction = models.OneToOneField(Auction, on_delete=models.PROTECT, related_name="public_sale")
+    city = models.ForeignKey("geography.City", on_delete=models.PROTECT, related_name="public_auctions")
+    opened_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="public_auctions_opened")
+    valuation_cents = models.BigIntegerField()
+    source = models.CharField(max_length=20)
+    explained = models.JSONField(default=dict, blank=True)
+    winner_linked = models.BooleanField(null=True)          # None enquanto o leilão está aberto
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(valuation_cents__gt=0), name="publicauction_valuation_positive")]

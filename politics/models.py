@@ -6,6 +6,8 @@ Mandatos, substitutos, eleições, candidaturas e votos (design/06). O históric
 from django.db import models
 from django.db.models import Q
 
+from budget.constants import Level
+
 from .constants import ElectionKind, ElectionStatus, EndReason, MandateKind, Office
 
 
@@ -137,3 +139,15 @@ class ServiceCredit(_Immutable):
     class Meta:
         ordering = ["id"]
         constraints = [models.CheckConstraint(condition=Q(terms__gt=0) & ~Q(scenario=""), name="servicecredit_valid")]
+
+
+class GovernmentSeat(models.Model):
+    """A sede de um governo (`10`, locais institucionais; D-15): o lote onde se está para se candidatar. Escolhida uma vez; não se compra nem se vende."""
+
+    level = models.CharField(max_length=12, choices=_choices(Level))
+    territory = models.BigIntegerField()                    # 0 = União
+    lot = models.ForeignKey("geography.Lot", on_delete=models.PROTECT, related_name="government_seats")
+    since = models.BigIntegerField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["level", "territory"], name="government_seat_one_per_government")]

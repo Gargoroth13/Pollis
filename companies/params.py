@@ -108,6 +108,10 @@ CONSTRUCTION_PROJECTS = {p.key: p for p in (
     # 200 trabalhos (§11.4).
     *(ConstructionProject(f"commercial_{n}", f"Comercial nível {n}", max(1, n - 1), 50 * 2 ** (n - 1)) for n in range(1, 6)),
     ConstructionProject("industrial", "Industrial", 2, 200),
+    # Prédios públicos (10 §18-19; 09 §14): só existem por obra pública. "Oportunidade de entrada para construtoras menores": estrela mínima baixa. Números `[PROV]` (GD 2026-10-14, Q3).
+    ConstructionProject("public_office", "Prédio administrativo público", 1, 100),
+    ConstructionProject("public_school", "Escola pública", 1, 200),
+    ConstructionProject("public_hospital", "Hospital público", 2, 400),
 )}
 
 # Materiais da obra (G5, GD 2026-10-29): o consumo é CONFIGURÁVEL nesta etapa; o custo real e a integração com preços ficam para a P1.05b. O design não define

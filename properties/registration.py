@@ -25,7 +25,7 @@ from typing import Any, Callable, Dict, Optional
 from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
 from players.services import ActionResult
 
-from . import housing, rent, services, sites, uses
+from . import housing, public_land, rent, services, sites, uses
 
 BID_ID, LIST_ID, UNLIST_ID, BUY_ID = "bid_auction", "list_property", "unlist_property", "buy_property"
 BID_KEYS, LIST_KEYS, LISTING_KEYS = services.BID_KEYS, services.LIST_KEYS, services.LISTING_KEYS
@@ -205,3 +205,10 @@ def register() -> None:
             ActionDescriptor(id=action_id, name=name, requirements=requirements, cost=cost,
                              target=TargetSpec(TARGET_PARAMS, required=True), effects=effects),
             check=check, execute=run, preview=preview)
+    register_action(
+        ActionDescriptor(id="open_public_auction", name="Leiloar terreno público (Prefeito)",
+                         requirements=("INVALID_PARAMS", "PUBLIC_SALE_RULES_PENDING", "LOT_NOT_FOUND", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER", "LOT_RESERVED", "LOT_NOT_GOVERNMENT_OWNED", "LOT_NOT_AUCTIONABLE",
+                                       "LOT_OCCUPIED", "AUCTION_OPEN"),
+                         cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("public_auction_opened",)),
+        check=lambda player, now, bal, target: None if target is None else public_land.refusal(player.pk, target, now), execute=public_land.open_public_auction,
+        preview=lambda player, now, bal, target: {})

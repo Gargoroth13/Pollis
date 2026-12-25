@@ -142,6 +142,8 @@ def start_refusal(player_id: int, company_id: Any, project_key: Any, lot_id: Any
         return _refuse("UNKNOWN_PROJECT", project=project_key[:60], allowed=sorted(params.CONSTRUCTION_PROJECTS))
     if company.stars < project.min_stars:
         return _refuse("STARS_TOO_LOW", project=project_key, required=project.min_stars, stars=company.stars)
+    if lot_id is None and project_key.startswith("public_"):
+        return _refuse("PUBLIC_WORK_REQUIRED", project=project_key, why="prédio público só existe por obra pública contratada (10 §19)")
     current = active_job(company_id)
     if current is not None:
         return _refuse("CONSTRUCTION_ACTIVE", project=current.project, progress=str(current.progress))
@@ -181,6 +183,11 @@ def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id
         project = params.CONSTRUCTION_PROJECTS[project_key]
         return ActionResult(True, "OK", {"job": job.pk, "company": company_id, "project": project_key, "name": project.name,
                                          "sequence": sequence, "work_units": project.work_units, "lot": lot_id})
+
+
+def cancel_job(job_id: int) -> None:
+    """Para uma obra desfeita pelo contrato que a criou (obra pública vencida). O que foi trabalhado fica no histórico."""
+    ConstructionJob.objects.filter(pk=job_id, status=ProjectStatus.ACTIVE.value).update(status=ProjectStatus.CANCELLED.value, completed_at=None)
 
 
 def cancel_for_bankruptcy(company_id: int, now: int) -> Optional[int]:

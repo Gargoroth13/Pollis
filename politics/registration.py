@@ -18,7 +18,7 @@ _TARGET = TargetSpec(TARGET_PARAMS, required=True)
 def register() -> None:
     for action_id, name, refusal, execute, codes, effect in (
             ("register_candidacy", "Candidatar-se a cargo público", services.candidacy_refusal, services.register_candidacy,
-             ("INVALID_PARAMS", "ELECTION_NOT_FOUND", "REGISTRATION_CLOSED", "ALREADY_CANDIDATE", "NOT_ELIGIBLE"), "candidacy_registered"),
+             ("INVALID_PARAMS", "ELECTION_NOT_FOUND", "REGISTRATION_CLOSED", "ALREADY_CANDIDATE", "NOT_ELIGIBLE", "NOT_AT_GOVERNMENT_SEAT"), "candidacy_registered"),
             ("vote", "Votar", services.vote_refusal, services.vote,
              ("INVALID_PARAMS", "ELECTION_NOT_FOUND", "VOTING_CLOSED", "NOT_A_VOTER_HERE", "ALREADY_VOTED", "CANDIDATE_NOT_FOUND"), "vote_cast"),
             ("name_substitute", "Indicar substituto", services.substitute_refusal, services.name_substitute,

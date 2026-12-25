@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from typing import Any, Callable, Dict, List
 
+from budget import fiscal
+from budget.constants import Level
 from companies import finance, jobs, stock
 from companies.constants import PositionStatus
 from companies.models import Position
@@ -26,10 +28,12 @@ from military.models import Militia
 from players import services as players
 from politics import rules as politics, services as politics_services
 from politics.constants import Office
+from properties import public_land
 from rankings.live import net_worth_of
 from schools.quality import quality_of
 from schools.services import current_enrollment
 from skills.services import get_skill_snapshot
+from works import services as works
 
 from .fields import my_companies, party_name, player_name, reais
 
@@ -176,6 +180,28 @@ def politics_panel(p: int) -> Dict[str, Any]:
                                        for x in Proposal.objects.exclude(status__in=("enacted", "rejected", "withdrawn", "veto_sustained")).order_by("-pk")[:50]]}
 
 
+GOVERNMENT_NAMES = {"union": "União", "state": "Estado", "municipality": "Município"}
+WORK_STATUS = {"open": "aberta a Construtoras", "building": "em obra", "completed": "concluída", "cancelled": "cancelada", "failed": "interrompida (a Construtora faliu)"}
+
+
+def _finances(level: Level, ident: int) -> Dict[str, Any]:
+    view = fiscal.fiscal_view(level, ident)
+    pos, debt = view["position"], view["public_debt"]
+    return {"em caixa": reais(pos["balance"]), "já comprometido": reais(pos["committed"]), "disponível": reais(pos["available"]), "contas vencidas": reais(pos["pending_obligations"]),
+            "arrecadou em 30 dias": reais(view["rolling_30_days"]["revenue"]), "gastou em 30 dias": reais(view["rolling_30_days"]["expense"]), "dívida em títulos": reais(debt["principal_cents"] + debt["interest_cents"])}
+
+
+def government(p: int) -> Dict[str, Any]:
+    """Contas públicas, obras e leilões de terreno: tudo aqui é público (09 §33)."""
+    return {"União": _finances(Level.UNION, 0), "Estados": {s.name: _finances(Level.STATE, s.pk) for s in State.objects.order_by("name")},
+            "Municípios": {c.name: _finances(Level.MUNICIPALITY, c.pk) for c in City.objects.order_by("name")[:50]},
+            "Obras públicas": [{"obra": w["name"], "objetivo": w["goal"], "governo": GOVERNMENT_NAMES[w["level"]], "cidade": w["city"], "preço": reais(w["price_cents"]), "estrelas exigidas": w["min_stars"],
+                                "situação": WORK_STATUS[w["status"]], "Construtora": w["company"] or "—", "ligada ao governante": {None: "—", True: "sim", False: "não"}[w["related_to_ruler"]]}
+                               for w in works.listing(limit=50)],
+            "Leilões de terreno público": [{"cidade": a["city"], "lote": a["lot"], "aberto por": a["opened_by"], "avaliação": reais(a["valuation_cents"]), "maior lance": reais(a["top_bid_cents"]) if a["top_bid_cents"] else "—",
+                                             "vencedor ligado ao governante": {None: "—", True: "sim", False: "não"}[a["winner_linked"]]} for a in public_land.listing(50)]}
+
+
 def army(p: int) -> Dict[str, Any]:
     from military.models import Barracks
     s, m = military.soldier_of(p), military.membership_of(p)
@@ -209,4 +235,4 @@ def help_panel(p: int) -> Dict[str, Any]:
 
 PANELS: Dict[str, Callable[[int], Dict[str, Any]]] = {
     "inicio": home, "personagem": character, "dia-a-dia": day, "inventario": items, "trabalho": career, "educacao": education, "empresas": firms, "mercado": market, "imoveis": estate,
-    "geografia": geography, "politica": politics_panel, "militar": army, "contratos": contracts_panel, "noticias": news, "ajuda": help_panel}
+    "geografia": geography, "politica": politics_panel, "governo": government, "militar": army, "contratos": contracts_panel, "noticias": news, "ajuda": help_panel}
