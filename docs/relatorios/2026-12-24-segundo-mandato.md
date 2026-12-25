@@ -6,7 +6,7 @@ Mandato do Game Director de 2026-12-24. Decisões registradas em `CHANGELOG_DEV.
 
 - **Estado inicial:** `main` em `f6dcd82` (PR #48). Os ensaios paravam no primeiro dia, com todos os Bots hospitalizados e nenhuma venda.
 - **Estado final:** as decisões D-01 a D-20 estão implementadas, ou prontas e desligadas onde ainda falta um número seu. A economia alimentar se sustentou por 80 dias com 100 Bots, com a comida do hospital ligada.
-- **`main`:** todos os PRs do mandato estão mergeados (#45 e #49 a #63). Nenhum PR aberto. Suítes completas na ponta integrada: PostgreSQL e SQLite sem falha (seção C).
+- **`main`:** todos os PRs do mandato estão mergeados (#45 e #49 a #64). Nenhum PR aberto. Suítes completas na ponta integrada: PostgreSQL e SQLite sem falha (seção C).
 - **Prontidão para o Bot Test:** o jogo roda de ponta a ponta. Faltam as dez primeiras decisões da seção F, uma máquina com mais de 2 núcleos e a sua autorização.
 - **Motivo do encerramento:** o que resta depende de decisão do Game Director (seção F) ou de uma máquina maior.
 
@@ -98,7 +98,7 @@ Configurações, tabela completa, comparações e limites: `docs/simulacoes/2026
 - **Populações:** 40, 60, 100, 250, 500 e 1.000 (esta com 822 Bots nascidos). **Duração:** de meio dia a 80 dias.
 - **O que não foi feito:** 250 Bots por 90 dias. Rodaram 3 dias com relatório completo, sem erro nem achado de auditoria. Na velocidade medida, 90 dias levariam bem mais de 9 horas. O de 100 Bots por 90 dias parou no 80º, por falta de memória.
 - **Sustentabilidade:** a comida deixou de ser o limite; os riscos são Vendedor, hospital sem comida e cadeia com poucos produtores.
-- **Estratégias que surgiram:** Bots migram para o produto em falta; fundam empresas em massa nos três primeiros dias; vendem comida perto do teto de preço; Donos cobrem dívida antes dos 30 dias, por isso ninguém faliu sozinho em 40 dias.
+- **Estratégias que surgiram:** Bots migram para o produto em falta; fundam empresas em massa nos três primeiros dias; anunciam comida por até 1,5 vez o preço-base, o máximo que eles tentam; Donos cobrem dívida antes dos 30 dias, por isso ninguém faliu sozinho em 40 dias.
 - **Aprendizado:** os Bots aprendem a comprar comida (12% a 22% das vezes contra 4% no controle), mas o resultado geral não melhorou nas duas sementes.
 - **Balanceamento:** nenhum número do jogo foi alterado. As propostas estão na seção F.
 
