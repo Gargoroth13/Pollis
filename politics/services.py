@@ -503,7 +503,12 @@ def pay_salaries(at: int) -> Dict[str, Any]:
 
 def political_due(player_id: int, day: int) -> int:
     """`P_dia` (11 §11.1.0). A folha política nasce na virada do dia, antes de qualquer outra remuneração dele, então o pedido já existe."""
-    return sum(RemunerationRequest.objects.filter(player_id=player_id, competence_day=day, nature=Nature.POLITICAL_SALARY.value).values_list("due", flat=True))
+    return sum(due for due, in _political_requests(player_id, day))
+
+
+@prepared
+def _political_requests(player_id, day):
+    return RemunerationRequest.objects.filter(player_id=player_id, competence_day=day, nature=Nature.POLITICAL_SALARY.value).order_by().values_list("due")
 
 
 # --- cenário e deposição ---------------------------------------------------------------------------------------------------------------------------

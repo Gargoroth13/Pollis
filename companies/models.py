@@ -181,7 +181,8 @@ class SupportWork(_Immutable):
             models.UniqueConstraint(fields=["player", "sequence"], name="supportwork_unique_player_sequence"),
             models.CheckConstraint(condition=Q(contribution__gte=0), name="supportwork_contribution_gte_0"),
         ]
-        indexes = [models.Index(fields=["company", "kind", "competence_day"], name="supportwork_company_day")]
+        indexes = [models.Index(fields=["company", "kind", "competence_day"], name="supportwork_company_day"),
+                   models.Index(fields=["competence_day", "kind"], name="supportwork_day")]             # a pesquisa do Mercado soma o dia de todas as lojas
 
 
 class SalesCapacityUse(_Immutable):
@@ -202,7 +203,7 @@ class SalesCapacityUse(_Immutable):
     class Meta:
         ordering = ["id"]
         constraints = [models.CheckConstraint(condition=Q(quantity__gt=0), name="salesuse_quantity_positive")]
-        indexes = [models.Index(fields=["company", "competence_day"], name="salesuse_company_day")]
+        indexes = [models.Index(fields=["company", "competence_day"], name="salesuse_company_day"), models.Index(fields=["competence_day"], name="salesuse_day")]
 
 
 class ConstructionJob(models.Model):
