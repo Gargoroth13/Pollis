@@ -11,7 +11,10 @@ class RehearsalTests(PlayerTestCase):
         run = population.start_run("mini", target_population=14, creation_interval_real_seconds=1, global_seed=1)
         scenario.apply(run, CONFIG)
         run.refresh_from_db()
-        report = rehearsal.rehearse(run, days=1.1, step_seconds=3600, planned=shocks.parse([{"kind": "late_entry", "day": 0.5, "count": 2}]))
+        saved = []
+        report = rehearsal.rehearse(run, days=1.1, step_seconds=3600, checkpoint=saved.append, planned=shocks.parse([{"kind": "late_entry", "day": 0.5, "count": 2}]))
+        self.assertEqual([len(p["series"]) for p in saved], list(range(2, len(report["series"]) + 1)))        # um registro parcial por virada de dia
+        self.assertEqual(saved[-1]["series"], report["series"])
         report["parameters"] = {"days": 1.1, "seed": 1, "learning": True, "build": None, "experiment": {}, "balance": {}}
         report = json.loads(json.dumps(report, default=str))                       # como sai do arquivo
         report["audits"].pop("rankings")                                            # fecha depois do commit, que não acontece dentro da transação do teste

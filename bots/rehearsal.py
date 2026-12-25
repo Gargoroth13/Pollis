@@ -43,7 +43,7 @@ def percentiles(values) -> Optional[Dict[str, float]]:
 
 
 def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int = 5, train_every: int = learning.MIN_BATCH, learn: bool = True, planned=(),
-             progress: Optional[Callable] = None) -> Dict[str, Any]:
+             progress: Optional[Callable] = None, checkpoint: Optional[Callable] = None) -> Dict[str, Any]:
     """`days` dias de jogo em passos de `step_seconds`. Os Bots nascem `per_step` por passo até a população-alvo (no Bot Test real a taxa é por minuto REAL)."""
     clock = game_clock.get_clock()
     end, started = clock.now() + int(days * 86_400), time.perf_counter()
@@ -65,6 +65,9 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
         if monitor.daily(run):
             population.snapshot_population(run)
             series.append(indicators.snapshot(series))
+            if checkpoint is not None:                              # um ensaio longo que morre no meio não perde os indicadores dos dias já vividos
+                checkpoint({"bots": population.active_count(run), "decisions": evaluated, "errors": errors, "seconds": round(time.perf_counter() - started, 1), "series": indicators.public(series),
+                            "shocks": [s["result"] for s in applied]})
             trained = learning.cycle(run, minimum=train_every) if learn else None
             if progress is not None:
                 h = hardship(run)
