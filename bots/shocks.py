@@ -8,12 +8,15 @@ Cada choque usa os serviços do jogo ou some com ESTOQUE por uma saída registra
   late_entry   a população-alvo aumenta em `count` pessoas naquele dia (elas nascem no ritmo normal, com a dotação de todo jogador)
   city_drain   cada Município perde `percent`% do caixa para a União, por transferência registrada (retrato de uma administração que gastou mal)
   resignation  `count` titulares do cargo `office` renunciam, cada um pela própria ação de renúncia (abre eleição sem esperar meses de mandato)
+  veterans     as contas existentes passam a ter `days` dias a mais de idade e Carisma `level`: sem isto, a idade mínima da candidatura (90 dias) impede ver Bots em eleição num ensaio curto
 
 Falência não é choque: nasce das regras. Para estudá-la, o cenário começa com empresas sem capital (`company_capital_days: 0`) e dura mais que os 30 dias do 25 §25.2.
 """
 from __future__ import annotations
 
 from typing import Any, Dict, List
+
+from django.db.models import F
 
 from budget.constants import Level
 from budget.govs import account_of
@@ -25,10 +28,13 @@ from geography.models import City
 from ledger import services as ledger
 from ledger.constants import Nature
 from market.models import Offer
+from players.models import Player
 from politics.models import Election, Mandate
+from skills.constants import Skill
+from skills.models import PlayerSkill
 from players import registry
 
-KINDS = ("closure", "shortage", "late_entry", "city_drain", "resignation")
+KINDS = ("closure", "shortage", "late_entry", "city_drain", "resignation", "veterans")
 
 
 def parse(value: Any) -> List[Dict[str, Any]]:
@@ -36,7 +42,7 @@ def parse(value: Any) -> List[Dict[str, Any]]:
     for s in value:
         if not isinstance(s, dict) or s.get("kind") not in KINDS or not isinstance(s.get("day"), (int, float)):
             raise ValueError(f"choque inválido: {s!r} (tipos: {KINDS})")
-        rows.append({"count": 1, "product": "bread", "percent": 100, "office": "mayor", **s})
+        rows.append({"count": 1, "product": "bread", "percent": 100, "office": "mayor", "days": 100, "level": 20, **s})
     return sorted(rows, key=lambda s: s["day"])
 
 
@@ -46,7 +52,7 @@ def due(run, planned, applied, day: float) -> List[Dict[str, Any]]:
 
 
 def apply(run, shock: Dict[str, Any]) -> Dict[str, Any]:
-    return {"closure": _closure, "shortage": _shortage, "late_entry": _late_entry, "city_drain": _city_drain, "resignation": _resignation}[shock["kind"]](run, shock)
+    return {"closure": _closure, "shortage": _shortage, "late_entry": _late_entry, "city_drain": _city_drain, "resignation": _resignation, "veterans": _veterans}[shock["kind"]](run, shock)
 
 
 def _withdraw(offers) -> int:
@@ -88,3 +94,11 @@ def _resignation(run, shock) -> Dict[str, Any]:
     holders = list(Mandate.objects.filter(office=shock["office"], ended_at__isnull=True).order_by("pk").values_list("holder_id", flat=True)[:shock["count"]])
     left = [p for p in holders if registry.execute_action(p, "resign_office", None).ok]
     return {"resigned": left, "open_elections": Election.objects.filter(status__in=("registration", "voting")).count()}
+
+
+def _veterans(run, shock) -> Dict[str, Any]:
+    """Mexe direto no banco descartável, e só nele: nenhuma ação do jogo faz isto."""
+    ids = list(Player.objects.values_list("pk", flat=True))
+    Player.objects.filter(pk__in=ids).update(created_at_game=F("created_at_game") - int(shock["days"]) * 86_400)
+    PlayerSkill.objects.filter(player_id__in=ids, skill=Skill.CHARISMA.value, level__lt=shock["level"]).update(level=shock["level"])
+    return {"players": len(ids)}

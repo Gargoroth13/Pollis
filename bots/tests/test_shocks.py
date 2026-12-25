@@ -1,5 +1,6 @@
 """Choques de ensaio: passam pelos serviços do jogo, não criam dinheiro e dizem o que fizeram."""
 from bots import population, scenario, shocks
+from bots.models import Bot
 from bots.tests.test_monitor import CONFIG
 from budget.constants import Level
 from budget.govs import account_of
@@ -7,6 +8,8 @@ from core import ticks
 from geography.models import City
 from ledger import services as ledger
 from players.tests.base import PlayerTestCase
+from politics import rules
+from politics.constants import Office
 from politics.models import Election, Mandate
 
 
@@ -44,3 +47,9 @@ class ShockTests(PlayerTestCase):
         self.clk.advance(days=1)
         ticks.advance_world()
         self.assertTrue(Election.objects.filter(office="mayor", status="registration").exists())
+
+    def test_veterans_become_eligible_by_age_and_charisma(self):
+        shocks.apply(self.run_, shocks.parse([{"kind": "veterans", "day": 0}])[0])
+        bot = Bot.objects.order_by("pk").first()
+        checks = {c["key"]: c["ok"] for c in rules.eligibility(bot.player_id, Office.DEPUTY, 0, rules.rules_in_force(Office.DEPUTY), self.clk.now())}
+        self.assertEqual((checks["account_days"], checks["charisma"]), (True, True))
