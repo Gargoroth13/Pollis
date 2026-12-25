@@ -10,6 +10,8 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from budget import bonds
+from budget.constants import Level
+from budget.govs import account_of, gov_of
 from django.db.models import Q
 
 from catalog.models import Product
@@ -33,6 +35,7 @@ from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
+from procurement.params import BUYS
 from schools import staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
@@ -61,6 +64,10 @@ def player_name(player_id: int) -> str:
 
 
 def party_name(kind: str, pk: int) -> str:
+    if kind == "government":
+        level, territory = gov_of(pk) or (Level.UNION, 0)
+        place = {Level.UNION: None, Level.STATE: State, Level.MUNICIPALITY: City}[level]
+        return "União" if place is None else f"{'Estado' if level is Level.STATE else 'Município'} de {place.objects.get(pk=territory).name}"
     return (Company.objects.filter(pk=pk).values_list("name", flat=True).first() or f"empresa {pk}") if kind == "company" else player_name(pk)
 
 
@@ -179,10 +186,31 @@ def _mine(p, kind: str, ident: str) -> Q:
 
 def _contracts(*statuses):
     def read(p):
-        mine = _mine(p, "party_a_kind", "party_a_id") | _mine(p, "party_b_kind", "party_b_id")
+        mine = _mine(p, "party_a_kind", "party_a_id") | _mine(p, "party_b_kind", "party_b_id") | Q(party_b_kind="government", party_b_id__in=[v["id"] for v, _ in _contract_parties(p) if v["kind"] == "government"])
         return [(c.pk, f"#{c.pk} {c.type}: {party_name(c.party_a_kind, c.party_a_id)} ↔ {party_name(c.party_b_kind, c.party_b_id)}")
                 for c in Contract.objects.filter(mine, status__in=statuses).order_by("-pk")[:MAX_OPTIONS]]
     return read
+
+
+def _government_accounts(p):
+    return [(account_of(Level.UNION, 0).pk, "União")] + [(account_of(Level.MUNICIPALITY, c.pk).pk, f"Município de {c.name}") for c in City.objects.order_by("name")[:MAX_OPTIONS]]
+
+
+def _public_products(p):
+    return [(k, catalog.get_product(k).name) for goods in BUYS.values() for k in goods]
+
+
+def _any_company(p):
+    return [(c.pk, c.name) for c in Company.objects.filter(status="operating").order_by("name")[:MAX_OPTIONS]]
+
+
+def _contract_parties(p):
+    """Eu, minhas empresas e, se eu ocupar um cargo executivo, o meu governo."""
+    m = Mandate.objects.filter(holder_id=p, ended_at__isnull=True, office__in=("president", "governor", "mayor")).first()
+    if m is None:
+        return _me_or_companies(p)
+    level = {"president": Level.UNION, "governor": Level.STATE, "mayor": Level.MUNICIPALITY}[m.office]
+    return [*_me_or_companies(p), ({"kind": "government", "id": account_of(level, 0 if level is Level.UNION else m.territory).pk}, "O meu governo")]
 
 
 def _auctions(p):
@@ -409,6 +437,9 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "propose_contract:supply": (C("role", "Você vai", fixed(("seller", "Fornecer"), ("buyer", "Comprar"))), C("proposer", "Sua empresa", _company_parties),
                                 C("counterparty", "Com a empresa", _other_companies), C("product", "Produto", _all_products), Field("quantity", "Quantidade por entrega"),
                                 M("unit_price_cents", "Preço por unidade (R$)"), *_SCHEDULE),
+    "propose_contract:government": (C("role", "Você vai", fixed(("seller", "Fornecer ao governo"), ("buyer", "Comprar pelo governo"))), C("company", "Empresa", _any_company), C("government", "Governo", _government_accounts),
+                                    C("product", "Produto", _public_products), Field("quantity", "Quantidade por entrega"), M("unit_price_cents", "Preço por unidade (R$)"), *_SCHEDULE),
+    "supply_school": (C("school", "Escola", _public_schools), Field("quantity", "Quantidade")),
     "propose_contract:loan": (C("role", "Você vai", fixed(("lender", "Emprestar"), ("borrower", "Tomar emprestado"))), C("counterparty", "Com", _player_parties),
                               M("principal_cents", "Valor (R$)"), Field("interest_pct", "Juros totais (%)", "text"), Field("installments", "Parcelas"),
                               C("frequency", "Frequência", FREQUENCY)),
@@ -419,10 +450,10 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
                      M("unit_price_cents", "Preço por unidade (R$)", help="O valor total fica reservado até a entrega ou o cancelamento")),
     "fill_order": (C("order", "Pedido", _orders_to_fill), C("company", "Vender por", _companies), Field("quantity", "Quantidade")),
     "cancel_order": (C("order", "Meu pedido", _my_orders),),
-    "accept_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
-    "decline_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
-    "withdraw_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _me_or_companies)),
-    "break_contract": (C("contract", "Contrato", _contracts("active", "defaulted")), C("party", "Em nome de", _me_or_companies)),
+    "accept_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _contract_parties)),
+    "decline_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _contract_parties)),
+    "withdraw_contract": (C("contract", "Proposta", _contracts("proposed")), C("party", "Em nome de", _contract_parties)),
+    "break_contract": (C("contract", "Contrato", _contracts("active", "defaulted")), C("party", "Em nome de", _contract_parties)),
     "bid_auction": (C("auction", "Leilão", _auctions), C("bidder", "Em nome de", _me_or_companies), M("amount", "Lance (R$)")),
     "list_property": (C("lot", "Lote", _my_lots), C("owner", "Dono", _me_or_companies), M("price", "Preço (R$)")),
     "unlist_property": (C("listing", "Anúncio", _listings(True)), C("party", "Em nome de", _me_or_companies)),
@@ -518,6 +549,11 @@ def _shape(form_id: str, out: Dict[str, Any], player_id: int) -> Dict[str, Any]:
     if form_id == "propose_contract:supply":
         terms = {k: out.pop(k) for k in ("product", "quantity", "unit_price_cents")}
         return {"type": "supply", "terms": terms, **out}
+    if form_id == "propose_contract:government":
+        terms = {k: out.pop(k) for k in ("product", "quantity", "unit_price_cents")}
+        company, government = {"kind": "company", "id": out.pop("company")}, {"kind": "government", "id": out.pop("government")}
+        mine, other = (company, government) if out["role"] == "seller" else (government, company)
+        return {"type": "government", "proposer": mine, "counterparty": other, "terms": terms, **out}
     if form_id == "propose_contract:loan":
         terms = {k: out.pop(k) for k in ("principal_cents", "interest_pct", "installments")}
         try:

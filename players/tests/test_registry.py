@@ -83,6 +83,7 @@ ACTION_NAMES = {
     "hire_teacher": "Contratar professor (Diretor)",
     "dismiss_school_staff": "Dispensar da escola",
     "resign_school": "Pedir demissão da escola",
+    "supply_school": "Levar materiais a uma escola",
     "upgrade_company": "Melhorar a empresa (próxima estrela)", "renounce_owner_pay": "Renunciar ao próprio salário futuro de Dono",
     "bid_liquidation": "Dar lance em ativo de empresa falida",
     "register_candidacy": "Candidatar-se a cargo público",

@@ -1,0 +1,759 @@
+{
+ "bonds": {
+  "default": [
+   {
+    "cap": 0.1,
+    "late": 0.0,
+    "mean_shortfall_when_late": 0.0,
+    "rate_30d": 0.05,
+    "term": 15
+   },
+   {
+    "cap": 0.2,
+    "late": 0.0607,
+    "mean_shortfall_when_late": 0.12,
+    "rate_30d": 0.05,
+    "term": 15
+   },
+   {
+    "cap": 0.3,
+    "late": 0.1591,
+    "mean_shortfall_when_late": 0.246,
+    "rate_30d": 0.05,
+    "term": 15
+   },
+   {
+    "cap": 0.5,
+    "late": 0.9999,
+    "mean_shortfall_when_late": 0.316,
+    "rate_30d": 0.05,
+    "term": 15
+   },
+   {
+    "cap": 1.0,
+    "late": 1.0,
+    "mean_shortfall_when_late": 0.658,
+    "rate_30d": 0.05,
+    "term": 15
+   },
+   {
+    "cap": 0.1,
+    "late": 0.0011,
+    "mean_shortfall_when_late": 0.116,
+    "rate_30d": 0.05,
+    "term": 30
+   },
+   {
+    "cap": 0.2,
+    "late": 0.0761,
+    "mean_shortfall_when_late": 0.155,
+    "rate_30d": 0.05,
+    "term": 30
+   },
+   {
+    "cap": 0.3,
+    "late": 0.2429,
+    "mean_shortfall_when_late": 0.252,
+    "rate_30d": 0.05,
+    "term": 30
+   },
+   {
+    "cap": 0.5,
+    "late": 0.9878,
+    "mean_shortfall_when_late": 0.307,
+    "rate_30d": 0.05,
+    "term": 30
+   },
+   {
+    "cap": 1.0,
+    "late": 1.0,
+    "mean_shortfall_when_late": 0.651,
+    "rate_30d": 0.05,
+    "term": 30
+   },
+   {
+    "cap": 0.1,
+    "late": 0.004,
+    "mean_shortfall_when_late": 0.193,
+    "rate_30d": 0.05,
+    "term": 60
+   },
+   {
+    "cap": 0.2,
+    "late": 0.0749,
+    "mean_shortfall_when_late": 0.186,
+    "rate_30d": 0.05,
+    "term": 60
+   },
+   {
+    "cap": 0.3,
+    "late": 0.298,
+    "mean_shortfall_when_late": 0.229,
+    "rate_30d": 0.05,
+    "term": 60
+   },
+   {
+    "cap": 0.5,
+    "late": 0.8861,
+    "mean_shortfall_when_late": 0.314,
+    "rate_30d": 0.05,
+    "term": 60
+   },
+   {
+    "cap": 1.0,
+    "late": 1.0,
+    "mean_shortfall_when_late": 0.634,
+    "rate_30d": 0.05,
+    "term": 60
+   },
+   {
+    "cap": 0.1,
+    "late": 0.0043,
+    "mean_shortfall_when_late": 0.277,
+    "rate_30d": 0.05,
+    "term": 90
+   },
+   {
+    "cap": 0.2,
+    "late": 0.058,
+    "mean_shortfall_when_late": 0.203,
+    "rate_30d": 0.05,
+    "term": 90
+   },
+   {
+    "cap": 0.3,
+    "late": 0.268,
+    "mean_shortfall_when_late": 0.213,
+    "rate_30d": 0.05,
+    "term": 90
+   },
+   {
+    "cap": 0.5,
+    "late": 0.816,
+    "mean_shortfall_when_late": 0.318,
+    "rate_30d": 0.05,
+    "term": 90
+   },
+   {
+    "cap": 1.0,
+    "late": 1.0,
+    "mean_shortfall_when_late": 0.617,
+    "rate_30d": 0.05,
+    "term": 90
+   }
+  ],
+  "default_by_spending": [
+   {
+    "cap": 0.2,
+    "late": 0.0011,
+    "mean_shortfall_when_late": 0.058,
+    "rate_30d": 0.05,
+    "spend": 0.85,
+    "term": 30
+   },
+   {
+    "cap": 0.2,
+    "late": 0.0153,
+    "mean_shortfall_when_late": 0.101,
+    "rate_30d": 0.05,
+    "spend": 0.9,
+    "term": 30
+   },
+   {
+    "cap": 0.2,
+    "late": 0.0761,
+    "mean_shortfall_when_late": 0.155,
+    "rate_30d": 0.05,
+    "spend": 0.95,
+    "term": 30
+   },
+   {
+    "cap": 0.2,
+    "late": 0.1623,
+    "mean_shortfall_when_late": 0.255,
+    "rate_30d": 0.05,
+    "spend": 1.0,
+    "term": 30
+   }
+  ],
+  "proposal": {
+   "debt_cap": 0.2,
+   "max_rate_per_30_days": 0.05,
+   "max_term_days": 60
+  },
+  "self_dealing_pct_of_revenue_30d": {
+   "10% por 30 dias": 1.818,
+   "2% por 30 dias": 0.392,
+   "30% por 30 dias": 4.615,
+   "5% por 30 dias": 0.952
+  }
+ },
+ "materials": {
+  "all_finished": [
+   {
+    "material": "construction_materials",
+    "project": "commercial_2",
+    "why": "a Indústria 3★ que faz o material precisa deste prédio"
+   },
+   {
+    "material": "construction_materials",
+    "project": "industrial",
+    "why": "a Indústria 3★ que faz o material precisa deste prédio"
+   }
+  ],
+  "proposal": {
+   "circular": [],
+   "rows": [
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 5,
+      "wood": 5
+     },
+     "materials_cost_cents": 17500,
+     "materials_cost_in_minimum_wage_days": 3.5,
+     "project": "low_density_simple",
+     "works": 50,
+     "works_in_materials": 20
+    },
+    {
+     "industry_stars": 2,
+     "materials": {
+      "cement": 40,
+      "steel": 40,
+      "wood": 40
+     },
+     "materials_cost_cents": 260000,
+     "materials_cost_in_minimum_wage_days": 52.0,
+     "project": "high_density_simple",
+     "works": 400,
+     "works_in_materials": 280
+    },
+    {
+     "industry_stars": 3,
+     "materials": {
+      "construction_materials": 10
+     },
+     "materials_cost_cents": 100000,
+     "materials_cost_in_minimum_wage_days": 20.0,
+     "project": "low_density_luxury",
+     "works": 100,
+     "works_in_materials": 100
+    },
+    {
+     "industry_stars": 3,
+     "materials": {
+      "construction_materials": 60
+     },
+     "materials_cost_cents": 600000,
+     "materials_cost_in_minimum_wage_days": 120.0,
+     "project": "high_density_luxury",
+     "works": 600,
+     "works_in_materials": 600
+    },
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 5,
+      "wood": 5
+     },
+     "materials_cost_cents": 17500,
+     "materials_cost_in_minimum_wage_days": 3.5,
+     "project": "commercial_1",
+     "works": 50,
+     "works_in_materials": 20
+    },
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 10,
+      "wood": 10
+     },
+     "materials_cost_cents": 35000,
+     "materials_cost_in_minimum_wage_days": 7.0,
+     "project": "commercial_2",
+     "works": 100,
+     "works_in_materials": 40
+    },
+    {
+     "industry_stars": 2,
+     "materials": {
+      "cement": 20,
+      "steel": 20,
+      "wood": 20
+     },
+     "materials_cost_cents": 130000,
+     "materials_cost_in_minimum_wage_days": 26.0,
+     "project": "commercial_3",
+     "works": 200,
+     "works_in_materials": 140
+    },
+    {
+     "industry_stars": 3,
+     "materials": {
+      "construction_materials": 40
+     },
+     "materials_cost_cents": 400000,
+     "materials_cost_in_minimum_wage_days": 80.0,
+     "project": "commercial_4",
+     "works": 400,
+     "works_in_materials": 400
+    },
+    {
+     "industry_stars": 3,
+     "materials": {
+      "construction_materials": 80
+     },
+     "materials_cost_cents": 800000,
+     "materials_cost_in_minimum_wage_days": 160.0,
+     "project": "commercial_5",
+     "works": 800,
+     "works_in_materials": 800
+    },
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 20,
+      "wood": 20
+     },
+     "materials_cost_cents": 70000,
+     "materials_cost_in_minimum_wage_days": 14.0,
+     "project": "industrial",
+     "works": 200,
+     "works_in_materials": 80
+    },
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 10,
+      "wood": 10
+     },
+     "materials_cost_cents": 35000,
+     "materials_cost_in_minimum_wage_days": 7.0,
+     "project": "public_office",
+     "works": 100,
+     "works_in_materials": 40
+    },
+    {
+     "industry_stars": 1,
+     "materials": {
+      "cement": 20,
+      "wood": 20
+     },
+     "materials_cost_cents": 70000,
+     "materials_cost_in_minimum_wage_days": 14.0,
+     "project": "public_school",
+     "works": 200,
+     "works_in_materials": 80
+    },
+    {
+     "industry_stars": 2,
+     "materials": {
+      "cement": 40,
+      "steel": 40,
+      "wood": 40
+     },
+     "materials_cost_cents": 260000,
+     "materials_cost_in_minimum_wage_days": 52.0,
+     "project": "public_hospital",
+     "works": 400,
+     "works_in_materials": 280
+    }
+   ]
+  },
+  "steel_at_level_2": [
+   {
+    "material": "steel",
+    "project": "commercial_2",
+    "why": "a Indústria 2★ que faz o material precisa deste prédio"
+   },
+   {
+    "material": "steel",
+    "project": "industrial",
+    "why": "a Indústria 2★ que faz o material precisa deste prédio"
+   }
+  ]
+ },
+ "military": {
+  "parameters": {
+   "capital_factor": 1.5,
+   "casualty_base": 0.03,
+   "casualty_slope": 0.22,
+   "control_per_day": 100.0,
+   "coverage_floor": 0.0,
+   "hospital_hours_max": 24,
+   "hospital_hours_min": 6,
+   "kit_share": 0.5,
+   "max_days": 10,
+   "min_days": 3,
+   "physical_half": 100.0,
+   "readiness_floor": 0.5,
+   "readiness_loss_per_day": 0.05,
+   "revenue_scale_cents": 1000000,
+   "sigma": 0.35,
+   "slope": 0.9,
+   "soldier_suppression": 3.0,
+   "spec_bonus": 0.5,
+   "spec_half": 50.0,
+   "suppression_per_day": 40.0,
+   "target_per_day": 50.0
+  },
+  "peaceful": [
+   {
+    "day": 2,
+    "days": 5,
+    "people": 60,
+    "result": "sucesso",
+    "soldiers": 0
+   },
+   {
+    "day": 3,
+    "days": 5,
+    "people": 60,
+    "result": "sucesso",
+    "soldiers": 5
+   },
+   {
+    "day": 5,
+    "days": 5,
+    "people": 60,
+    "result": "prazo",
+    "soldiers": 15
+   },
+   {
+    "day": 5,
+    "days": 5,
+    "people": 60,
+    "result": "prazo",
+    "soldiers": 20
+   },
+   {
+    "day": 4,
+    "days": 5,
+    "people": 60,
+    "result": "reprimida",
+    "soldiers": 40
+   },
+   {
+    "day": 5,
+    "days": 5,
+    "people": 200,
+    "result": "sucesso",
+    "soldiers": 40
+   }
+  ],
+  "scenarios": {
+   "deposicao_governo_negligente": {
+    "army_equipment_reais": 5200,
+    "army_hospitalized": 0.745,
+    "max_days": 6,
+    "mean_day_of_victory": 5.03,
+    "militia_equipment_reais": 26300,
+    "militia_hospitalized": 0.075,
+    "militia_win": 1.0,
+    "n": 20000,
+    "power_ratio": 6.74,
+    "seed": 1
+   },
+   "deposicao_governo_normal": {
+    "army_equipment_reais": 10200,
+    "army_hospitalized": 0.183,
+    "max_days": 6,
+    "mean_day_of_victory": null,
+    "militia_equipment_reais": 12000,
+    "militia_hospitalized": 0.286,
+    "militia_win": 0.0,
+    "n": 20000,
+    "power_ratio": 0.96,
+    "seed": 1
+   },
+   "equilibrio": {
+    "army_equipment_reais": 6500,
+    "army_hospitalized": 0.307,
+    "max_days": 5,
+    "mean_day_of_victory": 4.97,
+    "militia_equipment_reais": 6000,
+    "militia_hospitalized": 0.216,
+    "militia_win": 0.0144,
+    "n": 20000,
+    "power_ratio": 1.0,
+    "seed": 1
+   },
+   "exercito_grande_mal_financiado": {
+    "army_equipment_reais": 3540,
+    "army_hospitalized": 0.559,
+    "max_days": 5,
+    "mean_day_of_victory": 4.23,
+    "militia_equipment_reais": 5950,
+    "militia_hospitalized": 0.107,
+    "militia_win": 0.9607,
+    "n": 20000,
+    "power_ratio": 3.5,
+    "seed": 1
+   },
+   "exercito_pequeno_treinado": {
+    "army_equipment_reais": 3150,
+    "army_hospitalized": 0.163,
+    "max_days": 5,
+    "mean_day_of_victory": null,
+    "militia_equipment_reais": 3600,
+    "militia_hospitalized": 0.395,
+    "militia_win": 0.0,
+    "n": 20000,
+    "power_ratio": 0.72,
+    "seed": 1
+   },
+   "milicia_grande_pobre": {
+    "army_equipment_reais": 3250,
+    "army_hospitalized": 0.154,
+    "max_days": 5,
+    "mean_day_of_victory": null,
+    "militia_equipment_reais": 5100,
+    "militia_hospitalized": 0.545,
+    "militia_win": 0.0,
+    "n": 20000,
+    "power_ratio": 0.28,
+    "seed": 1
+   },
+   "milicia_pequena_rica": {
+    "army_equipment_reais": 3250,
+    "army_hospitalized": 0.142,
+    "max_days": 5,
+    "mean_day_of_victory": null,
+    "militia_equipment_reais": 2820,
+    "militia_hospitalized": 0.426,
+    "militia_win": 0.0,
+    "n": 20000,
+    "power_ratio": 0.44,
+    "seed": 1
+   },
+   "qol_alta": {
+    "army_equipment_reais": 2600,
+    "army_hospitalized": 0.28,
+    "max_days": 5,
+    "mean_day_of_victory": 4.99,
+    "militia_equipment_reais": 4800,
+    "militia_hospitalized": 0.235,
+    "militia_win": 0.0076,
+    "n": 20000,
+    "power_ratio": 0.96,
+    "seed": 1
+   },
+   "qol_baixa": {
+    "army_equipment_reais": 2600,
+    "army_hospitalized": 0.551,
+    "max_days": 5,
+    "mean_day_of_victory": 4.65,
+    "militia_equipment_reais": 4800,
+    "militia_hospitalized": 0.138,
+    "militia_win": 0.7658,
+    "n": 20000,
+    "power_ratio": 1.62,
+    "seed": 1
+   },
+   "superioridade_2x": {
+    "army_equipment_reais": 6500,
+    "army_hospitalized": 0.573,
+    "max_days": 5,
+    "mean_day_of_victory": 4.28,
+    "militia_equipment_reais": 12000,
+    "militia_hospitalized": 0.123,
+    "militia_win": 0.974,
+    "n": 20000,
+    "power_ratio": 2.0,
+    "seed": 1
+   },
+   "veterano_extremo": {
+    "army_equipment_reais": 6500,
+    "army_hospitalized": 0.282,
+    "max_days": 5,
+    "mean_day_of_victory": 4.99,
+    "militia_equipment_reais": 2400,
+    "militia_hospitalized": 0.233,
+    "militia_win": 0.0074,
+    "n": 20000,
+    "power_ratio": 0.96,
+    "seed": 1
+   }
+  },
+  "sensitivity": [
+   {
+    "change": {
+     "sigma": 0.15
+    },
+    "deposicao_governo_negligente": 1.0,
+    "equilibrio": 0.0,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 1.0
+   },
+   {
+    "change": {
+     "sigma": 0.7
+    },
+    "deposicao_governo_negligente": 0.9886,
+    "equilibrio": 0.0982,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.7936
+   },
+   {
+    "change": {
+     "slope": 0.5
+    },
+    "deposicao_governo_negligente": 0.8176,
+    "equilibrio": 0.0,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.2366
+   },
+   {
+    "change": {
+     "slope": 1.5
+    },
+    "deposicao_governo_negligente": 1.0,
+    "equilibrio": 0.185,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.9988
+   },
+   {
+    "change": {
+     "target_per_day": 35.0
+    },
+    "deposicao_governo_negligente": 1.0,
+    "equilibrio": 0.112,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.9992
+   },
+   {
+    "change": {
+     "target_per_day": 70.0
+    },
+    "deposicao_governo_negligente": 0.0,
+    "equilibrio": 0.0,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.5858
+   },
+   {
+    "change": {
+     "coverage_floor": 0.25
+    },
+    "deposicao_governo_negligente": 1.0,
+    "equilibrio": 0.0134,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.973
+   },
+   {
+    "change": {
+     "casualty_slope": 0.4
+    },
+    "deposicao_governo_negligente": 1.0,
+    "equilibrio": 0.0772,
+    "milicia_grande_pobre": 0.0,
+    "superioridade_2x": 0.9922
+   }
+  ],
+  "win_by_ratio": [
+   {
+    "militia_win": 0.0,
+    "ratio": 0.5
+   },
+   {
+    "militia_win": 0.0,
+    "ratio": 0.75
+   },
+   {
+    "militia_win": 0.0134,
+    "ratio": 1
+   },
+   {
+    "militia_win": 0.1934,
+    "ratio": 1.25
+   },
+   {
+    "militia_win": 0.6072,
+    "ratio": 1.5
+   },
+   {
+    "militia_win": 0.973,
+    "ratio": 2
+   },
+   {
+    "militia_win": 1.0,
+    "ratio": 3
+   }
+  ]
+ },
+ "politics": {
+  "mandate_days": 30,
+  "min_days_active": 2,
+  "office_day_points": {
+   "deputy": 2.0,
+   "governor": 4.0,
+   "mayor": 3.0,
+   "president": 6.0
+  },
+  "ordinary_day_points": {
+   "10 ações, metade estudo": 20.0,
+   "10 ações, só estudo": 30.0,
+   "10 ações, só trabalho": 10.0
+  },
+  "removed_by_window": [
+   {
+    "abandonou": 1.0,
+    "dedicado": 0.0279,
+    "entra_e_nao_governa": 1.0,
+    "ocasional": 0.9332,
+    "regular": 0.4763,
+    "regular_viaja_10_dias": 1.0,
+    "regular_viaja_5_dias": 0.7621,
+    "window": 3
+   },
+   {
+    "abandonou": 1.0,
+    "dedicado": 0.0017,
+    "entra_e_nao_governa": 0.9997,
+    "ocasional": 0.8454,
+    "regular": 0.2728,
+    "regular_viaja_10_dias": 1.0,
+    "regular_viaja_5_dias": 0.645,
+    "window": 5
+   },
+   {
+    "abandonou": 1.0,
+    "dedicado": 0.0001,
+    "entra_e_nao_governa": 0.999,
+    "ocasional": 0.7101,
+    "regular": 0.1522,
+    "regular_viaja_10_dias": 1.0,
+    "regular_viaja_5_dias": 0.4832,
+    "window": 7
+   },
+   {
+    "abandonou": 1.0,
+    "dedicado": 0.0,
+    "entra_e_nao_governa": 0.9785,
+    "ocasional": 0.397,
+    "regular": 0.0415,
+    "regular_viaja_10_dias": 0.9773,
+    "regular_viaja_5_dias": 0.1872,
+    "window": 10
+   },
+   {
+    "abandonou": 1.0,
+    "dedicado": 0.0,
+    "entra_e_nao_governa": 0.8578,
+    "ocasional": 0.1298,
+    "regular": 0.0042,
+    "regular_viaja_10_dias": 0.2588,
+    "regular_viaja_5_dias": 0.0266,
+    "window": 14
+   }
+  ],
+  "review_days": 10,
+  "skill_per_day": {
+   "deputy": 1.0,
+   "governor": 2.0,
+   "mayor": 1.5,
+   "president": 3.0
+  },
+  "window_proposed": 10
+ }
+}

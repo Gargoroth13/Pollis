@@ -36,7 +36,8 @@ class Frequency(str, enum.Enum):
 class PartyKind(str, enum.Enum):
     PLAYER = "player"
     COMPANY = "company"
-    # governo/milícia entram com P1.09/P1.17 pelos handlers dos seus tipos
+    GOVERNMENT = "government"                  # id = a conta do governo no registro monetário (como no mercado)
+    # milícia entra com P1.17 pelo handler do seu tipo
 
 
 class Side(str, enum.Enum):

@@ -8,7 +8,7 @@ Obras públicas: Governo → projeto → orçamento reservado → contrato → c
   desfazer  o governo cancela enquanto ninguém assumiu, ou depois do prazo; se a Construtora falir, a reserva volta ao governo e o lote fica livre.
 
 Proteções: o preço tem teto objetivo (valor da construção pela avaliação de `properties.valuation` × (1 + margem)), que o governante não escolhe; e, se a Construtora for de quem abriu a obra ou
-de quem ocupa o cargo, isso fica marcado e público. Proibir a contratação de parente político é decisão do GD (P-07).
+de quem ocupa o cargo, isso fica marcado e público. Empresa de quem ocupa QUALQUER cargo político não recebe contrato público (06.23); a marca cobre quem abriu a obra e já deixou o cargo.
 
 Escolas e hospitais prontos ainda não têm efeito sobre vagas e saúde: essas ligações são de P1.06d e do sistema de saúde.
 PROTOCOLO: jogador → empresa → obra → contas.
@@ -37,6 +37,7 @@ from ledger.money import competence_day_of
 from ledger.services import HoldUse
 from players.models import Player
 from players.services import ActionResult
+from politics import rules as politics
 from properties import params as property_params, services as properties
 from properties.constants import BuildingFamily, OwnerKind
 from properties.titles import owner_of_lot
@@ -193,6 +194,8 @@ def take_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optio
     company = Company.objects.filter(pk=target["company"], status=CompanyStatus.OPERATING.value).first()
     if company is None or owner_of(company.pk) != actor_id:
         return refuse("NOT_OWNER", company=target["company"])
+    if politics.mandate_of(actor_id) is not None:
+        return refuse("CONFLICT_OF_INTEREST", why="empresa de quem ocupa cargo político não recebe contrato público (06.23)")
     if company.type != CompanyType.CONSTRUCTION.value:
         return refuse("COMPANY_TYPE_CANNOT_BUILD", company_type=company.type)
     needed = company_params.CONSTRUCTION_PROJECTS[work.kind].min_stars

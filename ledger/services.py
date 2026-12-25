@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -705,7 +705,7 @@ def post_taxed_payment(payer_id: int, payee_id: int, gross: int, *, nature: Natu
         with transaction.atomic():
             tlegs, info = tax_legs(payer_id, gross, tax, territory, at, tax_nature)
             info.update({"gross": gross, "net": net, "tax_rate": str(tax_rate), **(explained_extra or {})})
-            legs = ([Leg(payer_id, payee_id, net, nature, category, operation, dict(info))] if net > 0 else []) + tlegs
+            legs = ([Leg(payer_id, payee_id, net, nature, category, operation, dict(info))] if net > 0 else []) + [replace(l, category=l.category or category) for l in tlegs]      # o imposto do pagamento é gasto da mesma área
             if not legs:        # imposto de 100% compensado: nada a mover
                 return ActionResult(True, "OK", {"transaction_id": None, "seqs": [], "already_posted": False, "amount": 0, **info})
             result = post_transaction(legs, key=key, reference_kind=reference_kind, reference_id=reference_id, at=at,
