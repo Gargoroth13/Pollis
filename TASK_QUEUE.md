@@ -376,7 +376,7 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 
 ## [~] P1.18 — Bot Test: infraestrutura  *(infraestrutura e cenário implementados)*
 
-> **Situação (2026-12-24):** ferramenta de cenário e ensaio prontos. **Falta:** valores do cenário oficial (D-05) e vazão para 1.000 Bots (medido: ~15 decisões/s por processo em SQLite; próximo passo técnico: vários processos em PostgreSQL e intervalo entre avaliações calibrado).
+> **Situação (2026-12-24):** ferramenta de cenário e ensaio prontos. **Falta:** valores do cenário oficial (D-05) e medir a capacidade na máquina do teste (em 2 núcleos: 85 decisões/s, no limite para 1.000 Bots).
 
 - **[x] P1.18a — Infraestrutura base** (branch `dev/p1.18a-bots-infra`, PR empilhado sobre a P1.10a; `design/21a`; `CHANGELOG_DEV.md`, 2026-10-30): Bot, execução, Population Controller, scheduler, observação restrita, máscara, logs, experiência, seeds, Admin, dashboard técnico, exportação. **Resta:** GPU/VRAM (entram com o modelo, P1.19), cenário inicial com ocupantes de cargo (K1), conexão com a informação pública dos sistemas conforme existirem.
 

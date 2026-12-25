@@ -73,7 +73,7 @@ A matriz dos PRs #39 a #48 está em `docs/auditoria/`. Problemas achados neste m
 |---|---|---|
 | Antes do merge de #50 a #52 (`eb77e6b`) | 2.401 sem falha | 2.401 sem falha |
 | Antes do merge de #53 a #60 (`8457260`) | 2.489 sem falha | 2.489 sem falha (29 são só do PostgreSQL) |
-| Este PR | @@PG@@ | @@SL@@ |
+| Este PR | 2.491 sem falha | 2.491 sem falha (29 são só do PostgreSQL) |
 
 Uma rodada intermediária (`25c0268`) teve 2 falhas em cada banco, ambas de testes que conferiam o caminho de gravação antigo. Foram corrigidos os testes; a garantia (nada fica gravado pela metade) continua coberta nos dois caminhos. A árvore da `main` depois dos merges é idêntica à testada.
 
@@ -83,15 +83,15 @@ Uma rodada intermediária (`25c0268`) teve 2 falhas em cada banco, ambas de test
 - Falências simultâneas na mesma cadeia param a produção por mais de uma semana.
 - O aprendizado foi medido com duas sementes e não mostrou ganho consistente.
 - Capacidade no limite em 2 núcleos; não medida em máquina maior.
-- Combate militar, eleições depois do dia 90 e mundo com mais de @@DIAS@@ dias nunca rodaram em ensaio.
+- Combate militar, eleições depois do dia 90 e mundo com mais de 40 dias nunca rodaram em ensaio.
 
 ## D. Simulações econômicas
 
 Configurações, tabela completa, comparações e limites: `docs/simulacoes/2026-12-25-ensaios.md`. Dados por ensaio: `docs/simulacoes/dados/ensaios.json`.
 
-@@RESUMO90@@
+**Resultado principal:** 100 Bots por 30 dias, com o Município pagando a comida do hospital: comida suficiente para 28 dias no fim, no máximo 6 internados, nenhuma falência, nenhum achado nas auditorias. Sem comida no hospital, 18 internados e gente que não sai mais.
 
-- **Populações:** 40, 60, 100, 250, 500 e 1.000 (esta com 822 Bots nascidos). **Duração:** de meio dia a @@DIAS@@ dias.
+- **Populações:** 40, 60, 100, 250, 500 e 1.000 (esta com 822 Bots nascidos). **Duração:** de meio dia a 40 dias.
 - **O que não foi feito:** 250 Bots por 90 dias. Rodaram 3 dias, sem erro nem achado de auditoria. Na velocidade medida, 90 dias levariam mais de 9 horas de máquina.
 - **Sustentabilidade:** a comida deixou de ser o limite; os riscos são Vendedor, hospital sem comida e cadeia com poucos produtores.
 - **Estratégias que surgiram:** Bots migram para o produto em falta; fundam empresas em massa nos três primeiros dias; vendem comida perto do teto de preço; Donos cobrem dívida antes dos 30 dias, por isso ninguém faliu sozinho em 40 dias.

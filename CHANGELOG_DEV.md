@@ -24,6 +24,9 @@ Decisões: ver "DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)", abaixo.
 - **Agente dos Bots (#58):** horizonte, sobrevivência, heurísticas auxiliares de fome e de negócio, produto do anúncio visível ao modelo; lista de achados e correções em `design/21a` §4. Nenhuma regra do jogo mudou.
 - **Mercado:** a pesquisa informa quem **vende agora** (loja sem Vendedor trabalhando não atende, `02` §11.2), para humanos, Bots e hospital.
 - **P1.13 (#59):** a interface mostra a conta por trás dos números da empresa e das skills e o que cada ação mudou; nenhum código interno na tela, com teste.
+- **Agente e ensaios (#60 e PR do relatório):** o Dono cuida da empresa (anunciar, repor, contratar), a terra da própria fazenda não vai a anúncio, quem escolhe produto olha o que falta; a avaliação do modelo não pune mais quem prevê além do lote. Com isso a economia alimentar se sustentou por 30 dias (`docs/simulacoes/2026-12-25-ensaios.md`).
+- **Desempenho (#60):** 1.000 Bots em 2 núcleos: 59,7 → 85,0 decisões/s; `bot_benchmark` e `docs/simulacoes/desempenho.md`.
+- **Pendências novas:** P-15 (loja sem Vendedor), P-16 (vaga política antes do dia 90), P-17 (dinheiro acumulado nos governos). P-14: retirada a recomendação de baixar a perda de Saúde.
 - **Naturezas monetárias novas:** `COMPANY_UPGRADE` (empresa → União) e `PRODUCTION_CHANGE_FEE` (sem destino).
 
 ---
