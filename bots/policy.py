@@ -61,6 +61,7 @@ class HybridPolicy:
     """Modelo RL compartilhado + memória individual. A máscara é lei: só ações disponíveis entram; exploração é experimentar entre as possíveis (21 §21.25)."""
 
     uses_context = True
+    MAX_CONSULTED = 12                     # e quantas no total: hospitalizado e sem alvo nenhum, o Bot espera em vez de varrer o jogo inteiro a cada avaliação
     TARGET_TRIES = 4                       # quantas ações com alvo se consultam antes de ficar só com as que não precisam de alvo (custo de banco)
 
     def __init__(self, weights: model.Weights, model_version: str):
@@ -88,6 +89,8 @@ class HybridPolicy:
             if mask[action]["target_required"]:
                 if position < len(order) and len(consulted) >= self.TARGET_TRIES:
                     left.append(action)
+                    continue
+                if len(consulted) >= self.MAX_CONSULTED:
                     continue
                 consulted[action] = ctx.targets(action)
                 if not consulted[action]:

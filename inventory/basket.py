@@ -13,6 +13,7 @@ from decimal import ROUND_CEILING, Decimal
 from typing import List, Optional
 
 from catalog import services as catalog
+from core.prepared import first, prepared
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from core.timeline import SECONDS_PER_TEN_MINUTES
@@ -54,10 +55,13 @@ def grant(player: Player, now: int) -> Optional[FoodBasket]:
 
 
 def remaining(player_id: int, product_key: Optional[str] = None) -> int:
-    rows = FoodBasket.objects.filter(player_id=player_id)
-    if product_key is not None:
-        rows = rows.filter(product__key=product_key)
-    return rows.values_list("remaining", flat=True).first() or 0
+    row = first(_basket(player_id))
+    return row[0] if row is not None and product_key in (None, row[1]) else 0
+
+
+@prepared
+def _basket(player_id):
+    return FoodBasket.objects.filter(player_id=player_id).order_by("pk").values_list("remaining", "product__key")[:1]
 
 
 def food_in(player_id: int) -> Optional[str]:

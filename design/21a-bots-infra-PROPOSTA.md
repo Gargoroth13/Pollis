@@ -47,7 +47,15 @@ Escolhas **técnicas** do agente de teste (21 §21.31, §21.59). Não mudam regr
 | Toda ação já usada parecia pior do que uma nunca tentada no hospital | A ação levava a culpa da situação | Valor da situação separado da vantagem da ação | `bots/model.py` |
 | 55% das decisões sem ação | Desistia depois de quatro ações sem alvo | Procura até achar uma ação possível | `bots/policy.py` |
 | Compra no anúncio mais barato falhava sempre | Loja sem Vendedor não atende (02 §11.2) | O Mercado mostra quem vende agora, para humanos e Bots | `market/search.py` |
-| A única fazenda de trigo virou café; a única padaria virou queijaria | Bot trocava de produto só para experimentar | Trocar uma linha que já produz é proposto em 1% das vezes | `targets.SWITCH_WORKING_LINE` |
+| A única fazenda de trigo virou café; a única padaria virou queijaria | Bot trocava de produto só para experimentar | Trocar uma linha que está produzindo é proposto em 0,1% das vezes; empresa parada há dois dias pode trocar sempre | `targets.SWITCH_WORKING_LINE`, `business.idle` |
+| As duas padarias mudaram de produto e ninguém ocupou o lugar, com o Pão a R$ 30 e dinheiro sobrando | Quem escolhia produto não olhava o Mercado | Em 80% das vezes, escolhe entre o que falta: alimento sem anúncio, produto pedido em ordem de compra e os insumos deles (informação pública) | `business.in_short_supply` |
 | Padaria sem farinha com R$ 32 mil em caixa; moinho com farinha sem anunciar | O Dono não via o que a empresa pedia | A observação conta empresas com mercadoria parada e com equipe sem insumo; heurística do negócio | `bots/business.py`, `tuning.business` |
 | Um jogador com 70 Pães e o vizinho sem nenhum | Compra sem limite | Não compra comida com 8 ou mais unidades em casa (cerca de 3 dias) | `targets.FULL_PANTRY` |
 | 45 empresas sem nenhum funcionário | Fundar outra dava reward e não exigia nada | Só pensa em fundar outra quando as que tem já têm gente | `targets._found` |
+| Lojas com comida e nenhum Vendedor; candidatos sem resposta | O Dono não percebia que faltava gente | A observação conta empresas sem quem produza ou venda, e se há candidato esperando | `bots/business.py` |
+| Empregado trabalhava 3 vezes por dia e vivia do dinheiro inicial | R$ 5 por Trabalhar quase não mudava o reward | Heurística do emprego: ponto de partida pequeno | `tuning.job` |
+| As duas fazendas paravam no segundo dia, com gente, energia e caixa | O Dono punha à venda a terra da própria fazenda (143 anúncios de imóvel em 10 dias) | Lote que abriga empresa não entra nos anúncios nem na mudança de uso; Matriz sem terreno procura lote rural | `targets._spare_titles`, `targets._landless` |
+| Nenhum modelo novo era aprovado depois do quarto dia | A avaliação cortava o retorno no fim do lote e punia quem previa além dele | Retorno completado com o valor que o próprio modelo dá à última situação | `learning._measure` |
+| Hospitalizado consultava o jogo inteiro a cada avaliação (4 decisões por segundo) | Procurava alvo para toda ação possível | Limite de 12 consultas; depois espera | `policy.MAX_CONSULTED` |
+
+Medida do efeito do aprendizado: `docs/simulacoes/`, ensaios `nolearn_*` (mesma semente, mesmo agente, modelo neutro do começo ao fim).

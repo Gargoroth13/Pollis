@@ -24,6 +24,7 @@ from budget.constants import Level
 from companies import jobs
 from core import clock as game_clock
 from core.readscope import memo
+from core.prepared import prepared
 from core import ticks
 from core.timeline import TickKind
 from geography.models import City, State
@@ -54,7 +55,12 @@ def _is_int(value: Any) -> bool:
 
 @memo
 def _exists(player_id: Any) -> bool:
-    return _is_int(player_id) and Player.objects.filter(pk=player_id).exists()
+    return _is_int(player_id) and bool(_player_pk(player_id))
+
+
+@prepared
+def _player_pk(player_id):
+    return Player.objects.filter(pk=player_id).values_list("pk")
 
 
 def _lock_players(ids: Iterable[int]) -> None:

@@ -308,8 +308,13 @@ class _GrantPermit:
         return f"grant:{self.scenario}:{self.account_id}"
 
 
+@prepared
+def _by_key(key):
+    return Transaction.objects.filter(key=key)
+
+
 def _existing_transaction(key: str) -> Optional[Transaction]:
-    return Transaction.objects.filter(key=key).first()
+    return first(_by_key(key))
 
 
 def _same_key_result(existing: Transaction, payload_hash: str) -> ActionResult:

@@ -1,15 +1,18 @@
 """A medida de comportamento conta só as situações em que o Bot podia escolher, e separa "não aconteceu" de "não fez"."""
 import random
 from collections import Counter
+from unittest import mock
 
 from bots import behaviour, business, memory, model, population, targets, tuning, visible
 from bots.models import BotDecisionLog
 from bots.policy import Context, HybridPolicy
 from catalog.loader import sync_catalog
 from catalog.models import Product
-from companies.models import Company, Position, ProductionLine, StockItem
+from companies.models import Application, Company, Position, ProductionLine, StockItem
+from geography.models import Lot
 from market.models import Offer
 from players.tests.base import PlayerTestCase
+from properties.models import CompanyLocation
 
 
 class BehaviourTests(PlayerTestCase):
@@ -103,19 +106,47 @@ class OwnerTests(PlayerTestCase):
 
     def test_what_the_owner_notices(self):
         both = [self.mill.pk, self.shop.pk]
-        self.assertEqual(business.needs(both), (set(), {self.mill.pk}))          # moinho com gente e sem trigo; loja sem Vendedor não precisa repor
+        self.assertEqual(business.needs(both), (set(), {self.mill.pk}, {self.shop.pk}, set()))          # moinho com gente e sem trigo; loja sem Vendedor precisa contratar, não repor
         self.put(self.mill, "wheat", 100)
-        self.assertEqual(business.needs(both), (set(), set()))                   # insumo não é mercadoria
+        self.assertEqual(business.needs(both)[:2], (set(), set()))                   # insumo não é mercadoria
         self.put(self.mill, "flour", 30)
-        self.assertEqual(business.needs(both), ({self.mill.pk}, set()))
-        self.assertEqual(business.needs([]), (set(), set()))
+        self.assertEqual(business.needs(both)[:2], ({self.mill.pk}, set()))
+        self.assertEqual(business.needs([]), (set(),) * 4)
+        vacancy = Position.objects.create(company=self.shop, kind="salesperson", status="open", salary=1, created_at=0)
+        self.assertEqual(business.needs(both)[2:], (set(), set()))                   # a vaga está aberta: é esperar
+        Application.objects.create(position=vacancy, applicant=self.staff, created_at=0)
+        self.assertEqual(business.needs(both)[2:], (set(), {self.shop.pk}))          # há candidato: é responder
 
     def test_noticing_pushes_towards_offering_and_buying(self):
-        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({}, "create_offer"))],
-                         [tuning.get("business"), tuning.get("business"), 0.0])
+        self.assertEqual([tuning.instinct({"nutrition": "90", **seen}, a) for seen, a in (({"companies_to_sell": 1}, "create_offer"), ({"companies_to_supply": 1}, "buy_offer"), ({"companies_to_hire": 1}, "open_position"), ({}, "create_offer"))],
+                         [tuning.get("business")] * 3 + [0.0])
+        self.assertEqual((tuning.instinct({"employed": True}, "work"), tuning.instinct({"employed": False}, "work")), (tuning.get("job"), 0.0))
 
     def test_inputs_are_not_offered_for_sale(self):
         self.put(self.mill, "wheat", 100)
         self.put(self.mill, "flour", 30)
         view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
         self.assertEqual({t["product"] for t in targets.ENUMERATORS["create_offer"](view)}, {"flour"})
+
+    def test_a_working_line_is_kept_and_an_idle_one_follows_the_shortage(self):
+        """Padaria parada, sem Pão à venda e com Farinha anunciada: a escolha é um alimento que dá para fazer já."""
+        ProductionLine.objects.filter(company=self.mill).update(selected_at=self.clk.now())
+        options = lambda: {t["product"] for seed in range(5) for t in targets.ENUMERATORS["set_production"](targets.View(self.owner.pk, random.Random(seed), self.clk.now())) if t["company"] == self.mill.pk}
+        self.assertEqual(options(), set())                                       # acabou de escolher: não se mexe
+        self.clk.advance(days=3)
+        Offer.objects.create(company=self.shop, product=Product.objects.get(key="flour"), unit_price_cents=1, quantity=50, remaining=50, created_by=1, created_at=0)
+        self.assertIn("bread", business.in_short_supply())
+        with mock.patch.object(targets, "FOLLOW_SHORTAGE", 1):
+            self.assertEqual(options(), {k for k in business.in_short_supply() if business.can_start(k) and k != "flour"} & options())
+            self.assertIn("bread", options())
+        Offer.objects.create(company=self.shop, product=Product.objects.get(key="bread"), unit_price_cents=1, quantity=50, remaining=50, created_by=1, created_at=0)
+        self.assertNotIn("bread", business.in_short_supply())
+
+    def test_the_land_of_a_working_company_is_not_for_sale(self):
+        view = targets.View(self.owner.pk, random.Random(1), self.clk.now())
+        lots = list(Lot.objects.order_by("pk")[:2])
+        titles = [{"lot": x.pk, "owner": {"kind": "company", "id": self.mill.pk}} for x in lots]
+        CompanyLocation.objects.create(company=self.mill, lot=lots[0], since=0)
+        with mock.patch.object(targets, "_titles", return_value=titles):
+            self.assertEqual({t["lot"] for t in targets.ENUMERATORS["list_property"](view)}, {lots[1].pk})
+            self.assertEqual({t["lot"] for t in targets.ENUMERATORS["change_lot_use"](view)}, {lots[1].pk})

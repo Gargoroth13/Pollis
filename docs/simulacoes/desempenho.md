@@ -1,0 +1,41 @@
+# Desempenho do Bot Test (2026-12-24)
+
+**Resposta curta:** com 1.000 Bots e o relógio acelerado (1 dia de jogo = 10 minutos reais), a máquina de medição, com **2 núcleos divididos entre os Bots e o PostgreSQL**, faz **85 decisões por segundo** e gasta 1,03 segundo real para cada segundo disponível. Fica no limite, sem folga. O Bot Test de 1.000 Bots precisa de uma máquina maior do que esta.
+
+## Quanto é preciso
+
+Um Bot decide cerca de 55 vezes por dia de jogo. Mil Bots são 55 mil decisões em 600 segundos reais: **cerca de 92 decisões por segundo**, mais o avanço do mundo (ciclos, folha, eleições, retrato de QoL), que um único processo faz.
+
+## O que foi medido
+
+Comando: `manage.py bot_benchmark --bots 1000 --workers 1 2 --rounds 3 --warmup 2 --seed 1`, PostgreSQL 16 local, banco descartável. Cada rodada anda 20 minutos de jogo e avalia todos os Bots vencidos. Dados em `dados/capacidade-antes.json` e `dados/capacidade-depois.json`.
+
+| Medida | Antes, 1 processo | Antes, 2 processos | Depois, 1 processo | Depois, 2 processos |
+|---|---|---|---|---|
+| Decisões por segundo | 26,2 | 59,7 | 41,7 | **85,0** |
+| Latência média | 38,2 ms | 32,9 ms | 24,0 ms | 23,1 ms |
+| P95 | 55,1 ms | 51,4 ms | 40,3 ms | 50,0 ms |
+| P99 | 95,6 ms | 85,1 ms | 80,1 ms | 75,1 ms |
+| Consultas por decisão | 70,4 | 71,3 | 70,9 | 73,3 |
+| CPU do processo por decisão | 22,6 ms | 21,6 ms | 12,5 ms | 12,7 ms |
+| Uso da máquina inteira | 46% | 85% | 47% | 94% |
+| Memória por processo | 122 MB | 123 MB | 128 MB | 128 MB |
+| Avanço do mundo por rodada | 3,6 s | 3,7 s | 0,8 s | 0,8 s |
+| Tempo real gasto ÷ disponível | 3,60 | 1,79 | 2,07 | **1,03** |
+
+"Tempo gasto ÷ disponível" abaixo de 1 acompanha o relógio; acima de 1 atrasa.
+
+## O que mudou
+
+- **Consultas montadas uma vez** (`core/prepared.py`): montar o SQL no Django custava mais do que executá-lo. As leituras mais frequentes da decisão e as gravações de uma linha usam a forma já montada, com os mesmos conversores, restrições e travas. Modelo com `save()` próprio (validação, imutabilidade) é recusado.
+- **Retrato de QoL**: capturava duas vezes cada jogador e desfazia a segunda; agora confere antes.
+- **Corrida ao iniciar**: dois processos iniciados juntos podiam falhar ao criar o primeiro modelo. Corrigido, com teste no PostgreSQL.
+
+**Nada do jogo mudou:** o mesmo ensaio (60 Bots, 1,2 dia, 3.948 decisões) deu as mesmas decisões, indicadores e economia antes e depois da mudança. Travas, atomicidade e ordem de processamento são as mesmas.
+
+## Limites e próximo passo
+
+- O gargalo é CPU: com 2 processos a máquina fica 94% ocupada. A passagem de 1 para 2 processos dobrou a vazão.
+- **Não foi medido** com mais de 2 núcleos. Uma máquina de 4 núcleos ou mais deve ter folga, mas isso é expectativa, não resultado: rode o mesmo comando com `--workers 2 3 4` na máquina escolhida antes de ligar o Bot Test.
+- Se faltar folga, o intervalo entre avaliações (`bots/params.py`, `[PROV]`) é o ajuste mais barato: reduz decisões por dia sem mexer em regra do jogo.
+- O mundo aqui é novo (minutos de jogo). As tabelas crescem com os dias; os ensaios longos mostram a vazão ao longo do tempo.

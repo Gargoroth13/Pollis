@@ -28,6 +28,7 @@ from catalog.models import Product
 from companies import gates, production
 from companies.constants import CompanyType
 from companies.models import Company
+from core.prepared import first, prepared
 from core import clock as game_clock
 from geography import zoning
 from geography.constants import Occupation, Resource
@@ -63,7 +64,12 @@ class Terrain:
 
 def deposit_products(lot_id: int) -> FrozenSet[str]:
     """Produtos de depósito do lote: um por depósito (a chave do recurso é a do produto)."""
-    return frozenset(ResourceDeposit.objects.filter(lot_id=lot_id).values_list("resource", flat=True))
+    return frozenset(resource for resource, in _deposits(lot_id))
+
+
+@prepared
+def _deposits(lot_id):
+    return ResourceDeposit.objects.filter(lot_id=lot_id).order_by().values_list("resource")
 
 
 @catalog.static
@@ -89,11 +95,22 @@ def terrain_of(lot_id: int) -> Terrain:
 
 
 def _located_lot(company_id: int) -> Optional[int]:
-    return CompanyLocation.objects.filter(company_id=company_id).values_list("lot_id", flat=True).first()
+    row = first(_company_lot(company_id))
+    return None if row is None else row[0]
+
+
+@prepared
+def _company_lot(company_id):
+    return CompanyLocation.objects.filter(company_id=company_id).order_by("pk").values_list("lot_id")[:1]
+
+
+@prepared
+def _company(company_id):
+    return Company.objects.filter(pk=company_id)
 
 
 def _matrix_terrain(company_id: int) -> Optional[Terrain]:
-    company = Company.objects.filter(pk=company_id).first()
+    company = first(_company(company_id))
     if company is None or CompanyType(company.type) is not CompanyType.MATRIX:
         return None
     lot_id = _located_lot(company_id)

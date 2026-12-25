@@ -5,6 +5,7 @@ aqui. `ALLOWED_KEYS` é conferido por teste. Tudo abaixo é "Informação própr
 """
 from __future__ import annotations
 
+from itertools import chain
 from typing import Any, Dict
 
 from django.db.models import Q
@@ -36,7 +37,7 @@ from . import business, masking
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -52,6 +53,26 @@ def _stars(player_id):
 @prepared
 def _edible(player_id):
     return InventoryItem.objects.filter(player_id=player_id, product__is_consumable=True).order_by().values_list("quantity")
+
+
+@prepared
+def _titles(player_id):
+    return LotTitle.objects.filter(owner_kind="player", owner_id=player_id).order_by().values_list("pk")
+
+
+@prepared
+def _company_titles(company_id):
+    return LotTitle.objects.filter(owner_kind="company", owner_id=company_id).order_by().values_list("pk")
+
+
+@prepared
+def _contracts(kind, party_id):
+    return Contract.objects.filter(Q(party_a_kind=kind, party_a_id=party_id) | Q(party_b_kind=kind, party_b_id=party_id), status="active").order_by().values_list("pk")
+
+
+@prepared
+def _energy(player_id):
+    return Player.objects.filter(pk=player_id).values_list("energy")
 
 
 def observe(player_id: int) -> Dict[str, Any]:
@@ -71,12 +92,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
     levels = {s.value: v for s, v in get_levels(player_id).items()}
     owned = [pk for pk, in _owned(player_id)]
     states = [finance.state_of(pk) for pk in owned]
-    to_sell, to_supply = business.needs(owned)
-    parties = [("player", [player_id]), ("company", owned)]
-    contract_q, title_q = Q(pk__in=[]), Q(pk__in=[])
-    for kind, ids in parties:
-        contract_q |= Q(party_a_kind=kind, party_a_id__in=ids) | Q(party_b_kind=kind, party_b_id__in=ids)
-        title_q |= Q(owner_kind=kind, owner_id__in=ids)
+    needs = business.needs(owned)
     mandate, soldier = politics.mandate_of(player_id), soldier_of(player_id)
     worth = net_worth_of(player_id)
     return {
@@ -91,8 +107,8 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "company_staff": 0 if not owned else Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
-        "companies_to_sell": len(to_sell), "companies_to_supply": len(to_supply),
-        "properties": LotTitle.objects.filter(title_q).count(), "contracts_active": Contract.objects.filter(contract_q, status="active").count(),
+        "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose),
+        "properties": len(_titles(player_id)) + sum(len(_company_titles(pk)) for pk in owned), "contracts_active": len(set(chain(_contracts("player", player_id), *(_contracts("company", pk) for pk in owned)))),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
         "candidate": politics.open_candidacy(player_id) is not None,
@@ -102,7 +118,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
 
 def balance_after(player_id: int) -> Dict[str, Any]:
     """Energia e dinheiro logo depois da ação (21 §21.55): só o que o log de ações registra, sem refazer a observação inteira."""
-    energy = Player.objects.values_list("energy", flat=True).get(pk=player_id)
+    energy = _energy(player_id)[0][0]
     return {"energy": str(energy), "money_cents": ledger.available_of_owner(AccountKind.PLAYER, player_id)}
 
 

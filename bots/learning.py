@@ -82,10 +82,15 @@ def _samples(first: int, last: int, run: BotRun) -> List[Dict[str, Any]]:
                     "actions": [a for a, ok in r["available_actions"].items() if ok]})
     visible.prefetch(s["target"] for s in out)
     ahead: Dict[int, float] = {}
+    tail: Dict[int, float] = {}
+    last: Dict[int, Dict[str, Any]] = {}
     for s in out:
         s["target"] = visible.enrich(s["target"])
-    for s in reversed(out):                                  # retorno descontado que o Bot de fato teve dali em diante, dentro do lote
-        s["return"] = ahead[s["bot"]] = s["reward"] + tuning.get("discount") * ahead.get(s["bot"], 0.0)
+    for s in reversed(out):                                  # retorno descontado que o Bot de fato teve dali em diante, dentro do lote; o que vem depois do lote é `tail` × valor da última situação
+        gamma = tuning.get("discount")
+        s["return"] = ahead[s["bot"]] = s["reward"] + gamma * ahead.get(s["bot"], 0.0)
+        s["last"] = last.setdefault(s["bot"], s)
+        s["tail"] = tail[s["bot"]] = gamma * tail.get(s["bot"], 1.0)
     return out
 
 
@@ -128,11 +133,18 @@ def train(run: BotRun, *, minimum: int = MIN_BATCH, maximum: int = MAX_BATCH) ->
 # --- avaliação -------------------------------------------------------------------------------------------------------------------------------------
 
 def _measure(weights, samples) -> Dict[str, Any]:
-    """Erro ao prever o retorno que de fato veio (a mesma régua para qualquer modelo) e, nas decisões em que este modelo escolheria a MESMA ação registrada, o reward médio que ela rendeu (avaliação por replay)."""
+    """
+    Erro ao prever o retorno que de fato veio até o fim do lote, completado com o valor que o PRÓPRIO modelo dá à última situação; e, nas decisões em que este modelo escolheria a MESMA ação registrada, o reward médio que ela rendeu (avaliação por replay).
+
+    Sem completar o retorno, a régua punia todo modelo que aprendesse a olhar além do lote: em 10 dias de ensaio nenhum modelo era aprovado depois do quarto dia.
+    """
     groups: Dict[str, Dict[str, List[float]]] = defaultdict(lambda: defaultdict(list))
-    invalid = 0
+    invalid, tails = 0, {}
     for s in samples:
-        error = (s["return"] - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])) ** 2
+        end = s["last"]
+        if end["id"] not in tails:
+            tails[end["id"]] = model.best_value(weights, end["goal"], end["next"], end["actions"])
+        error = (s["return"] + s["tail"] * tails[end["id"]] - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])) ** 2
         choice = max(s["actions"], key=lambda a: (model.score(weights, s["goal"], a, s["phi"]), a))
         invalid += choice not in s["actions"]
         for key in ("all", f"archetype:{s['archetype']}", f"system:{system_of(s['action'])}"):

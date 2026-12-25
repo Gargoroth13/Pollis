@@ -32,7 +32,7 @@ from django.utils import timezone
 from core import clock as game_clock
 from core.instrument import QueryCounter
 from players.models import Player
-from core.prepared import first, prepared
+from core.prepared import first, insert_row, prepared, update_row
 
 from . import activity, params
 from .models import ActivityEvent
@@ -44,7 +44,7 @@ _log = logging.getLogger(__name__)
 
 def record_event(player_id: int, action_id: str, result, at: int) -> ActivityEvent:
     """Gravador do Action Registry: grava o evento obrigatório. Qualquer falha aqui desfaz a ação (exceção sobe)."""
-    event = ActivityEvent.objects.create(player_id=player_id, action_id=action_id, at=at)
+    event = insert_row(ActivityEvent(player_id=player_id, action_id=action_id, at=at))
     if params.ACTIVITY_INLINE_PROCESSING:
         transaction.on_commit(lambda: _process_after_commit(player_id))
     return event
@@ -130,10 +130,8 @@ def process_player(player_id: int, *, limit: Optional[int] = None, now: Optional
             try:
                 with transaction.atomic():
                     activity.record_action(player_id, event.at)
-                    marked = (ActivityEvent.objects.filter(pk=event.pk, processed_at__isnull=True)
-                              .update(processed_at=now, last_error=""))
-                    if marked != 1:                                  # nunca deveria: a trava do jogador serializa
-                        raise RuntimeError(f"evento {event.pk} já estava processado")
+                    event.processed_at, event.last_error = now, ""   # lido pendente sob a trava do jogador, que serializa todos os processadores
+                    update_row(event, ("processed_at", "last_error"))
             except Exception as exc:    # noqa: BLE001 - a ação já foi confirmada; o evento fica pendente para retry
                 ActivityEvent.objects.filter(pk=event.pk).update(
                     attempts=F("attempts") + 1, last_error=f"{type(exc).__name__}: {exc}"[:500], last_attempt_at=now,

@@ -208,19 +208,28 @@ def _cancel(application: Application, reason: str, now: int, position: Position,
 
 # --- candidatura --------------------------------------------------------------------------------------------------------
 
+@prepared
+def _position(position_id):
+    return Position.objects.filter(pk=position_id)
+
+
+@prepared
+def _pending_application(position_id, applicant_id):
+    return Application.objects.filter(position_id=position_id, applicant_id=applicant_id, status=ApplicationStatus.PENDING.value).values_list("pk")[:1]
+
+
 def apply_refusal(player_id: int, position_id: Any) -> Optional[ActionResult]:
     """Recusas que só LEEM: vaga existe e está aberta, requisitos de skill (01 §1.9) e candidatura repetida."""
     if not _id_ok(position_id):
         return _refuse("INVALID_PARAMS", position=repr(position_id)[:40])
-    position = Position.objects.filter(pk=position_id).first()
+    position = first(_position(position_id))
     if position is None:
         return _refuse("POSITION_NOT_FOUND", position=position_id)
     if position.status != PositionStatus.OPEN.value:
         return _refuse("POSITION_NOT_OPEN", position=position.pk, status=position.status)
     if owner_of(position.company_id) == player_id:
         return _refuse("OWNER_CANNOT_HOLD_POSITION", position=position.pk, company=position.company_id)
-    if Application.objects.filter(position=position, applicant_id=player_id,
-                                  status=ApplicationStatus.PENDING.value).exists():
+    if _pending_application(position.pk, player_id):
         return _refuse("ALREADY_APPLIED", position=position.pk)
     check = _check_requirements(player_id, position.requirements)
     if not check.met:
