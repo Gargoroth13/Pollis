@@ -24,6 +24,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from core import clock as game_clock
+from core.prepared import first, prepared
 from core.breakdown import Calc, Explained
 from ledger import services as ledger
 from ledger.constants import MAX_AMOUNT, Nature
@@ -83,17 +84,39 @@ def _effect(account_id: int, entry: Entry) -> Tuple[int, int]:
 def operating_result(company_id: int, before_seq: Optional[int] = None) -> Tuple[int, int]:
     """(receitas, despesas) operacionais acumuladas, recalculadas do registro monetário (não há saldo de lucro guardado); `before_seq`: auditoria."""
     account_id = company_account(company_id).pk
-    entries = Entry.objects.all() if before_seq is None else Entry.objects.filter(seq__lt=before_seq)
-    normal = entries.exclude(nature=Nature.REVERSAL.value).exclude(reference_kind=PROFIT_REFERENCE)
-    revenue = normal.filter(to_account_id=account_id, nature__in=[n.value for n in OPERATING_REVENUE]).aggregate(s=Sum("amount"))["s"] or 0
-    expenses = (normal.filter(from_account_id=account_id).exclude(nature__in=[n.value for n in NOT_AN_EXPENSE])
-                .aggregate(s=Sum("amount"))["s"] or 0)
-    for side in ("to_account_id", "from_account_id"):
-        for e in entries.filter(nature=Nature.REVERSAL.value, **{side: account_id}).select_related("reverses"):
+    until = 2 ** 62 if before_seq is None else before_seq                          # sem corte: maior do que qualquer sequência
+    revenue, expenses = (first(q(account_id, until)) for q in (_revenue, _expenses))
+    revenue, expenses = 0 if revenue is None else int(revenue[0]), 0 if expenses is None else int(expenses[0])
+    for query in (_reversals_in, _reversals_out):
+        for e in query(account_id, until):
             if e.reverses is not None:
                 r, x = _effect(account_id, e.reverses)
                 revenue, expenses = revenue - r, expenses - x
     return revenue, expenses
+
+
+def _normal(until):
+    return Entry.objects.filter(seq__lt=until).exclude(nature=Nature.REVERSAL.value).exclude(reference_kind=PROFIT_REFERENCE).order_by()
+
+
+@prepared
+def _revenue(account_id, until):
+    return _normal(until).filter(to_account_id=account_id, nature__in=[n.value for n in OPERATING_REVENUE]).values("to_account_id").annotate(s=Sum("amount")).values_list("s")
+
+
+@prepared
+def _expenses(account_id, until):
+    return _normal(until).filter(from_account_id=account_id).exclude(nature__in=[n.value for n in NOT_AN_EXPENSE]).values("from_account_id").annotate(s=Sum("amount")).values_list("s")
+
+
+@prepared
+def _reversals_in(account_id, until):
+    return Entry.objects.filter(seq__lt=until, nature=Nature.REVERSAL.value, to_account_id=account_id).select_related("reverses").order_by("seq")
+
+
+@prepared
+def _reversals_out(account_id, until):
+    return Entry.objects.filter(seq__lt=until, nature=Nature.REVERSAL.value, from_account_id=account_id).select_related("reverses").order_by("seq")
 
 
 def distributed_before(company_id: int) -> int:

@@ -242,7 +242,7 @@ class RemunerationRequest(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(due__gt=0), name="request_due_positive")]
-        indexes = [models.Index(fields=["status", "competence_day"])]
+        indexes = [models.Index(fields=["status", "competence_day"]), models.Index(fields=["player_id", "competence_day"], name="request_player_day")]
 
 
 class GrantLineLockedError(LedgerImmutableError):

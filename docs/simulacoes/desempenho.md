@@ -33,9 +33,20 @@ Comando: `manage.py bot_benchmark --bots 1000 --workers 1 2 --rounds 3 --warmup 
 
 **Nada do jogo mudou:** o mesmo ensaio (60 Bots, 1,2 dia, 3.948 decisões) deu as mesmas decisões, indicadores e economia antes e depois da mudança. Travas, atomicidade e ordem de processamento são as mesmas.
 
+## O custo não cresce com o tempo de jogo
+
+O ensaio de 90 dias mostrou uma leitura que varria todos os salários já pagos a cada Trabalhar. Com 300 mil salários no histórico (cerca de um mês de jogo com 1.000 Bots), no PostgreSQL:
+
+| Leitura do salário político do dia | Tempo |
+|---|---|
+| Antes | 43,8 ms |
+| Com índice por jogador e dia | 0,15 ms |
+
+A pesquisa do Mercado tinha o mesmo defeito com os trabalhos de Vendedor e recebeu índice por dia. Um teste impede a volta.
+
 ## Limites e próximo passo
 
 - O gargalo é CPU: com 2 processos a máquina fica 94% ocupada. A passagem de 1 para 2 processos dobrou a vazão.
 - **Não foi medido** com mais de 2 núcleos. Uma máquina de 4 núcleos ou mais deve ter folga, mas isso é expectativa, não resultado: rode o mesmo comando com `--workers 2 3 4` na máquina escolhida antes de ligar o Bot Test.
 - Se faltar folga, o intervalo entre avaliações (`bots/params.py`, `[PROV]`) é o ajuste mais barato: reduz decisões por dia sem mexer em regra do jogo.
-- O mundo aqui é novo (minutos de jogo). As tabelas crescem com os dias; os ensaios longos mostram a vazão ao longo do tempo.
+- A medição de 1.000 Bots é num mundo novo, com minutos de jogo; a de um mundo de meses ainda não foi feita.
