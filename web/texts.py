@@ -297,6 +297,66 @@ NATURES: Dict[str, str] = {
     "property_sale": "Venda de imóvel",
     "capital_contribution": "Capital posto na empresa",
 }
+# Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
+FACTORS: Dict[str, str] = {
+    "action_gain": "ganho da ação", "activity_base_gain": "ganho-base da atividade", "administrative_capacity": "pessoas que a empresa administra bem", "administrative_efficiency": "eficiência administrativa",
+    "advogado_base_per_work": "base por Trabalhar do Advogado", "available_cash": "caixa disponível", "balance": "saldo", "base": "base", "base_per_work": "base por Trabalhar", "base_price": "preço-base",
+    "base_recovery": "recuperação-base", "baseline": "ponto de partida", "building": "construção", "burnout": "Burnout", "burnout_risk_base": "risco-base de Burnout", "capacity_multiplier": "bônus de capacidade",
+    "cash_shortfall": "caixa que falta para distribuir tudo", "catalog_yield": "rendimento do produto", "commitments_to_come": "compromissos já assumidos", "committed": "já comprometido", "cost_per_unit": "custo por unidade",
+    "critical_health": "Saúde crítica", "cycles_per_day": "ciclos por dia", "daily_need": "necessidade por dia", "days": "dias", "decay_per_cycle": "perda por ciclo", "deficit_annualized": "déficit em um ano",
+    "deficit_ceiling": "teto de déficit", "deposits": "depósitos naturais", "diminishing_returns": "quanto maior, mais devagar cresce", "diminishing_returns_skill": "quanto maior a skill, mais devagar cresce",
+    "distance": "distância", "distributable_base": "começa em zero", "due": "valor devido", "effect": "efeito", "employees_over_capacity": "funcionários além da capacidade", "engineer_works_today": "Engenheiros que trabalharam hoje",
+    "engineering_bonus": "bônus de Engenheiro", "engineering_bonus_base": "sem Engenheiro", "food_nutrition": "Nutrição do alimento", "founding_cost": "custo de fundação", "gain_per_work": "ganho por Trabalhar",
+    "gross_balance": "saldo total", "land_days": "terreno, em dias de salário", "lawyer_reduction_today": "Advogados que trabalharam hoje", "leisure_change": "Lazer", "limited_margin": "margem limitada",
+    "mail_fee_min": "taxa mínima do correio", "mail_fee_rate": "taxa do correio", "market_reference": "referência de mercado", "materials_snapshot": "materiais", "median_of_city_deals": "mediana dos negócios da cidade",
+    "median_of_neighborhood_deals": "mediana dos negócios do bairro", "median_of": "mediana dos negócios", "minimum_wage_day": "salário mínimo do dia", "minutes_per_unit": "minutos por unidade de distância", "modifier": "modificador",
+    "modifier_max": "limite do modificador", "modifier_min": "limite do modificador", "neighborhood_residences": "moradias do bairro", "neutral": "sem bônus nem perda", "neutral_multiplier": "sem bônus nem perda",
+    "new_commitment_360": "novo compromisso em um ano", "new_hire": "novo contratado", "no_curve": "skill ainda não muda a produção", "no_negative": "nunca menos que zero", "nutrition_max": "Nutrição máxima",
+    "nutrition_room": "quanto falta para a Nutrição encher", "open_obligations": "dívidas em aberto", "operating_expenses": "gastos da operação", "operating_revenue": "receitas da operação", "payroll_base": "começa em zero",
+    "payroll_reserve": "reserva de dias de folha", "penalty": "perda por", "position": "salário do dia", "previous_distributions": "lucros já distribuídos", "production_change_fee_rate": "taxa de troca de produção",
+    "production_curve": "efeito da skill", "production_quality": "qualidade da produção", "progress_base_per_work": "avanço-base por Trabalhar", "qol_base": "QoL de base", "qol_base_effective": "QoL de base",
+    "qol_delta": "diferença de QoL", "qol_modifier": "efeito da QoL", "quality_per_material": "qualidade por material", "rate_to": "taxa até a próxima estrela", "receivables": "a receber", "recovery_multiplier": "ritmo da recuperação",
+    "reference_value": "valor de referência", "regen_base": "recuperação-base", "regen_floor": "recuperação mínima", "regional_recovery": "recuperação da região", "reserved": "reservado", "risk": "risco", "risk_floor": "risco mínimo",
+    "room_T": "teto do dia", "round": "arredondamento", "round_up": "arredonda para cima", "round_up_to_whole_unit": "arredonda para a unidade inteira", "salary_multiplier": "multiplicador salarial",
+    "sales_capacity_produced_today": "atendimentos criados hoje", "sales_capacity_used_today": "atendimentos já usados hoje", "school_quality": "qualidade da escola", "sensitivity": "sensibilidade", "skill_effect": "efeito da skill",
+    "skill_level": "nível da skill", "skill_level_bonus": "bônus do nível da skill", "skill_production": "skill de quem trabalha", "sobra_S": "limite pela skill", "sobra_T": "teto da lei", "specialization": "especialização",
+    "specialization_effect": "efeito da especialização", "specialization_production": "especialização de quem trabalha", "star_cap": "limite da estrela", "stars_materials_limit": "limite da estrela", "stock_capacity": "capacidade da estrela",
+    "structural": "moradia e estrutura", "subsistence_level": "subsistência", "teacher_bonus": "bônus dos professores", "undistributed_profit": "lucro ainda não distribuído", "units_per_nutrition_point": "unidades por ponto de Nutrição",
+    "units_per_work_base": "unidades-base por Trabalhar", "wage_days": "dias de salário", "nutrition": "fome",
+}
+COMPANY_TYPES = {"matrix": "Matriz", "industrial": "Indústria", "retail": "Varejo", "construction": "Construtora", "services": "Serviços", "financial": "Financeira"}
+OFFICES = {"president": "Presidente", "governor": "Governador", "mayor": "Prefeito", "deputy": "Deputado"}
+RANKS = {"soldier": "Militar", "captain": "Capitão", "general": "General", "marshal": "Marechal"}
+CONTRACT_TYPES = {"supply": "Fornecimento", "loan": "Empréstimo", "rent": "Aluguel", "government": "Fornecimento ao governo", "military": "Requisição militar"}
+FREQUENCIES = {"once": "uma vez", "daily": "todo dia", "weekly": "toda semana", "monthly": "todo mês"}
+# Situação de empresas, contratos, eleições e propostas de lei
+STATUS = {"operating": "em operação", "liquidating": "falida, em liquidação", "archived": "encerrada", "proposed": "aguardando aceite", "cancelled": "cancelado", "active": "em vigor", "defaulted": "inadimplente",
+          "closed": "concluído", "broken": "quebrado", "registration": "inscrições abertas", "voting": "em votação", "concluded": "concluída", "no_candidates": "sem candidatos", "tied": "empatada",
+          "discussion": "em discussão", "sanction": "aguardando sanção", "vetoed": "vetada", "override_voting": "votação do veto", "awaiting_force": "aprovada, aguardando vigor"}
+
+
+def law_value(kind: str, value: Any) -> str:
+    """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite", nunca zero."""
+    if value is None:
+        return "sem limite"
+    if kind == "cents":
+        return "R$ " + f"{int(value) / 100:,.2f}".translate(str.maketrans(",.", ".,"))
+    number = f"{value}".replace(".", ",")
+    return {"percent": f"{number}%", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
+
+
+CARGOS = {"owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}
+
+
+def factor(key: str) -> str:
+    """Nome de um fator. Chaves compostas (`position:12:worker`, `penalty:nutrition`) mostram a parte que o jogador reconhece."""
+    head, *rest = key.split(":")
+    name = FACTORS.get(head) or next((FACTORS[k] for k in ("rate_to", "median_of") if head.startswith(k)), None) or head.replace("_", " ")
+    if not rest:
+        return name
+    return f"{name}: {CARGOS.get(rest[-1]) or FACTORS.get(rest[-1]) or rest[-1].replace('_', ' ')}"
+
+
 # Números que ajudam a entender a recusa: (chaves do detalhe, texto). Centavos viram reais.
 NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling",), "máximo"), (("min", "minimum", "min_bid_cents"), "mínimo"), (("allowance",), "permitido por dia"))
 

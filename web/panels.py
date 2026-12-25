@@ -8,8 +8,9 @@ from typing import Any, Callable, Dict, List
 from django.db.models import Q
 
 from budget import fiscal
+from catalog.models import Product
 from budget.constants import Level
-from companies import finance, jobs, stock
+from companies import finance, jobs, production, stock
 from companies.constants import PositionStatus
 from companies.models import Position
 from contracts import services as contracts
@@ -36,19 +37,17 @@ from schools.quality import quality_of
 from procurement import services as procurement
 from schools import staff as school_staff, university
 from schools.services import current_enrollment
-from skills.services import get_skill_snapshot
+from skills.services import get_levels, get_skill_snapshot, salary_cap_for
 from works import services as works
 
+from .details import contract_terms
+from .explain import explained, number as _n
 from .fields import my_companies, party_name, player_name, reais
+from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, FREQUENCIES, OFFICES, RANKS, STATUS, law_value
 
 
 def _pct(x) -> str:
     return f"{float(x):.0f}%"
-
-
-def _explained(ex) -> Dict[str, Any]:
-    """`20`: o valor e a conta que o formou."""
-    return {"valor": _n(ex.value), "como se chega a ele": [{"fator": s.key.replace("_", " "), "conta": CALC[s.kind.value], "quanto": _n(s.amount), "resultado": _n(s.result)} for s in ex.steps]}
 
 
 def state(p: int) -> Dict[str, Any]:
@@ -92,7 +91,7 @@ JOB_EVENTS = {"hired": "Contratado", "resigned": "Pediu demissão", "dismissed":
 def _career(p: int) -> List[Dict[str, Any]]:
     from companies.models import PositionEvent
     rows = PositionEvent.objects.select_related("position__company").filter(subject=p, kind__in=JOB_EVENTS).order_by("-id")[:30]
-    return [{"quando": describe(e.at), "o quê": JOB_EVENTS[e.kind], "empresa": e.position.company.name, "cargo": e.position.kind} for e in rows]
+    return [{"quando": describe(e.at), "o quê": JOB_EVENTS[e.kind], "empresa": e.position.company.name, "cargo": CARGOS[e.position.kind]} for e in rows]
 
 
 _FINANCE = {"regular": "em dia", "default": "inadimplente", "insolvent": "insolvente", "recovery": "em recuperação", "bankruptcy_due": "à beira da falência"}
@@ -103,10 +102,10 @@ def home(p: int) -> Dict[str, Any]:
     skills = get_skill_snapshot(p)
     member, soldier = military.membership_of(p), military.soldier_of(p)
     return {"Skills": _skills(skills), "Situação": {
-        "Trabalho": f"{job.kind} em {job.company.name}" if job else "Sem emprego", "Escola": enrolled.school.name if enrolled else "Sem matrícula",
-        "Residência": _residence(p), "Contratos em vigor": len([c for c in _contracts(p) if c["situação"] == "active"]),
-        "Cargo político": mandate.office if mandate else "Nenhum", "Exército": soldier.rank if soldier else "Não alistado", "Milícia": member.militia.name if member else "Nenhuma"},
-        "Notícias": [n["text"] if "text" in n else n.get("title") for n in history.feed(limit=5).get("items", [])]}
+        "Trabalho": f"{CARGOS[job.kind]} em {job.company.name}" if job else "Sem emprego", "Escola": enrolled.school.name if enrolled else "Sem matrícula",
+        "Residência": _residence(p), "Contratos em vigor": len([c for c in _contracts(p) if c["situação"] == STATUS["active"]]),
+        "Cargo político": OFFICES[mandate.office] if mandate else "Nenhum", "Exército": RANKS[soldier.rank] if soldier else "Não alistado", "Milícia": member.militia.name if member else "Nenhuma"},
+        "Notícias": [_news(n)["notícia"] for n in history.feed(limit=5)["items"]]}
 
 
 def _residence(p: int) -> str:
@@ -118,13 +117,6 @@ def _residence(p: int) -> str:
     return f"Lote {row.unit.building.lot_id}, unidade {row.unit.index} · {place.name}, {place.city.name}"
 
 
-def _n(x) -> str:
-    return f"{float(x):.2f}".replace(".", ",")
-
-
-CALC = {"base": "parte de", "add": "soma", "multiply": "multiplica por", "floor": "mínimo de", "cap": "máximo de"}
-
-
 SKILL_NAMES = {"intelligence": "Inteligência", "physical": "Físico", "charisma": "Carisma"}
 
 
@@ -134,18 +126,25 @@ def _skills(snapshot) -> Dict[str, str]:
     return {names.get(getattr(k, "value", k), str(k)): _n(v) for k, v in levels.items()}
 
 
+def _skill_effects(p: int) -> Dict[str, Any]:
+    """Produção e teto de salário por dia de cada skill, com a conta (01 §1.6-1.7; 20)."""
+    reads = lambda v: reais(int(float(v) * 100))                                                                                # noqa: E731 - o teto das skills é calculado em reais
+    return {SKILL_NAMES[s.value]: {"produção em um cargo desta skill": explained(production.skill_factor(level)), "salário máximo por dia": explained(salary_cap_for(p, s), reads)}
+            for s, level in get_levels(p).items()}
+
+
 FEEDING = {"waiting": "à espera", "fed": "servida pelo hospital", "not_needed": "não precisou", "unserved": "não foi servida"}
 
 
 def character(p: int) -> Dict[str, Any]:
     snap, worth = players.get_snapshot(p), net_worth_of(p)
-    return {"QoL atual": _explained(snap.qol_current), "Saúde por ciclo": _explained(snap.health_change_per_cycle), "Skills": _skills(get_skill_snapshot(p)), "Histórico profissional": _career(p),
+    return {"QoL atual": explained(snap.qol_current), "Saúde por ciclo": explained(snap.health_change_per_cycle), "Skills": _skills(get_skill_snapshot(p)), "O que suas skills rendem": _skill_effects(p), "Histórico profissional": _career(p),
             "Patrimônio": None if worth is None else {"Líquido": reais(worth["value"]), "Saldo": reais(worth["balance"]), "A receber": reais(worth["receivables"]), "A pagar": reais(worth["obligations_open"])}}
 
 
 def day(p: int) -> Dict[str, Any]:
     snap = players.get_snapshot(p)
-    return {"Energia por ciclo": _explained(snap.energy_regen_per_cycle), "Burnout": _pct(snap.burnout),
+    return {"Energia por ciclo": explained(snap.energy_regen_per_cycle), "Burnout": _pct(snap.burnout),
             "Internações": [{"entrada": describe(s["admitted_at"]), "alta": describe(s["until"]), "causa": "desnutrição" if s["malnutrition"] else "outra",
                              "alimentação": FEEDING.get(s["feeding"], s["feeding"]), "você pagou": reais(s["patient_paid_cents"])} for s in hospital.view(p)]}
 
@@ -159,8 +158,8 @@ def items(p: int) -> Dict[str, Any]:
 
 def career(p: int) -> Dict[str, Any]:
     job = jobs.current_job(p)
-    return {"Emprego atual": {"cargo": job.kind, "empresa": job.company.name, "salário por Trabalhar": reais(job.salary)} if job else "Sem emprego",
-            "Mural de vagas": [{"empresa": r["company_name"], "tipo": r["company_type"], "estrelas": r["stars"], "cargo": r["kind"], "salário": reais(r["salary"]),
+    return {"Emprego atual": {"cargo": CARGOS[job.kind], "empresa": job.company.name, "salário por Trabalhar": reais(job.salary)} if job else "Sem emprego",
+            "Mural de vagas": [{"empresa": r["company_name"], "tipo": COMPANY_TYPES[r["company_type"]], "estrelas": r["stars"], "cargo": CARGOS[r["kind"]], "salário": reais(r["salary"]),
                                 "requisitos": r["requirements"] or "—", "você atende": "sim" if r["requirements_met"] else "não"} for r in jobs.mural(p)[:100]]}
 
 
@@ -184,15 +183,19 @@ def firms(p: int) -> Dict[str, Any]:
     for c in my_companies(p):
         staff = Position.objects.filter(company=c, status=PositionStatus.FILLED.value).select_related("holder__user")
         account = ledger.get_or_create_account(ledger.AccountKind.COMPANY, c.pk)
-        out[c.name] = {"tipo": c.type, "estrelas": c.stars, "situação": _FINANCE[finance.state_of(c.pk).value], "caixa": reais(ledger.available_of(account.pk)),
-                       "dívidas vencidas": reais(ledger.pending_total(account.pk)), "equipe": [{"nome": s.holder.user.username, "cargo": s.kind, "salário": reais(s.salary)} for s in staff],
+        out[c.name] = {"tipo": COMPANY_TYPES[c.type], "estrelas": c.stars, "situação": _FINANCE[finance.state_of(c.pk).value], "caixa": reais(ledger.available_of(account.pk)),
+                       "dívidas vencidas": reais(ledger.pending_total(account.pk)), "equipe": [{"nome": s.holder.user.username, "cargo": CARGOS[s.kind], "salário": reais(s.salary)} for s in staff],
                        "estoque": [{"produto": r["name"], "quantidade": r["quantity"]} for r in stock.stock_of(c.pk)]}
     out["Leilões de empresas falidas"] = [{"ativo": r.get("product") or "terreno", "lance mínimo": reais(r["min_bid_cents"])} for r in insolvency.open_lots(20)]
     return out
 
 
 def market(p: int) -> Dict[str, Any]:
-    return {"Visão geral": stats.market_overview(game_clock.now())}
+    view = stats.market_overview(game_clock.now())
+    names = dict(Product.objects.values_list("key", "name"))
+    moved = lambda rows: [{"produto": names[r["product"]], "variação": f"{float(r['trend_pct']):+.1f}%".replace(".", ",")} for r in rows] or "Ainda não há dados suficientes"      # noqa: E731
+    return {"Maiores altas": moved(view["risers"]), "Maiores quedas": moved(view["fallers"]),
+            "Mais vendidos em 24 horas": [{"produto": names[r["product"]], "unidades": r["volume"], "valor": reais(r["value_cents"])} for r in view["top_volume"]] or "Nenhuma venda"}
 
 
 def estate(p: int) -> Dict[str, Any]:
@@ -208,9 +211,10 @@ def geography(p: int) -> Dict[str, Any]:
 def politics_panel(p: int) -> Dict[str, Any]:
     office = lambda o, t=0: (lambda h: player_name(h) if h else "vago")(politics.holder(o, t))                                  # noqa: E731
     return {"Presidente": office(Office.PRESIDENT), "Governadores": {s.name: office(Office.GOVERNOR, s.pk) for s in State.objects.order_by("name")},
-            "Prefeitos": {c.name: office(Office.MAYOR, c.pk) for c in City.objects.order_by("name")}, "Eleições abertas": politics_services.open_elections(),
-            "Leis em vigor": [{"lei": s.name, "valores": {x.name: laws.value(s.key, x.name) for x in s.params}} for s in laws_catalog.all_laws()],
-            "Propostas em andamento": [{"nº": x.pk, "lei": x.law_key, "novos valores": x.params, "autor": player_name(x.author_id), "situação": x.status}
+            "Prefeitos": {c.name: office(Office.MAYOR, c.pk) for c in City.objects.order_by("name")}, "Eleições abertas": [{"nº": e["election"], "cargo": OFFICES[e["office"]], "situação": STATUS[e["status"]], "vagas": e["seats"], "inscrições até": describe(e["registration_ends_at"]),
+                                  "votação até": describe(e["voting_ends_at"])} for e in politics_services.open_elections()],
+            "Leis em vigor": [{"lei": s.name, "valor": [law_value(x.name, laws.value(s.key, x.name)) for x in s.params]} for s in laws_catalog.all_laws()],
+            "Propostas em andamento": [{"nº": x.pk, "lei": laws_catalog.get(x.law_key).name, "novo valor": [law_value(k, v) for k, v in x.params.items()], "autor": player_name(x.author_id), "situação": STATUS.get(x.status, x.status)}
                                        for x in Proposal.objects.exclude(status__in=("enacted", "rejected", "withdrawn", "veto_sustained")).order_by("-pk")[:50]]}
 
 
@@ -237,12 +241,18 @@ def government(p: int) -> Dict[str, Any]:
                                              "vencedor ligado ao governante": {None: "—", True: "sim", False: "não"}[a["winner_linked"]]} for a in public_land.listing(50)]}
 
 
+def _militia(pk: int, p: int) -> Dict[str, Any]:
+    v = military.public_view(pk, p)
+    return {"nome": v["name"], "membros": v["members"], "dormente": "sim" if v["dormant"] else "não", "composição secreta": "sim" if v["anonymous"] else "não",
+            "líder": "secreto" if v["composition_hidden"] else player_name(v["leader"]) if v["leader"] else "nenhum"}
+
+
 def army(p: int) -> Dict[str, Any]:
     from military.models import Barracks
     s, m = military.soldier_of(p), military.membership_of(p)
-    return {"Meu serviço": {"patente": s.rank, "quartel": s.barracks.city.name, "mobilização": military.operationally_eligible(s)["checks"]} if s else "Não alistado",
+    return {"Meu serviço": {"patente": RANKS[s.rank], "quartel": s.barracks.city.name, "pode ser mobilizado": "sim" if military.operationally_eligible(s)["eligible"] else "não: precisa de 30 dias de serviço e não estar internado"} if s else "Não alistado",
             "Quartéis": [{"cidade": b.city.name, "vagas": b.vacancies} for b in Barracks.objects.select_related("city")],
-            "Minha milícia": {**military.public_view(m.militia_id, p), "banco": reais(ledger.available_of(military.bank_of(m.militia_id).pk))} if m else "Nenhuma",
+            "Minha milícia": {**_militia(m.militia_id, p), "banco": reais(ledger.available_of(military.bank_of(m.militia_id).pk))} if m else "Nenhuma",
             "Milícias": [{"nome": v["name"], "membros": v["members"], "dormente": "sim" if v["dormant"] else "não"} for v in (military.public_view(x) for x in Militia.objects.values_list("pk", flat=True)[:100])]}
 
 
@@ -251,16 +261,20 @@ def _contracts(p: int) -> List[Dict[str, Any]]:
     for c in my_companies(p):
         ids |= set(contracts.contracts_of(PartyKind.COMPANY, c.pk))
     from contracts.models import Contract
-    return [{"nº": c.pk, "tipo": c.type, "entre": f"{party_name(c.party_a_kind, c.party_a_id)} e {party_name(c.party_b_kind, c.party_b_id)}", "termos": c.terms, "frequência": c.frequency,
-             "situação": c.status} for c in Contract.objects.filter(pk__in=ids).order_by("-pk")[:100]]
+    return [{"nº": c.pk, "tipo": CONTRACT_TYPES.get(c.type, c.type), "entre": f"{party_name(c.party_a_kind, c.party_a_id)} e {party_name(c.party_b_kind, c.party_b_id)}", "termos": contract_terms(c), "frequência": FREQUENCIES[c.frequency],
+             "situação": STATUS.get(c.status, c.status)} for c in Contract.objects.filter(pk__in=ids).order_by("-pk")[:100]]
 
 
 def contracts_panel(p: int) -> Dict[str, Any]:
     return {"Meus contratos": _contracts(p)}
 
 
+def _news(n: Dict[str, Any]) -> Dict[str, str]:
+    return {"quando": describe(n["at"]), "assunto": n["category_label"], "notícia": n["headline"], "detalhe": n["body"]}
+
+
 def news(p: int) -> Dict[str, Any]:
-    return {"Últimas notícias": history.feed(limit=50).get("items", []), "Marcos do mundo": history.milestones()}
+    return {"Últimas notícias": [_news(n) for n in history.feed(limit=50)["items"]], "Marcos do mundo": [_news(n) for n in history.milestones()]}
 
 
 def help_panel(p: int) -> Dict[str, Any]:

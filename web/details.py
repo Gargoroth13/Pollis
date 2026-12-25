@@ -18,7 +18,7 @@ from budget.govs import account_of, gov_of
 from budget.models import GovernmentDecision
 from catalog import services as catalog
 from catalog.models import Product
-from companies import finance, production
+from companies import capacity, finance, production, profit, stock
 from companies.constants import PositionStatus
 from companies.models import Company, CompanyUpgrade, Position, ProfitDistribution, StockItem, StockMovement
 from companies.services import company_account, owner_of
@@ -42,13 +42,10 @@ from schools.models import School
 
 from core import charts
 from .fields import party_name, player_name, reais
-from .texts import NATURES
+from .explain import explained, money as show_money
+from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, NATURES, OFFICES, STATUS
 
 PAGE, DAYS = 50, 30
-OFFICES = {"president": "Presidente", "governor": "Governador", "mayor": "Prefeito", "deputy": "Deputado"}
-COMPANY_TYPES = {"matrix": "Matriz", "industrial": "Indústria", "retail": "Varejo", "construction": "Construtora", "services": "Serviços", "financial": "Financeira"}
-STATUS = {"operating": "em operação", "liquidating": "falida, em liquidação", "archived": "encerrada", "proposed": "aguardando aceite", "cancelled": "cancelado", "active": "em vigor", "defaulted": "inadimplente",
-          "closed": "concluído", "broken": "quebrado"}
 Page = Dict[str, Any]
 
 
@@ -130,7 +127,7 @@ def company(p: int, pk: int, page: int) -> Optional[Page]:
     blocks: Dict[str, Any] = {
         "Visão geral": {"tipo": COMPANY_TYPES.get(c.type, c.type), "estrelas": "★" * c.stars, "situação": STATUS.get(c.status, c.status), "Dono": player_name(owner) if owner else "—",
                         "produto atual": line_.product.name if line_ is not None and line_.product_id else "—", "fundada em": describe(c.founded_at)},
-        "Vagas abertas": [{"cargo": v.kind, "salário por Trabalhar": reais(v.salary)} for v in Position.objects.filter(company=c, status=PositionStatus.OPEN.value).order_by("pk")[:50]],
+        "Vagas abertas": [{"cargo": CARGOS[v.kind], "salário por Trabalhar": reais(v.salary)} for v in Position.objects.filter(company=c, status=PositionStatus.OPEN.value).order_by("pk")[:50]],
         "Ofertas no Mercado": [{"produto": o.product.name, "restam": o.remaining, "preço": reais(o.unit_price_cents)} for o in Offer.objects.select_related("product").filter(company=c, status="open").order_by("pk")[:50]],
         "Melhorias": [{"estrela": u.stars, "custo": reais(u.cost), "quando": describe(u.at)} for u in CompanyUpgrade.objects.filter(company_id=pk).order_by("stars")]}
     if failed is not None:
@@ -145,7 +142,8 @@ def company(p: int, pk: int, page: int) -> Optional[Page]:
             s=Sum("gross"))["s"] or 0)},
         "Dívidas (só você vê)": _debts(account.pk),
         "Estoque (só você vê)": _stock(pk),
-        "Funcionários (só você vê)": [{"cargo": v.kind, "quem": player_name(v.holder_id), "salário por Trabalhar": reais(v.salary)} for v in Position.objects.filter(company=c, status=PositionStatus.FILLED.value).order_by("pk")]})
+        "Funcionários (só você vê)": [{"cargo": CARGOS[v.kind], "quem": player_name(v.holder_id), "salário por Trabalhar": reais(v.salary)} for v in Position.objects.filter(company=c, status=PositionStatus.FILLED.value).order_by("pk")]})
+    blocks["As contas da empresa (só você vê)"] = _accounts_of(c, now)
     out["charts"] = [_cash_chart(account.pk), _production_chart(pk, now)]
     out["statement"] = statement(account.pk, page)
     out["links"] += [_link(f"Contrato #{n}", "contract", n) for n in Contract.objects.filter(Q(party_a_kind="company", party_a_id=pk) | Q(party_b_kind="company", party_b_id=pk)).order_by("-pk").values_list("pk", flat=True)[:10]]
@@ -157,6 +155,18 @@ FINANCE = {"regular": "em dia", "default": "inadimplente", "insolvent": "insolve
 
 def _stock(pk: int) -> List[Dict[str, Any]]:
     return [{"produto": i.product.name, "quantidade": i.quantity} for i in StockItem.objects.select_related("product").filter(company_id=pk, quantity__gt=0).order_by("product__name")]
+
+
+def _accounts_of(c: Company, now: int) -> Dict[str, Any]:
+    """Como a empresa chega a cada número (20): as mesmas contas que o jogo usa para decidir."""
+    last = StockMovement.objects.filter(company_id=c.pk, operation="production", explained__has_key="per_work").order_by("-pk").first()
+    return {"Lucro que você pode distribuir": explained(profit.distributable(c.pk, now), show_money), "Folha de um dia, no máximo": explained(finance.potential_payroll(c.pk, at=now), show_money),
+            "Eficiência administrativa": explained(capacity.efficiency_of(c.pk, now)), "Estoque": f"{_units(stock.used_of(c.pk))} de {_units(float(stock.capacity_of(c.stars).value))} unidades",
+            "Último trabalho de produção": "Nenhum" if last is None else {"quando": describe(last.at), "saíram": f"{last.delta} un.", "unidades por Trabalhar": explained(last.explained["per_work"]),
+                                                                       "limitado por": [LIMITS.get(x, x) for x in last.explained["limited_by"]] or "nada"}}
+
+
+LIMITS = {"MISSING_INPUTS": "falta de insumo", "STOCK_FULL": "estoque cheio"}
 
 
 def _production_chart(pk: int, now: int) -> Dict[str, Any]:
@@ -254,7 +264,6 @@ DECISIONS = {"transfer": "Repasse", "plan_confirmed": "Plano orçamentário conf
 EVENTS = {"created": "Proposta", "accepted": "Aceite", "declined": "Recusa", "withdrawn": "Retirada", "activated": "Entrou em vigor", "disbursed": "Dinheiro entregue", "executed": "Cumprido", "failed": "Não cumprido",
           "default_entered": "Inadimplência", "default_cured": "Regularizado", "obligation_settled": "Dívida quitada", "penalty_applied": "Multa", "break_requested": "Pedido de quebra",
           "remaining_cancelled": "Restante cancelado", "closed": "Concluído", "broken": "Quebrado", "party_changed": "Troca de parte"}
-CONTRACT_TYPES = {"supply": "Fornecimento", "loan": "Empréstimo", "rent": "Aluguel", "government": "Fornecimento ao governo", "military": "Requisição militar"}
 
 
 def may_see_contract(p: int, c: Contract) -> bool:
@@ -262,17 +271,21 @@ def may_see_contract(p: int, c: Contract) -> bool:
     return any(kind == PartyKind.GOVERNMENT.value or (kind == "player" and pk == p) or (kind == "company" and owner_of(pk) == p) for kind, pk in parties)
 
 
+def contract_terms(c: Contract) -> Dict[str, Any]:
+    t: Dict[str, Any] = {"product": lambda v: ("produto", catalog.get_product(v).name), "quantity": lambda v: ("quantidade por entrega", v), "unit_price_cents": lambda v: ("preço por unidade", reais(v)),
+         "principal_cents": lambda v: ("valor emprestado", reais(v)), "interest_rate": lambda v: ("juros totais", f"{float(v) * 100:.1f}%".replace(".", ",")), "installments": lambda v: ("parcelas", v),
+         "interest_total_cents": lambda v: ("juros em reais", reais(v)), "amount_cents": lambda v: ("aluguel", reais(v)), "term_days": lambda v: ("prazo em dias", v)}
+    return dict(t[k](v) for k, v in c.terms.items() if k in t)
+
+
 def contract(p: int, pk: int) -> Optional[Page]:
     """None também para quem não pode ver: a página não confirma que o contrato existe."""
     c = Contract.objects.filter(pk=pk).first()
     if c is None or not may_see_contract(p, c):
         return None
-    t = {"product": lambda v: ("produto", catalog.get_product(v).name), "quantity": lambda v: ("quantidade por entrega", v), "unit_price_cents": lambda v: ("preço por unidade", reais(v)),
-         "principal_cents": lambda v: ("valor emprestado", reais(v)), "interest_rate": lambda v: ("juros totais", f"{float(v) * 100:.1f}%".replace(".", ",")), "installments": lambda v: ("parcelas", v),
-         "interest_total_cents": lambda v: ("juros em reais", reais(v)), "amount_cents": lambda v: ("aluguel", reais(v)), "term_days": lambda v: ("prazo em dias", v)}
     return {"title": f"Contrato #{c.pk}", "subtitle": f"{CONTRACT_TYPES.get(c.type, c.type)}, {STATUS.get(c.status, c.status)}", "blocks": {
         "Partes": {"de um lado": party_name(c.party_a_kind, c.party_a_id), "do outro": party_name(c.party_b_kind, c.party_b_id)},
-        "Condições": {**dict(t[k](v) for k, v in c.terms.items() if k in t), "vezes": c.occurrences, "multa": reais(c.penalty_cents), "falhas seguidas que quebram o contrato": c.max_failures or "não definido"},
+        "Condições": {**contract_terms(c), "vezes": c.occurrences, "multa": reais(c.penalty_cents), "falhas seguidas que quebram o contrato": c.max_failures or "não definido"},
         "Execução": {"cumpridas": c.next_sequence - c.failures, "não cumpridas": c.failures, "faltam": c.occurrences - c.next_sequence},
         "Histórico": [{"quando": describe(e.at), "o quê": EVENTS.get(e.kind, e.kind)} for e in c.events.order_by("seq")[:200]]}, "charts": [],
         "links": [_party_link(c.party_a_kind, c.party_a_id), _party_link(c.party_b_kind, c.party_b_id)]}

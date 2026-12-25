@@ -21,6 +21,7 @@ from companies.constants import CompanyStatus, CompanyType, PositionKind, Positi
 from companies.models import Application, Company, Position, StockItem
 from contracts.models import Contract
 from core import clock as game_clock
+from geography.constants import LABELS, Category
 from geography.models import City, Lot, State
 from insolvency import services as insolvency
 from inventory import basket
@@ -39,6 +40,8 @@ from procurement.params import BUYS
 from schools import staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
+
+from .texts import CARGOS, OFFICES, RANKS, law_value
 
 Option = Tuple[Any, str]
 MAX_OPTIONS = 300
@@ -126,7 +129,7 @@ def _lots(p):
     places = [(s.lot_id, f"{SEAT_NAMES[s.level]} · {s.lot.neighborhood.city.name} · {s.lot.neighborhood.name} · lote {s.lot_id}")
               for s in GovernmentSeat.objects.select_related("lot__neighborhood__city").order_by("level", "territory")]          # as sedes primeiro: é aonde se vai para se candidatar
     taken = {pk for pk, _ in places}
-    return places + [(x.pk, f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk} ({x.category})") for x in rows.exclude(pk__in=taken)[:MAX_OPTIONS]]
+    return places + [(x.pk, f"{x.neighborhood.city.name} · {x.neighborhood.name} · lote {x.pk} ({LABELS[Category(x.category)]})") for x in rows.exclude(pk__in=taken)[:MAX_OPTIONS]]
 
 
 def _my_items(p, **flt):
@@ -145,12 +148,12 @@ def _positions(status, owner=False):
     def read(p):
         rows = Position.objects.filter(company__in=my_companies(p), status=status).select_related("company", "holder__user")
         rows = rows if owner else rows.exclude(kind=PositionKind.OWNER.value)
-        return [(x.pk, f"{x.company.name} · {x.kind} · {reais(x.salary)}" + (f" · {x.holder.user.username}" if x.holder_id else "")) for x in rows]
+        return [(x.pk, f"{x.company.name} · {CARGOS[x.kind]} · {reais(x.salary)}" + (f" · {x.holder.user.username}" if x.holder_id else "")) for x in rows]
     return read
 
 
 def _mural(p):
-    return [(r["position"], f"{r['company_name'] if 'company_name' in r else party_name('company', r['company'])} · {r['kind']} · {reais(r['salary_cents'] if 'salary_cents' in r else r['salary'])}")
+    return [(r["position"], f"{r['company_name'] if 'company_name' in r else party_name('company', r['company'])} · {CARGOS[r['kind']]} · {reais(r['salary_cents'] if 'salary_cents' in r else r['salary'])}")
             for r in jobs.mural(p, open_to_me=True, by_salary=True)]
 
 
@@ -159,7 +162,7 @@ def _applications(p):
 
 
 def _my_applications(p):
-    return [(a.pk, f"{a.position.company.name} · {a.position.kind}") for a in Application.objects.filter(applicant_id=p, status="pending").select_related("position__company")]
+    return [(a.pk, f"{a.position.company.name} · {CARGOS[a.position.kind]}") for a in Application.objects.filter(applicant_id=p, status="pending").select_related("position__company")]
 
 
 def _products(p):
@@ -258,18 +261,27 @@ def _schools(p):
     return [] if here is None else list(School.objects.filter(neighborhood_id=here.school.neighborhood_id).exclude(pk=here.school_id).values_list("pk", "name"))
 
 
+def _seat(e) -> str:
+    """Cargo e lugar de uma eleição."""
+    if e.office == "governor":
+        return f"Governador · {State.objects.filter(pk=e.territory).values_list('name', flat=True).first()}"
+    if e.office == "mayor":
+        return f"Prefeito · {City.objects.filter(pk=e.territory).values_list('name', flat=True).first()}"
+    return OFFICES[e.office]
+
+
 def _elections(status):
-    return lambda p: [(e.pk, f"{e.office} · território {e.territory}") for e in Election.objects.filter(status=status).order_by("office", "territory")]
+    return lambda p: [(e.pk, _seat(e)) for e in Election.objects.filter(status=status).order_by("office", "territory")]
 
 
 def _candidates(p):
-    return [(c.player_id, f"{c.player.user.username} ({c.election.office} · {c.election.territory})")
+    return [(c.player_id, f"{c.player.user.username} ({_seat(c.election)})")
             for c in Candidacy.objects.filter(election__status="voting").select_related("player__user", "election")]
 
 
 def _law_changes(p):
     """Um parâmetro por vez, mostrando o valor em vigor; os outros parâmetros da mesma lei seguem como estão."""
-    return [({"law": s.key, "param": x.name}, f"{s.name}" + (f" · {x.name}" if len(s.params) > 1 else "") + f" (em vigor: {'sem limite' if laws.value(s.key, x.name) is None else laws.value(s.key, x.name)})")
+    return [({"law": s.key, "param": x.name}, f"{s.name} (em vigor: {law_value(x.name, laws.value(s.key, x.name))})")
             for s in laws_catalog.all_laws() for x in s.params]
 
 
@@ -369,7 +381,7 @@ def _barracks(p):
 
 
 def _soldiers(p):
-    return [(s.player_id, f"{s.player.user.username} ({s.rank})") for s in Soldier.objects.filter(ended_at__isnull=True).select_related("player__user")[:MAX_OPTIONS]]
+    return [(s.player_id, f"{s.player.user.username} ({RANKS[s.rank]})") for s in Soldier.objects.filter(ended_at__isnull=True).select_related("player__user")[:MAX_OPTIONS]]
 
 
 def _militias(p):

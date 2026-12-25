@@ -33,3 +33,21 @@ Um Bot só é avaliado quando vencido, no máximo UMA ação por avaliação, pe
 avaliado; o `wake` só antecipa; a política recebe somente observação, máscara e gerador aleatório; o reward nunca existe antes da ação; exceções da política e da execução viram registros
 (`POLICY_EXCEPTION`, `EXCEPTION`), nunca são engolidas; criar Bot não cria dinheiro; a mesma seed global reproduz os perfis, as seeds e os primeiros agendamentos.
 Concorrência (PG-only, `CROSS_ROW`): dois trabalhadores no mesmo Bot geram uma única avaliação; passadas simultâneas do controlador não duplicam criações.
+
+## 4. Agente: o que mudou depois dos primeiros ensaios válidos (2026-12-24)
+
+Escolhas **técnicas** do agente de teste (21 §21.31, §21.59). Não mudam regra do jogo, não dão ação exclusiva nem informação que o jogador humano não veja. Todas se trocam num ensaio com `--agent` ou no código indicado, e o relatório do ensaio registra as que valeram.
+
+| Achado no ensaio | Causa | Correção | Onde |
+|---|---|---|---|
+| Todos hospitalizados com comida à venda e dinheiro na conta | Desconto 0,9: a hospitalização, 50 ou mais decisões adiante, valia 0,5% do reward | Desconto 0,98 | `tuning.discount` |
+| Estudar valia mais do que a fome custava | Peso de sobrevivência baixo em quase toda personalidade | Peso 1,5 somado a todas | `tuning.survival` |
+| Primeiros dias perdidos até "descobrir" que comer resolve | Modelo novo não sabe nada | Heurística da fome: ponto de partida, que o aprendizado pode vencer | `tuning.hunger` |
+| O Bot não aprendia a comprar comida | O alvo da compra só trazia o número da oferta | O modelo vê o produto do anúncio, público no Mercado | `bots/visible.py` |
+| Toda ação já usada parecia pior do que uma nunca tentada no hospital | A ação levava a culpa da situação | Valor da situação separado da vantagem da ação | `bots/model.py` |
+| 55% das decisões sem ação | Desistia depois de quatro ações sem alvo | Procura até achar uma ação possível | `bots/policy.py` |
+| Compra no anúncio mais barato falhava sempre | Loja sem Vendedor não atende (02 §11.2) | O Mercado mostra quem vende agora, para humanos e Bots | `market/search.py` |
+| A única fazenda de trigo virou café; a única padaria virou queijaria | Bot trocava de produto só para experimentar | Trocar uma linha que já produz é proposto em 1% das vezes | `targets.SWITCH_WORKING_LINE` |
+| Padaria sem farinha com R$ 32 mil em caixa; moinho com farinha sem anunciar | O Dono não via o que a empresa pedia | A observação conta empresas com mercadoria parada e com equipe sem insumo; heurística do negócio | `bots/business.py`, `tuning.business` |
+| Um jogador com 70 Pães e o vizinho sem nenhum | Compra sem limite | Não compra comida com 8 ou mais unidades em casa (cerca de 3 dias) | `targets.FULL_PANTRY` |
+| 45 empresas sem nenhum funcionário | Fundar outra dava reward e não exigia nada | Só pensa em fundar outra quando as que tem já têm gente | `targets._found` |
