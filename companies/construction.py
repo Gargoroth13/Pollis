@@ -11,14 +11,14 @@ Construtora: a obra (design/02 §12; 10 §5-6, §28).
     é prestadora, não recebe o imóvel) são de Imóveis (P1.07) e do contrato com o dono do lote (P1.07/P1.09/18): esta camada só
     expõe `register_completion_hook` e grava a conclusão. Nada de dinheiro aqui; o pagamento da obra é do contrato.
   - Não há cancelamento nem abandono de obra no design (lacuna registrada em CHANGELOG_DEV).
-  - Materiais de obra (G5, GD 2026-10-29): consumo CONFIGURÁVEL (`params.CONSTRUCTION_CONSUMES_MATERIALS`/`CONSTRUCTION_MATERIALS_PER_WORK`; o design não define
-    quantidades, 02 §10, então a tabela nasce vazia); custo real e preços: P1.05b.
+  - Materiais (D-04, design/10b; GD 2026-12-27): a conta da obra é congelada ao começar e sai do estoque da Construtora na proporção do progresso (`used_at`); faltando, a obra anda só até onde o
+    estoque cobre. O que foi usado não volta se a obra for cancelada.
 
 PROTOCOLO: jogador → empresa (serializa a obra e o progresso) → registro monetário (o salário, depois).
 """
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, Decimal
 from typing import Any, Callable, Dict, List, Optional
 
 from django.db import transaction
@@ -184,7 +184,7 @@ def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id
         now = game_clock.now()
         sequence = ConstructionJob.objects.filter(company_id=company_id).count() + 1
         job = ConstructionJob.objects.create(company_id=company_id, sequence=sequence, project=project_key,
-                                             status=ProjectStatus.ACTIVE.value, progress=0, started_at=now, actor=player_id)
+                                             status=ProjectStatus.ACTIVE.value, progress=0, started_at=now, actor=player_id, materials=bill_of(project_key))
         from . import architects
         architects.use(company_id, project_key, job.pk, now)
         if lot_id is not None:
@@ -193,7 +193,7 @@ def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id
         project = params.CONSTRUCTION_PROJECTS[project_key]
         delegation.record(player_id, company_id, Permission.PRODUCTION, "start_construction", reference=job.pk)
         return ActionResult(True, "OK", {"job": job.pk, "company": company_id, "project": project_key, "name": project.name,
-                                         "sequence": sequence, "work_units": project.work_units, "lot": lot_id})
+                                         "sequence": sequence, "work_units": project.work_units, "materials": job.materials, "lot": lot_id})
 
 
 def cancel_job(job_id: int) -> None:
@@ -216,7 +216,7 @@ def status_of(company_id: int, now: Optional[int] = None) -> Dict[str, Any]:
     job = active_job(company_id)
     last = ConstructionJob.objects.filter(company_id=company_id).order_by("-sequence").first()
     return {"company": company_id, "active": None if job is None else {"project": job.project, "progress": job.progress,
-                                                                       "started_at": job.started_at},
+                                                                       "started_at": job.started_at, "materials": materials_status(job)},
             "last_completed": (last.project if last is not None and last.status == ProjectStatus.COMPLETED.value else None),
             "engineering_bonus": support.engineering_bonus(company_id, now)}
 
@@ -230,21 +230,42 @@ def _builder_job(player_id: int):
     return job
 
 
-def materials_per_work(project_key: str) -> Dict[str, int]:
-    """Unidades por Trabalhar do projeto (configuráveis, G5); vazio quando o consumo está desligado ou o projeto não tem linha na tabela."""
+def bill_of(project_key: str) -> Dict[str, int]:
+    """Materiais da obra inteira (10b): unidades por 10 Trabalhos × trabalhos do projeto. Vazio quando o consumo está desligado."""
     if not params.CONSTRUCTION_CONSUMES_MATERIALS:
         return {}
-    return {k: v for k, v in params.CONSTRUCTION_MATERIALS_PER_WORK.get(project_key, {}).items() if v > 0}
+    works = params.CONSTRUCTION_PROJECTS[project_key].work_units
+    return {k: -(-q * works // 10) for k, q in sorted(params.CONSTRUCTION_MATERIALS_PER_10_WORKS.get(project_key, {}).items()) if q > 0}
 
 
-def _missing_materials(company_id: int, project_key: str) -> Dict[str, Dict[str, int]]:
-    need = materials_per_work(project_key)
-    if not need:
-        return {}
-    have = {k: 0 for k in need}
-    for row in StockItem.objects.filter(company_id=company_id, product__key__in=list(need)).select_related("product"):
-        have[row.product.key] = row.quantity
-    return {k: {"required": q, "have": have[k]} for k, q in need.items() if have[k] < q}
+def used_at(total: int, progress: Decimal) -> int:
+    """Quanto já saiu do estoque com a obra neste progresso: ⌈total × progresso⌉."""
+    return int((Decimal(total) * progress / 100).to_integral_value(rounding=ROUND_CEILING))
+
+
+def _in_stock(company_id: int, keys) -> Dict[str, int]:
+    have = dict(StockItem.objects.filter(company_id=company_id, product__key__in=list(keys)).values_list("product__key", "quantity")) if keys else {}
+    return {k: have.get(k, 0) for k in keys}
+
+
+def reachable(obra: ConstructionJob) -> Decimal:
+    """Até que progresso o estoque de agora leva a obra (100 quando não falta nada)."""
+    limit, have = Decimal(100), _in_stock(obra.company_id, obra.materials)
+    for key, total in obra.materials.items():
+        covered = used_at(total, obra.progress) + have[key]
+        if covered < total:
+            limit = min(limit, (Decimal(100) * covered / total).quantize(_Q, rounding=ROUND_DOWN))
+    return limit
+
+
+def materials_status(obra: ConstructionJob) -> Dict[str, Dict[str, int]]:
+    """{produto: total, já usado, em estoque, falta comprar} da obra, para a tela, a compra e os Bots."""
+    have = _in_stock(obra.company_id, obra.materials)
+    out = {}
+    for key, total in obra.materials.items():
+        used = used_at(total, obra.progress)
+        out[key] = {"total": total, "used": used, "stock": have[key], "missing": max(0, total - used - have[key])}
+    return out
 
 
 def block_provider(player: Player, action: Action, now: int, activity) -> Optional[str]:
@@ -256,7 +277,7 @@ def block_provider(player: Player, action: Action, now: int, activity) -> Option
     obra = active_job(job.company_id)
     if obra is None:
         return "COMPANY_NO_PROJECT"
-    return "CONSTRUCTION_NO_MATERIALS" if _missing_materials(job.company_id, obra.project) else None
+    return "CONSTRUCTION_NO_MATERIALS" if reachable(obra) <= obra.progress else None
 
 
 def build_on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
@@ -271,20 +292,23 @@ def build_on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     obra = ConstructionJob.objects.select_for_update().filter(company_id=job.company_id, status=ProjectStatus.ACTIVE.value).first()
     if obra is None:
         return {"company": job.company_id, "progress_added": 0, "limited_by": ["COMPANY_NO_PROJECT"]}
-    missing = _missing_materials(job.company_id, obra.project)
-    if missing:
-        return {"company": job.company_id, "project": obra.project, "progress_added": 0, "limited_by": ["CONSTRUCTION_NO_MATERIALS"], "missing": missing}
+    covered = reachable(obra)
+    if covered <= obra.progress:
+        return {"company": job.company_id, "project": obra.project, "progress_added": 0, "limited_by": ["CONSTRUCTION_NO_MATERIALS"], "missing": materials_status(obra)}
     level = get_levels(player_id)[relevant_skill(PositionKind.WORKER)]
     spec = specialization_value(player_id, specialization_key_of(obra.project))
     gain = progress_per_work(obra.project, level, spec, support.engineering_bonus(job.company_id, ctx.now), ctx.now,
                              capacity.efficiency_of(job.company_id, ctx.now))
     before = obra.progress
-    after = min(Decimal(100), (before + gain.value).quantize(_Q))
+    after = min(covered, (before + gain.value).quantize(_Q))
     added = after - before
     sequence = WorkWage.objects.filter(player_id=player_id).count() + 1                      # o MESMO nº do salário desta ação
     consumed = {}
     company_row = Company.objects.get(pk=job.company_id)
-    for product_key, quantity in sorted(materials_per_work(obra.project).items()):               # G5: materiais configuráveis, pela trilha imutável de estoque
+    for product_key, total in sorted(obra.materials.items()):                                      # na proporção do progresso, pela trilha imutável de estoque
+        quantity = used_at(total, after) - used_at(total, before)
+        if quantity == 0:
+            continue
         moved = stock.apply_locked(company_row, catalog.get_product(product_key), -quantity, StockOperation.INPUT_CONSUMPTION, origin=f"company:{job.company_id}",
                                    destination="construction", key=f"construction:{obra.pk}:work:{sequence}:{player_id}:{product_key}",
                                    reference_kind="construction_work", reference_id=f"{obra.pk}:{sequence}", at=ctx.now, actor=player_id)
@@ -302,7 +326,7 @@ def build_on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
         for name in sorted(_completion_hooks):
             _completion_hooks[name](obra)
     return {"company": job.company_id, "project": obra.project, "progress_added": added, "progress": after, "completed": completed,
-            "per_work": gain}
+            "per_work": gain, "materials": consumed, "limited_by": ["CONSTRUCTION_NO_MATERIALS"] if after == covered < 100 and before + gain.value > covered else []}
 
 
 def register() -> None:

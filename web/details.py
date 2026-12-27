@@ -18,7 +18,7 @@ from budget.govs import account_of, gov_of
 from budget.models import GovernmentDecision
 from catalog import services as catalog
 from catalog.models import Product
-from companies import capacity, finance, production, profit, stock
+from companies import capacity, construction, finance, params as company_params, production, profit, stock
 from companies.constants import PositionStatus
 from companies.models import Company, CompanyUpgrade, Position, ProfitDistribution, StockItem, StockMovement
 from companies.services import company_account, owner_of
@@ -161,9 +161,20 @@ def _accounts_of(c: Company, now: int) -> Dict[str, Any]:
     """Como a empresa chega a cada número (20): as mesmas contas que o jogo usa para decidir."""
     last = StockMovement.objects.filter(company_id=c.pk, operation="production", explained__has_key="per_work").order_by("-pk").first()
     return {"Lucro que você pode distribuir": explained(profit.distributable(c.pk, now), show_money), "Folha de um dia, no máximo": explained(finance.potential_payroll(c.pk, at=now), show_money),
+            **_building(c.pk),
             "Eficiência administrativa": explained(capacity.efficiency_of(c.pk, now)), "Estoque": f"{_units(stock.used_of(c.pk))} de {_units(float(stock.capacity_of(c.stars).value))} unidades",
             "Último trabalho de produção": "Nenhum" if last is None else {"quando": describe(last.at), "saíram": f"{last.delta} un.", "unidades por Trabalhar": explained(last.explained["per_work"]),
                                                                        "limitado por": [LIMITS.get(x, x) for x in last.explained["limited_by"]] or "nada"}}
+
+
+def _building(pk: int) -> Dict[str, Any]:
+    """A obra em andamento da Construtora e o que ainda falta comprar para ela (10b)."""
+    active = construction.status_of(pk)["active"]
+    if active is None:
+        return {}
+    return {"Obra em andamento": {"obra": company_params.CONSTRUCTION_PROJECTS[active["project"]].name, "pronta": f"{float(active['progress']):.1f}%".replace(".", ","),
+                                  "materiais": [{"produto": catalog.get_product(k).name, "a obra inteira usa": m["total"], "já usados": m["used"], "em estoque": m["stock"], "falta comprar": m["missing"]}
+                                                for k, m in active["materials"].items()] or "não usa materiais"}}
 
 
 LIMITS = {"MISSING_INPUTS": "falta de insumo", "STOCK_FULL": "estoque cheio"}

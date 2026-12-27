@@ -462,9 +462,7 @@ def _wanted(v) -> List[Dict[str, Any]]:
         if c.type == CompanyType.RETAIL.value:
             keys = _foods()
         else:
-            line = production.line_of(c.pk)
-            recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
-            keys = [i.key for i in recipe.inputs] if recipe is not None else []
+            keys = sorted(business.inputs_of(c.pk))
         out += [({"kind": "company", "id": c.pk}, key, v.cash(c)) for key in keys]
     return out
 
@@ -528,11 +526,10 @@ def _buy_offer(v):
             sold = frozenset(p.key for p in Product.objects.all() if Channel.RETAIL_SALE.value in p.commercial_channels)
             rows = v.pick(search.cheapest_per_product(replace(query, products=sold)), 3)
         else:
-            line = production.line_of(c.pk)
-            recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
-            if recipe is None or not recipe.inputs:
+            inputs = business.inputs_of(c.pk)
+            if not inputs:
                 continue
-            rows = search.cheapest_per_product(replace(query, products=frozenset(i.key for i in recipe.inputs)))
+            rows = search.cheapest_per_product(replace(query, products=frozenset(inputs)))
         out += [{"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), 50)), "buyer": {"kind": "company", "id": c.pk}} for r in rows]
     return out
 
@@ -544,15 +541,13 @@ def _propose_contract(v):
     """Compra de insumos: o Dono procura uma empresa que produz o que a receita dele pede e propõe perto do preço-base (referência pública)."""
     out = []
     for c in v.companies:
-        line = production.line_of(c.pk)
-        recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
-        for need in (recipe.inputs if recipe is not None else ()):
-            makers = ProductionLine.objects.filter(product__key=need.key, company__status=CompanyStatus.OPERATING.value).exclude(company__in=v.companies)
-            item = catalog.get_product(need.key)
+        for need in sorted(business.inputs_of(c.pk)):
+            makers = ProductionLine.objects.filter(product__key=need, company__status=CompanyStatus.OPERATING.value).exclude(company__in=v.companies)
+            item = catalog.get_product(need)
             for maker in v.pick(makers.values_list("company_id", flat=True), 2):
                 price = _price(v, item, (-20, 0, 10))
                 out.append({"type": "supply", "role": "buyer", "proposer": {"kind": "company", "id": c.pk}, "counterparty": {"kind": "company", "id": maker},
-                            "terms": {"product": need.key, "quantity": v.rng.choice((5, 10, 20)), "unit_price_cents": price}, "frequency": "daily",
+                            "terms": {"product": need, "quantity": v.rng.choice((5, 10, 20)), "unit_price_cents": price}, "frequency": "daily",
                             "starts_on": v.day + 1, "ends_on": v.day + 7})
     return out + _public_purchases(v)
 

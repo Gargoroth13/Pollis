@@ -10,16 +10,11 @@ from typing import Any, Dict, FrozenSet, List
 
 MINIMUM_WAGE_DAY_CENTS = 5_000                        # 11: salário mínimo padrão, R$ 50 por dia
 
-# PROPOSTA: unidades por 10 Trabalhos da obra. "base" = o que indústrias de 1★ e 2★ fazem; "acabada" = Materiais de Construção (3★).
-BASE = {"cement": 1, "wood": 1}
+# A tabela em vigor (unidades por 10 Trabalhos da obra). "base" = o que indústrias de 1★ fazem; "estrutural" soma o Aço (2★); "acabada" = Materiais de Construção (3★).
+from companies.params import CONSTRUCTION_MATERIALS_PER_10_WORKS as TABLE
+
 STRUCTURAL = {"cement": 1, "steel": 1, "wood": 1}
 FINISHED = {"construction_materials": 1}
-TABLE: Dict[str, Dict[str, int]] = {
-    # `commercial_2` e `industrial` ficam na base porque o Aço é de Indústria 2★, que só existe depois desses dois prédios.
-    "low_density_simple": BASE, "commercial_1": BASE, "public_office": BASE, "public_school": BASE, "commercial_2": BASE, "industrial": BASE,
-    "high_density_simple": STRUCTURAL, "public_hospital": STRUCTURAL, "commercial_3": STRUCTURAL,
-    "low_density_luxury": FINISHED, "high_density_luxury": FINISHED, "commercial_4": FINISHED, "commercial_5": FINISHED,
-}
 UNIFORM = {k: FINISHED for k in TABLE}                 # alternativa: toda obra usa Materiais de Construção
 STRUCTURAL_FROM_2 = {**TABLE, "commercial_2": STRUCTURAL, "industrial": STRUCTURAL}          # alternativa: Aço já no nível 2
 

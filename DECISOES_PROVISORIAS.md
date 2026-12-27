@@ -166,3 +166,13 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Origem:** P-16; mandato 5.1. **Escolha do Dev:** 60% dos Bots do dia zero já viviam no país, com contas de 1 a 360 dias (quem ocupa cargo tem sempre a idade exigida). Skills: de 1 a 5 pontos por dia de fase escolar e de 0 a 2 depois. 30% dos adultos têm um diploma; 10% dos políticos com idade para isso já foram Prefeitos. Não ganham dinheiro, imóvel, empresa nem especialização. Quem entra depois da partida é jogador novo.
 - **Auditoria:** registro único em `CitizenHistory`; `bots/audit.py` acusa idade, diploma ou mandato sem registro.
 - **Onde muda:** `bots/citizens.py`; por ensaio, `established_percent` e `max_account_days`.
+
+## I. Construção
+
+### PV-33 · Materiais das obras — PROVISÓRIA (quantidades de `design/10b` aprovadas provisoriamente pelo GD)
+- **Origem:** D-04a, D-04b; mandato seção 4. **Regra do GD:** consumo ligado, proporcional ao progresso, com conservação e arredondamento determinístico.
+- **Escolha do Dev:** a conta de materiais é congelada quando a obra começa; o total retirado é sempre ⌈total × progresso⌉. Faltando material, a obra anda só até onde o estoque cobre e para antes de gastar Energia. Obra cancelada não devolve material. Ampliação de escola usa a mesma tabela: 2★ Cimento e Madeira; 3★ soma Aço; 4★ e 5★ Materiais de Construção.
+- **Preço-teto da obra pública:** passa a somar os materiais ao preço de referência do Mercado.
+- **Verificado:** sem ciclo (`simulations/materials.py`, com teste contra o catálogo em vigor).
+- **Consequência:** sem Matriz de Pedra, Areia e Madeira e Indústria de Cimento, nenhuma obra anda. A Construtora só pode comprar o que as obras da estrela dela usam.
+- **Onde muda:** `companies/params.py` → `CONSTRUCTION_MATERIALS_PER_10_WORKS`.

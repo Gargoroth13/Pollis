@@ -24,6 +24,7 @@ from budget import debt, fiscal, plans
 from budget.authority import authority_refusal, holder_of
 from budget.constants import Area, Level
 from budget.govs import account_of, parse_gov, refuse, state_of_city
+from catalog.models import Product
 from companies import construction, legal, params as company_params
 from companies.constants import CompanyStatus, CompanyType
 from companies.models import Company
@@ -35,6 +36,7 @@ from ledger import services as ledger
 from ledger.constants import Nature
 from ledger.money import competence_day_of
 from ledger.services import HoldUse
+from market import pricing
 from players.models import Player
 from players.services import ActionResult
 from politics import rules as politics
@@ -60,10 +62,17 @@ def kinds() -> List[str]:
     return sorted(k for k, b in property_params.BUILDING_TYPES.items() if b.family is BuildingFamily.INSTITUTIONAL)
 
 
+def materials_cost(kind: str) -> int:
+    """Centavos: os materiais da obra inteira ao preço de referência do Mercado."""
+    products = {p.key: p for p in Product.objects.filter(key__in=construction.bill_of(kind))}
+    return int(sum(quantity * pricing.limits_of(products[key]).reference for key, quantity in construction.bill_of(kind).items() if key in products))
+
+
 def price_ceiling(kind: str) -> Explained:
-    """O máximo que o governo pode oferecer: os trabalhos que a obra exige, em dias de salário mínimo da lei em vigor, mais a margem limitada (10 §19)."""
+    """O máximo que o governo pode oferecer: os trabalhos que a obra exige, em dias de salário mínimo da lei em vigor, mais os materiais (10b) ao preço de referência, mais a margem limitada (10 §19)."""
     works = company_params.CONSTRUCTION_PROJECTS[kind].work_units
-    calc = Calc("wage_days", Decimal(works) / property_params.VALUATION_WORKS_PER_WAGE_DAY).mul("minimum_wage_day", legal.minimum_wage()).mul("limited_margin", 1 + params.MARGIN)
+    calc = Calc("wage_days", Decimal(works) / property_params.VALUATION_WORKS_PER_WAGE_DAY).mul("minimum_wage_day", legal.minimum_wage())
+    calc = calc.add("construction_materials_cost", materials_cost(kind)).mul("limited_margin", 1 + params.MARGIN)
     return calc.add("round_up", calc.value.to_integral_value(rounding=ROUND_CEILING) - calc.value).result()
 
 
