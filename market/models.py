@@ -81,6 +81,32 @@ class DailyProductStat(models.Model):
         indexes = [models.Index(fields=["day"], name="dailyproductstat_day")]
 
 
+class ReferencePrice(models.Model):
+    """O preço dinâmico de referência de um produto num dia FECHADO, com tudo o que o explica (P-03; `pricing.py`). Um por produto e dia, nunca alterado."""
+
+    product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="reference_prices")
+    day = models.IntegerField()
+    price_cents = models.DecimalField(max_digits=20, decimal_places=4)
+    previous_cents = models.DecimalField(max_digits=20, decimal_places=4)
+    base_cents = models.DecimalField(max_digits=20, decimal_places=4)
+    market_cents = models.DecimalField(max_digits=20, decimal_places=4, null=True)          # mediana das vendas válidas; NULL = não houve o bastante
+    units = models.BigIntegerField()
+    buyers = models.IntegerField()
+    sellers = models.IntegerField()
+    confidence = models.DecimalField(max_digits=5, decimal_places=4)
+    pressure = models.DecimalField(max_digits=5, decimal_places=4)
+    stock = models.BigIntegerField()
+    ordered = models.BigIntegerField()
+    excluded_related = models.BigIntegerField()
+    excluded_circular = models.BigIntegerField()
+    computed_at = models.BigIntegerField()
+    explained = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["product", "day"], name="referenceprice_one_per_day"),
+                       models.CheckConstraint(condition=Q(price_cents__gt=0), name="referenceprice_positive")]
+
+
 class CompanyCostDay(models.Model):
     """Custo diário agregado da empresa por categoria (17.16): `input:<produto>`, `salaries`, `taxes`. Dia fechado; derivado."""
 

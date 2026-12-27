@@ -41,6 +41,11 @@ def in_force_value(key: str, param: str, default: Any) -> Any:
     return default if params is None or param not in params else params[param]
 
 
+def all_in_force() -> Dict[str, Dict[str, Any]]:
+    """{lei: parâmetros} de todas as leis em vigor, com uma consulta (telas com muitas leis)."""
+    return dict(Law.objects.filter(status=LawStatus.IN_FORCE.value).values_list("key", "params"))
+
+
 def in_force(key: str) -> bool:
     return Law.objects.filter(key=key, status=LawStatus.IN_FORCE.value).exists()
 

@@ -24,7 +24,7 @@ from ledger import obligations as ledger_obligations
 from ledger import services as ledger
 from ledger.constants import Nature
 from ledger.money import competence_day_of, percent_of
-from market import recording as market_recording
+from market import pricing, recording as market_recording
 from market.constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS
 from players.services import ActionResult
 
@@ -169,6 +169,9 @@ class SupplyHandler(Handler):
             return refuse("INVALID_QUANTITY", quantity=repr(qty)[:40], max=MAX_QUANTITY)
         if not is_int(price) or not 0 < price <= MAX_UNIT_PRICE_CENTS:
             return refuse("INVALID_PRICE", unit_price_cents=repr(price)[:40], max=MAX_UNIT_PRICE_CENTS)
+        refusal = self.price_refusal(product, price, a, b)
+        if refusal is not None:
+            return refusal
         freq = p["frequency"]
         starts_on, ends_on = p.get("starts_on"), p.get("ends_on")
         if not is_int(starts_on) or starts_on <= today:
@@ -186,6 +189,11 @@ class SupplyHandler(Handler):
         if refusal is not None:
             return refusal
         return Prepared({"product": product, "quantity": qty, "unit_price_cents": price}, starts_on, ends_on, n, qty * price * n)
+
+    def price_refusal(self, product: str, price: int, seller: tuple, buyer: tuple) -> Optional[ActionResult]:
+        """Limites de preço do Mercado (P-03) ao PROPOR e ao ACEITAR; contrato já assinado se cumpre pelo preço dele, mesmo que os limites andem."""
+        item = catalog.get_product(product)
+        return pricing.price_refusal(item, price) or pricing.stripping_refusal(item, price, seller, buyer)
 
     # O que muda conforme quem compra (o fornecimento ao governo, `procurement`, herda o resto).
     def buyer_refusal(self, buyer: tuple, product: str) -> Optional[ActionResult]:
@@ -205,7 +213,7 @@ class SupplyHandler(Handler):
     def acceptance_refusal(self, contract, today):
         if contract.starts_on <= today:
             return refuse("STARTS_ON_PASSED", starts_on=contract.starts_on, today=today)
-        return None
+        return self.price_refusal(contract.terms["product"], contract.terms["unit_price_cents"], (PartyKind(contract.party_a_kind), contract.party_a_id), (PartyKind(contract.party_b_kind), contract.party_b_id))
 
     def anchor(self, contract, activation_day):
         return contract.starts_on, schedule.shift(contract.starts_on, Frequency(contract.frequency), contract.occurrences - 1)

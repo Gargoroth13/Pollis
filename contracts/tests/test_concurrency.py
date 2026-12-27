@@ -2,6 +2,7 @@
 Concorrência dos Contratos: aceite duplo, aceite × retirada, execução diária repetida, quebra × execução, duas entregas disputando o
 mesmo estoque e quebra dupla. Vale em PostgreSQL e em SQLite (o banco serializa); em PG nada mascara deadlock.
 """
+from unittest import mock
 from django.test import TransactionTestCase
 
 from accounts.models import Usuario
@@ -30,6 +31,9 @@ REAL = 100
 
 class ContractConcurrencyTests(TransactionTestCase):
     def setUp(self):
+        free = mock.patch("market.pricing.price_refusal", return_value=None)      # aqui se testam as corridas, não os limites de preço
+        free.start()
+        self.addCleanup(free.stop)
         install_test_role(self)
         generate_world(get_scenario(**SMALL))
         sync_catalog()

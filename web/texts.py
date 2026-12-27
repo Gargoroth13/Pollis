@@ -194,6 +194,7 @@ REASONS.update({
     "POSITION_NOT_FOUND": "Vaga não encontrada.",
     "POSITION_NOT_OPEN": "Esta vaga não está aberta.",
     "POST_TAKEN": "Este posto já tem titular.",
+    "PRICE_OUTSIDE_LIMITS": "Este produto só pode ser negociado dentro dos limites de preço.", "RELATED_SALE_BELOW_REFERENCE": "Empresa com contas vencidas não pode vender abaixo da referência a outra do mesmo dono.",
     "PRICE_ABOVE_CEILING": "O preço passa do máximo permitido em compra pública.",
     "PRIVATE_SCHOOL_RULES_PENDING": "As regras de escola particular ainda não estão definidas no jogo.",
     "PRODUCTION_NOT_READY": "Este produto ainda não tem receita completa no jogo.",
@@ -300,6 +301,9 @@ NATURES: Dict[str, str] = {
 }
 # Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
 FACTORS: Dict[str, str] = {
+    "reference_price": "preço de referência", "upper_margin": "margem para cima", "lower_margin": "margem para baixo", "price_ceiling_law": "teto de preço da lei", "highest_allowed": "maior preço permitido",
+    "previous_reference": "referência do dia anterior", "move_to_market": "aproximação do preço das vendas", "demand_pressure": "procura contra oferta", "back_to_base": "volta ao preço-base",
+    "daily_drop_limit": "queda máxima por dia", "daily_rise_limit": "alta máxima por dia", "reference_floor": "menor referência possível", "reference_ceiling": "maior referência possível",
     "action_gain": "ganho da ação", "activity_base_gain": "ganho-base da atividade", "administrative_capacity": "pessoas que a empresa administra bem", "administrative_efficiency": "eficiência administrativa",
     "advogado_base_per_work": "base por Trabalhar do Advogado", "available_cash": "caixa disponível", "balance": "saldo", "base": "base", "base_per_work": "base por Trabalhar", "base_price": "preço-base",
     "base_recovery": "recuperação-base", "baseline": "ponto de partida", "building": "construção", "burnout": "Burnout", "burnout_risk_base": "risco-base de Burnout", "capacity_multiplier": "bônus de capacidade",
@@ -336,14 +340,17 @@ STATUS = {"operating": "em operação", "liquidating": "falida, em liquidação"
           "discussion": "em discussão", "sanction": "aguardando sanção", "vetoed": "vetada", "override_voting": "votação do veto", "awaiting_force": "aprovada, aguardando vigor"}
 
 
-def law_value(kind: str, value: Any) -> str:
-    """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite", nunca zero."""
+PARAM_SIDE = {"lower_percent": ", para baixo", "upper_percent": ", para cima"}
+
+
+def law_value(kind: str, value: Any, law: str = "") -> str:
+    """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite" (na margem de um produto, "segue a categoria"), nunca zero."""
     if value is None:
-        return "sem limite"
+        return "segue a categoria" if law.startswith("price_margin_product:") else "sem limite"
     if kind == "cents":
         return "R$ " + f"{int(value) / 100:,.2f}".translate(str.maketrans(",.", ".,"))
     number = f"{value}".replace(".", ",")
-    return {"percent": f"{number}%", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
+    return {"percent": f"{number}%", "lower_percent": f"até {number}% abaixo", "upper_percent": f"até {number}% acima", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
 
 
 CARGOS = {"owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}
@@ -359,9 +366,9 @@ def factor(key: str) -> str:
 
 
 # Números que ajudam a entender a recusa: (chaves do detalhe, texto). Centavos viram reais.
-NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling",), "máximo"), (("min", "minimum", "min_bid_cents"), "mínimo"), (("allowance",), "permitido por dia"))
+NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling", "highest"), "máximo"), (("min", "minimum", "min_bid_cents", "lowest"), "mínimo"), (("allowance",), "permitido por dia"))
 
-MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "ALLOWANCE_EXCEEDED", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
+MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_OUTSIDE_LIMITS", "DEBT_LIMIT", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "ALLOWANCE_EXCEEDED", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
 
 
 def _numbers(detail: Any, money: bool) -> str:

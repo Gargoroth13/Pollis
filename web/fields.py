@@ -41,7 +41,7 @@ from schools import staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 
-from .texts import CARGOS, OFFICES, RANKS, law_value
+from .texts import CARGOS, OFFICES, PARAM_SIDE, RANKS, law_value
 
 Option = Tuple[Any, str]
 MAX_OPTIONS = 300
@@ -281,8 +281,9 @@ def _candidates(p):
 
 def _law_changes(p):
     """Um parâmetro por vez, mostrando o valor em vigor; os outros parâmetros da mesma lei seguem como estão."""
-    return [({"law": s.key, "param": x.name}, f"{s.name} (em vigor: {law_value(x.name, laws.value(s.key, x.name))})")
-            for s in laws_catalog.all_laws() for x in s.params]
+    now = laws.all_in_force()
+    specs = [*laws_catalog.all_laws(), *(s for f in laws_catalog.families() for s in map(laws_catalog.get, laws_catalog.family_keys(f)) if s is not None)]
+    return [({"law": s.key, "param": x.name}, f"{s.name}{PARAM_SIDE.get(x.name, '')} (em vigor: {law_value(x.name, {**s.defaults(), **now.get(s.key, {})}[x.name], s.key)})") for s in specs for x in s.params]
 
 
 def _my_drafts(p):

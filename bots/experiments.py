@@ -13,7 +13,7 @@ from companies import params as company_params
 from . import economy
 
 DEFAULTS: Dict[str, Any] = {
-    "player_reais": 50_000, "union_reais": 5_000_000, "state_reais": 500_000, "municipality_reais": 200_000, "company_capital_days": 14,
+    "player_reais": 5_000, "union_reais": 5_000_000, "state_reais": 500_000, "municipality_reais": 200_000, "company_capital_days": 14,
     "works_per_day": 15,                       # quantas vezes por dia se supõe que um empregado Trabalha (só dimensiona a economia inicial)
     "stock_days": 2, "salary_cents": 500, "wheat_cents": 500, "flour_cents": 900, "bread_cents": 1_300, "retail_cents": 1_600,
     "min_companies": 2,                        # por etapa da cadeia: com uma só, a decisão de UM Dono (trocar de produto, falir) deixa todos sem comida

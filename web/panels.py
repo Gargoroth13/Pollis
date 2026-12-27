@@ -213,7 +213,8 @@ def politics_panel(p: int) -> Dict[str, Any]:
     return {"Presidente": office(Office.PRESIDENT), "Governadores": {s.name: office(Office.GOVERNOR, s.pk) for s in State.objects.order_by("name")},
             "Prefeitos": {c.name: office(Office.MAYOR, c.pk) for c in City.objects.order_by("name")}, "Eleições abertas": [{"nº": e["election"], "cargo": OFFICES[e["office"]], "situação": STATUS[e["status"]], "vagas": e["seats"], "inscrições até": describe(e["registration_ends_at"]),
                                   "votação até": describe(e["voting_ends_at"])} for e in politics_services.open_elections()],
-            "Leis em vigor": [{"lei": s.name, "valor": [law_value(x.name, laws.value(s.key, x.name)) for x in s.params]} for s in laws_catalog.all_laws()],
+            "Leis em vigor": [{"lei": s.name, "valor": [law_value(x.name, laws.value(s.key, x.name)) for x in s.params]} for s in laws_catalog.all_laws()]
+            + [{"lei": laws_catalog.get(k).name, "valor": [law_value(n, x, k) for n, x in values.items()]} for k, values in sorted(laws.all_in_force().items()) if ":" in k and k.split(":")[0] in laws_catalog.families() and laws_catalog.get(k)],
             "Propostas em andamento": [{"nº": x.pk, "lei": laws_catalog.get(x.law_key).name, "novo valor": [law_value(k, v) for k, v in x.params.items()], "autor": player_name(x.author_id), "situação": STATUS.get(x.status, x.status)}
                                        for x in Proposal.objects.exclude(status__in=("enacted", "rejected", "withdrawn", "veto_sustained")).order_by("-pk")[:50]]}
 
