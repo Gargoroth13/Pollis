@@ -131,7 +131,9 @@ def home(p: int) -> Dict[str, Any]:
     job, mandate, enrolled = jobs.current_job(p), politics.mandate_of(p), current_enrollment(p)
     skills = get_skill_snapshot(p)
     member, soldier = military.membership_of(p), military.soldier_of(p)
-    return {"Skills": _skills(skills), "Situação": {
+    from . import journal
+    steps = journal.first_steps(p)
+    return {**({"Primeiros passos": steps} if steps else {}), "Skills": _skills(skills), "Situação": {
         "Trabalho": f"{CARGOS[job.kind]} em {job.company.name}" if job else "Sem emprego", "Escola": enrolled.school.name if enrolled else "Sem matrícula",
         "Residência": _residence(p), "Contratos em vigor": len([c for c in _contracts(p) if c["situação"] == STATUS["active"]]),
         "Cargo político": OFFICES[mandate.office] if mandate else "Nenhum", "Exército": RANKS[soldier.rank] if soldier else "Não alistado", "Milícia": member.militia.name if member else "Nenhuma"},

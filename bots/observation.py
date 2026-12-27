@@ -37,7 +37,7 @@ from . import business, masking
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "properties", "contracts_active", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -68,6 +68,13 @@ def _company_titles(company_id):
 @prepared
 def _contracts(kind, party_id):
     return Contract.objects.filter(Q(party_a_kind=kind, party_a_id=party_id) | Q(party_b_kind=kind, party_b_id=party_id), status="active").order_by().values_list("pk")
+
+
+@prepared
+def _asked(kind, party_id):
+    """Propostas em que falta só a resposta desta parte (a mesma conta do aviso na página inicial do jogador)."""
+    return (Contract.objects.filter(Q(party_a_kind=kind, party_a_id=party_id, accepted_a_at__isnull=True) | Q(party_b_kind=kind, party_b_id=party_id, accepted_b_at__isnull=True), status="proposed")
+            .order_by().values_list("pk"))
 
 
 @prepared
@@ -109,6 +116,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
         "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose),
         "properties": len(_titles(player_id)) + sum(len(_company_titles(pk)) for pk in owned), "contracts_active": len(set(chain(_contracts("player", player_id), *(_contracts("company", pk) for pk in owned)))),
+        "contracts_waiting": len(set(chain(_asked("player", player_id), *(_asked("company", pk) for pk in owned)))),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
         "candidate": politics.open_candidacy(player_id) is not None,

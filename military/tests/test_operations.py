@@ -322,14 +322,14 @@ class SupplyTests(OperationsBase):
 
     def test_logistics_shortens_the_trip(self):
         from geography.models import City, Lot
-        far = Lot.objects.filter(neighborhood__city__in=City.objects.exclude(pk=self.town)).first()
+        far = Lot.objects.filter(neighborhood__city__in=City.objects.exclude(pk=self.town)).order_by("-pk").first()
         op, p = self.declare("peaceful"), self.people[1]
         PlayerLocation.objects.filter(player=p).update(lot=far)
         Militia.objects.filter(pk=self.militia).update(logistics=5)
         normal = operations.travel.quote_travel(far, op.lot).duration_seconds
         self.join(op, [p])
         trip = Journey.objects.get(player=p, completed=False)
-        self.assertAlmostEqual((trip.arrives_at - trip.departed_at) / normal, 0.6, places=2)
+        self.assertAlmostEqual(trip.arrives_at - trip.departed_at, normal * 0.6, delta=60)                       # a duração é arredondada em segundos inteiros
         Militia.objects.filter(pk=self.militia).update(logistics=1)
 
     def test_an_anonymous_requisition_moves_goods_and_money_once(self):

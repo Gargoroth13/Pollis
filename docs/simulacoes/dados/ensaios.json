@@ -392,7 +392,8 @@
    "repeated_refusals": 0.011,
    "variety": 0.636,
    "mean_reward": -0.015
-  }
+  },
+  "collapse_day_corrected": 10
  },
  {
   "name": "d05_100k_s1",
@@ -550,7 +551,8 @@
    "repeated_refusals": 0.039,
    "variety": 0.535,
    "mean_reward": -0.122
-  }
+  },
+  "collapse_day_corrected": 8
  },
  {
   "name": "nolearn_s1",
@@ -787,7 +789,8 @@
    "repeated_refusals": 0.036,
    "variety": 0.476,
    "mean_reward": 0.057
-  }
+  },
+  "collapse_day_corrected": 20
  },
  {
   "name": "hosp_city_40x30",
@@ -871,7 +874,8 @@
    "repeated_refusals": 0.813,
    "variety": 0.233,
    "mean_reward": -0.68
-  }
+  },
+  "collapse_day_corrected": 22
  },
  {
   "name": "nutr6_40x30",
@@ -952,7 +956,8 @@
    "repeated_refusals": 0.042,
    "variety": 0.499,
    "mean_reward": -0.127
-  }
+  },
+  "collapse_day_corrected": 16
  },
  {
   "name": "bankrupt_40x40",
@@ -1031,7 +1036,8 @@
    "repeated_refusals": 0.033,
    "variety": 0.475,
    "mean_reward": 0.053
-  }
+  },
+  "collapse_day_corrected": 14
  },
  {
   "name": "base_100x30",
@@ -1110,7 +1116,8 @@
    "repeated_refusals": 0.052,
    "variety": 0.475,
    "mean_reward": 0.015
-  }
+  },
+  "collapse_day_corrected": 20
  },
  {
   "name": "hosp_city_100x30",
@@ -1764,7 +1771,8 @@
    "repeated_refusals": 0.015,
    "variety": 0.486,
    "mean_reward": 0.006
-  }
+  },
+  "collapse_day_corrected": 12
  },
  {
   "name": "politics_60x14",

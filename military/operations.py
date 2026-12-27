@@ -157,7 +157,19 @@ def join_refusal(player_id: Any, target: Any, now: Optional[int] = None) -> Opti
         return refuse("ALREADY_IN_OPERATION")
     if Player.objects.filter(pk=player_id, hospitalized_until__gt=now).exists():
         return refuse("HOSPITALIZED")
-    return None
+    return _trip_refusal(player_id, op)
+
+
+def _trip_refusal(player_id: int, op: Operation) -> Optional[ActionResult]:
+    """Quem já viaja para outro lugar, ou não tem como pagar a ida, não se compromete: a resposta vem antes da tentativa."""
+    journey = Journey.objects.filter(player_id=player_id, completed=False).first()
+    if journey is not None:
+        return refuse("ALREADY_TRAVELING", arrives_at=journey.arrives_at)
+    here = PlayerLocation.objects.select_related("lot").get(player_id=player_id).lot
+    if here.pk == op.lot_id:
+        return None
+    player = Player.objects.get(pk=player_id)
+    return travel.funds_refusal(player, travel.quote_travel(here, op.lot, player=player).amount)
 
 
 def _equip(op: Operation, account_id: int, side: SideName, key: str, now: int) -> Dict[str, bool]:

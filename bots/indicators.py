@@ -7,7 +7,13 @@ Definições (para que dois ensaios sejam comparáveis):
   dia de comida      quanto custa repor a Nutrição que se perde num dia, no alimento mais barato à venda (Nutrição por centavo)
   poder de compra    renda líquida mediana do dia de quem teve renda ÷ custo do dia de comida
   cobertura          dias que a comida pronta (lojas + inventários + cestas) alimentaria a população
-  sem recuperação    não tem comida, não consegue pagar um dia de comida, está sem Nutrição e com o Trabalho bloqueado
+  em necessidade     Nutrição no zero e nada para comer em casa. Cada um pode estar assim por mais de um motivo, contados separados (`need`):
+                       financial     não consegue pagar um dia do alimento mais barato (sem oferta nenhuma, vale o preço-base mais baixo)
+                       no_product    não existe comida pronta parada em empresa nenhuma do país
+                       no_commerce   a comida existe, mas nenhuma loja consegue vender agora (sem anúncio ou sem capacidade de atendimento no dia)
+                       physical      internado, em Saúde Crítica ou em Burnout: não pode Trabalhar
+                       no_public     internado por fome e ainda não alimentado pelo hospital, ou recusado por ele
+                     no_recovery = não consegue comprar (qualquer dos três primeiros) E não consegue trabalhar E o hospital não o alimentou: sozinho, não sai disso
   mobilidade         correlação de Spearman entre a riqueza de agora e a de `MOBILITY_DAYS` fotos atrás (1 = ninguém trocou de lugar)
 """
 from __future__ import annotations
@@ -34,6 +40,7 @@ from market.models import MarketTransaction, Offer
 from military.models import Soldier
 from players.models import Player
 from politics.models import Candidacy, Mandate, Vote
+from travel.models import PlayerLocation
 
 DAY, MOBILITY_DAYS = 86_400, 7
 GOVERNMENTS = (AccountKind.UNION.value, AccountKind.STATE.value, AccountKind.MUNICIPALITY.value)
@@ -114,10 +121,55 @@ def _shops() -> Dict[str, int]:
             "service_used_yesterday": SalesCapacityUse.objects.filter(competence_day=today).aggregate(n=Sum("quantity"))["n"] or 0}
 
 
+def _need(players, fed, cash, day_cost: Optional[int], points: Dict[str, float], now: int) -> Dict[str, int]:
+    """Quem está em necessidade, por quê, e quantos não têm como sair (mandato de 2026-12-27, 5.2). Os motivos se sobrepõem de propósito."""
+    from catalog.models import Product
+    hungry = [p for p in players if p[2] <= 0 and p[0] not in fed]
+    ready = points["shops"] + points["industry"]
+    selling = search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 1)
+    if day_cost is None:                                                        # ninguém anuncia: a referência é o alimento mais barato do catálogo
+        per_point = min((float(b) * 100 / float(g) for b, g in Product.objects.filter(food__nutrition_amount__gt=0, base_price__isnull=False).values_list("base_price", "food__nutrition_amount")), default=None)
+        day_cost = None if per_point is None else int(per_point * float(daily_nutrition_need().value))
+    unfed = set(HospitalStay.objects.filter(until__gt=now, feeding__in=("waiting", "unserved")).values_list("player_id", flat=True))
+    served = set(HospitalStay.objects.filter(until__gt=now, feeding="fed").values_list("player_id", flat=True))
+    out = Counter()
+    for pk, _, _, until, critical, burnout in hungry:
+        poor = day_cost is not None and cash.get(pk, 0) < day_cost
+        body = bool(critical or burnout or (until or 0) > now)
+        cannot_buy = poor or ready <= 0 or not selling
+        out.update({"financial": poor, "no_product": ready <= 0, "no_commerce": ready > 0 and not selling, "physical": body, "no_public": pk in unfed, "no_recovery": cannot_buy and body and pk not in served})
+    return {"in_need": len(hungry), **{k: int(out[k]) for k in ("financial", "no_product", "no_commerce", "physical", "no_public", "no_recovery")}}
+
+
+def _made_points(made: Dict[str, int]) -> float:
+    from catalog.models import Product
+    gain = {k: float(v) for k, v in Product.objects.filter(key__in=made, food__nutrition_amount__gt=0).values_list("key", "food__nutrition_amount")}
+    return round(sum(units * gain.get(k, 0) for k, units in made.items()), 1)
+
+
+def _cities(players, fed, now: int) -> Dict[str, Dict[str, int]]:
+    """Por cidade onde as pessoas estão: quantas, quantas sem Nutrição nem comida em casa, e a comida à venda nas lojas de lá."""
+    from geography.models import City
+    from properties.models import CompanyLocation
+    where = dict(PlayerLocation.objects.values_list("player_id", "lot__neighborhood__city_id"))
+    names = dict(City.objects.values_list("pk", "name"))
+    located = dict(CompanyLocation.objects.values_list("company_id", "lot__neighborhood__city_id"))
+    out = {name: {"residents": 0, "without_food_in_reach": 0, "food_on_sale": 0} for name in names.values()}
+    for p in players:
+        row = out[names[where[p[0]]]]
+        row["residents"] += 1
+        row["without_food_in_reach"] += int(p[2] <= 0 and p[0] not in fed)
+    for company, units in Offer.objects.filter(status="open", company__type="retail", product__food__nutrition_amount__gt=0).values_list("company_id").annotate(v=Sum("remaining")).order_by():
+        if company in located:
+            out[names[located[company]]]["food_on_sale"] += int(units)
+    return out
+
+
 def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
-    """Uma foto. As variáveis de fluxo (`day_*`) cobrem as últimas 24 h de jogo."""
+    """Uma foto. As variáveis de fluxo (`day_*`) cobrem exatamente o tempo desde a foto anterior (`window_days`; quase sempre 1), para que somá-las não conte nada duas vezes."""
     now, today = game_clock.now(), competence_day_of(game_clock.now())
-    since = now - DAY
+    since = previous[-1]["at"] if previous else now - DAY
+    window = (now - since) / DAY
     players = list(Player.objects.order_by("pk").values_list("pk", "health", "nutrition", "hospitalized_until", "health_critical", "burnout_active"))
     n = len(players)
     rich = wealth()
@@ -125,7 +177,7 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     employed = set(Position.objects.filter(status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("holder_id", flat=True))
     owners = set(Position.objects.filter(kind=PositionKind.OWNER.value, holder__isnull=False, company__status=CompanyStatus.OPERATING.value).values_list("holder_id", flat=True))
     offices = Counter(Mandate.objects.filter(ended_at__isnull=True).values_list("holder_id", flat=True))
-    soldiers = set(Soldier.objects.values_list("player_id", flat=True))
+    soldiers = set(Soldier.objects.filter(ended_at__isnull=True).values_list("player_id", flat=True))
     busy = employed | owners | set(offices) | soldiers
     flows: Dict[str, int] = defaultdict(int)
     income: Dict[int, int] = defaultdict(int)
@@ -143,6 +195,10 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
             flows["public_revenue"] += amount
         if src in GOVERNMENTS and dst not in GOVERNMENTS:
             flows["public_spending"] += amount
+        if nature == Nature.TREATMENT.value and dst in GOVERNMENTS:
+            flows["patient_payments"] += amount
+        if nature == Nature.REIMBURSEMENT.value and src in GOVERNMENTS and dst in GOVERNMENTS:
+            flows["reimbursements"] += amount
         if dst == AccountKind.PLAYER.value:
             income[dst_owner] += amount
             if nature in remuneration:
@@ -166,14 +222,14 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         FoodBasket.objects.filter(remaining__gt=0).values_list("player_id", flat=True))
     cash = dict(Account.objects.filter(kind=AccountKind.PLAYER.value).values_list("owner_id", "balance"))
     day_cost = food["day_cost_cents"]
-    stranded = [p[0] for p in players if p[2] <= 0 and p[0] not in fed and (p[4] or (p[3] or 0) > now) and (day_cost is None or cash.get(p[0], 0) < day_cost)]
+    need_now = _need(players, fed, cash, day_cost, points, now)
     open_debt = Obligation.objects.filter(status=ObligationStatus.OPEN.value)
     old = previous[-MOBILITY_DAYS]["_wealth"] if previous and len(previous) >= MOBILITY_DAYS else None
     both = [p for p in rich if old and str(p) in old]
     decile = max(1, n // 10)
     richest = sorted(fortunes, reverse=True)
     out = {
-        "at": now, "population": n, "unemployed": sum(p[0] not in busy for p in players), "employed": len(employed), "owners": len(owners),
+        "at": now, "window_days": round(window, 4), "population": n, "unemployed": sum(p[0] not in busy for p in players), "employed": len(employed), "owners": len(owners),
         "wealth": {"mean": int(mean(fortunes)) if fortunes else 0, "median": int(median(fortunes)) if fortunes else 0, "gini": gini(fortunes), "top10_share": round(sum(richest[:decile]) / sum(richest), 4) if sum(richest) > 0 else None,
                    "deciles": [int(sorted(fortunes)[min(n - 1, i * n // 10)]) for i in range(10)] if n else []},
         "mobility_spearman": spearman([rich[p] for p in both], [old[str(p)] for p in both]) if both else None,
@@ -183,7 +239,8 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         "health": {"in_hospital": len(in_hospital), "critical": sum(bool(p[4]) for p in players), "no_nutrition": sum(p[2] <= 0 for p in players), "burnout": sum(bool(p[5]) for p in players),
                    "stays_total": stays.count(), "stays_day": stays.filter(admitted_at__gt=since).count(), "malnutrition_total": stays.filter(malnutrition=True).count(),
                    "patients": len(per_player), "recurrent_patients": sum(v > 1 for v in per_player.values()), "fed": stays.filter(feeding="fed").count(),
-                   "feeding_cost_cents": stays.aggregate(v=Sum("cost_cents"))["v"] or 0, "stranded": len(stranded)},
+                   "feeding_cost_cents": stays.aggregate(v=Sum("cost_cents"))["v"] or 0, "stranded": need_now["no_recovery"]}, "need": need_now, "cities": _cities(players, fed, now),
+        "food_balance": {"produced_points": _made_points(made), "needed_points": round(need * window, 1)},
         "shops": _shops(), "companies": {"by_type": dict(companies), "states": dict(states), "stars": dict(Counter(Company.objects.filter(status=CompanyStatus.OPERATING.value).values_list("stars", flat=True))),
                       "founded_total": Company.objects.exclude(founding_key__startswith="scenario:").count(), "founded_day": Company.objects.filter(founded_at__gt=since).exclude(founding_key__startswith="scenario:").count(),
                       "bankruptcies_total": Bankruptcy.objects.count(), "sales_hhi": round(sum((v / sold) ** 2 for v in by_seller.values()), 4) if sold else None,

@@ -23,6 +23,7 @@ SITUATIONS: Dict[str, tuple] = {
     "applies_when_unemployed": (lambda o: not o.get("employed"), ("apply_position",)),
     "works_when_employed": (lambda o: bool(o.get("employed")), ("work",)),
     "rests_in_burnout": (lambda o: bool(o.get("burnout_active")), ("leisure",)),
+    "answers_contracts": (lambda o: int(o.get("contracts_waiting") or 0) > 0, ("accept_contract", "decline_contract")),
     "funds_when_in_default": (lambda o: int(o.get("companies_in_default") or 0) > 0, ("fund_company",)),
 }
 
@@ -59,3 +60,33 @@ def by_day(run) -> List[Dict[str, Any]]:
     return [{"day": i, "decisions": d["n"], **{k: _rate(d["did"][k], d["could"][k]) for k in SITUATIONS}, "refused_share": _rate(d["refused"], d["n"]), "repeated_refusals": _rate(d["repeats"], d["n"]),
              "exploring_share": _rate(d["exploring"], d["n"]), "mean_reward": round(d["reward"] / d["n"], 5), "variety": entropy(d["actions"]), "top_actions": dict(d["actions"].most_common(8))}
             for i, (_, d) in enumerate(sorted(days.items()))]
+
+
+def by_archetype(run) -> Dict[str, Any]:
+    """
+    Convergência entre arquétipos (mandato de 2026-12-27, seção 6): o que cada um mais faz, e a divergência de Jensen-Shannon média entre os pares (0 = todos iguais; 1 = nada em comum).
+    `study_share` e `repeat_share` (a mesma ação duas vezes seguidas) denunciam rotina repetitiva.
+    """
+    mixes: Dict[str, Counter] = defaultdict(Counter)
+    repeats: Counter = Counter()
+    last: Dict[int, str] = {}
+    rows = BotDecisionLog.objects.filter(bot__run=run, chosen_action__isnull=False).order_by("id").values_list("bot_id", "bot__archetype", "chosen_action")
+    for bot, archetype, action in rows.iterator(chunk_size=5_000):
+        mixes[archetype][action] += 1
+        repeats[archetype] += last.get(bot) == action
+        last[bot] = action
+    names = sorted(mixes)
+    pairs = [divergence(mixes[a], mixes[b]) for i, a in enumerate(names) for b in names[i + 1:]]
+    return {"divergence": round(sum(pairs) / len(pairs), 4) if pairs else None,
+            "archetypes": {k: {"decisions": sum(mixes[k].values()), "study_share": _rate(mixes[k]["study"], sum(mixes[k].values())), "repeat_share": _rate(repeats[k], sum(mixes[k].values())), "variety": entropy(mixes[k]),
+                               "top_actions": dict(mixes[k].most_common(6))} for k in names}}
+
+
+def divergence(a: Counter, b: Counter) -> float:
+    """Jensen-Shannon em base 2, de 0 a 1."""
+    na, nb, out = sum(a.values()), sum(b.values()), 0.0
+    for key in set(a) | set(b):
+        p, q = a[key] / na, b[key] / nb
+        m = (p + q) / 2
+        out += (p * math.log2(p / m) if p else 0) / 2 + (q * math.log2(q / m) if q else 0) / 2
+    return round(out, 6)

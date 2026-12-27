@@ -41,6 +41,8 @@ PERSONALITY_WEIGHTS: Dict[Personality, Dict[str, float]] = {
     Personality.ADVERSARIAL: {"novelty": VERY_HIGH, "variety": HIGH, "wealth": HIGH, "survival": LOW},
 }
 GOAL_SHARE, PERSONALITY_SHARE = 0.6, 0.4
+SKILLS = ("skill_intelligence", "skill_physical", "skill_charisma")
+SKILL_SCALE, SKILL_HALF = 4.0, 30.0
 
 
 def _num(obs: Mapping[str, Any], key: str) -> float:
@@ -60,7 +62,10 @@ def components(before: Mapping[str, Any], action: str, ok: bool, after: Mapping[
     """Cada componente em [-1, 1] aproximadamente. `memory` é a do próprio Bot, como estava antes da ação."""
     used = int((memory.get("actions", {}).get(action) or {}).get("n", 0)) if action else 0
     wealth = _signed_log(_num(after, "net_worth_cents") - _num(before, "net_worth_cents")) / 3
-    skills = sum(_num(after, k) - _num(before, k) for k in ("skill_intelligence", "skill_physical", "skill_charisma"))
+    total = lambda obs: sum(_num(obs, k) for k in SKILLS)                                                                     # noqa: E731
+    # Ganho RELATIVO ao que já se sabe: 3 pontos valem muito para quem tem 0 e quase nada para quem tem 500. Em pontos absolutos, cada Estudar rendia o máximo para sempre, e
+    # quatro em cada dez decisões eram Estudar.
+    skills = SKILL_SCALE * (math.log(SKILL_HALF + max(0.0, total(after))) - math.log(SKILL_HALF + max(0.0, total(before))))
     distress = _step(before, after, "companies_in_default") + 2 * _step(before, after, "companies_insolvent")
     vital = min(_num(after, "health"), _num(after, "nutrition")) / 100
     office = float(bool(after.get("office"))) - float(bool(before.get("office")))
@@ -69,7 +74,7 @@ def components(before: Mapping[str, Any], action: str, ok: bool, after: Mapping[
         "survival": -1.0 if after.get("hospitalized") else min(0.0, (vital - 0.5) * 2),
         "stability": -distress + min(0.0, wealth), "skills": math.tanh(skills), "career": float(bool(after.get("employed"))) - float(bool(before.get("employed"))),
         "companies": _step(before, after, "companies_owned"), "stars": _step(before, after, "company_stars"), "staff": _step(before, after, "company_staff"),
-        "education": 0.3 if (ok and action == "study") else 0.0, "properties": _step(before, after, "properties"),
+        "education": 0.3 / math.sqrt(1 + used / 10) if (ok and action == "study") else 0.0, "properties": _step(before, after, "properties"),
         "politics": 2 * office + 0.5 * max(0.0, float(bool(after.get("candidate"))) - float(bool(before.get("candidate")))) + 0.2 * (ok and system_of(action) in ("politics", "legislation")),
         "contracts": _step(before, after, "contracts_active"), "social": 0.5 / math.sqrt(1 + used / 3) if (ok and action in SOCIAL_ACTIONS) else 0.0,
         "military": float(bool(after.get("army_rank"))) - float(bool(before.get("army_rank"))) + _step(before, after, "army_rank") * 0.5

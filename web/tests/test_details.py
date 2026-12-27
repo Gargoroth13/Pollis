@@ -19,7 +19,7 @@ from players.tests.base import PlayerTestCase
 from core import charts
 from core.breakdown import Calc
 from politics.models import Mandate
-from web import details, explain, nav, texts
+from web import details, explain, journal, nav, texts
 
 
 class TextTests(PlayerTestCase):
@@ -74,7 +74,7 @@ class ChartTests(SimpleTestCase):
         self.assertEqual([charts._nice(v) for v in (0, 0.3, 1, 3, 12, 60, 999)], [1.0, 0.5, 1, 5, 20, 100, 1000])
 
 
-class PageTests(PlayerTestCase):
+class PageBase(PlayerTestCase):
     def setUp(self):
         super().setUp()
         sync_catalog()
@@ -93,6 +93,8 @@ class PageTests(PlayerTestCase):
     def get(self, who, name, *args, **query):
         return self.clients_[who][0].get(reverse(f"web:{name}", args=args), query)
 
+
+class PageTests(PageBase):
     def test_all_pages_open(self):
         for name, args in (("company", [self.shop]), ("product", ["bread"]), ("product", ["wheat"]), ("player", [self.beto.pk]), ("government", ["union", 0]), ("bankruptcies", []), ("statement", []), ("search", [])):
             self.assertEqual(self.get("ana", name, *args).status_code, 200, name)
@@ -167,3 +169,31 @@ class PageTests(PlayerTestCase):
         self.assertGreater(len(seen), 5)
         for url in sorted(seen):
             self.assertEqual(self.clients_["ana"][0].get(url).status_code, 200, url)
+
+
+class JourneyTests(PageBase):
+    """Quem começa sabe o que fazer; quem volta sabe o que aconteceu (mandato de 2026-12-27, seção 7)."""
+
+    def test_the_first_steps_follow_what_the_player_already_did(self):
+        page = self.get("beto", "section", "inicio")
+        self.assertContains(page, "Primeiros passos")
+        steps = {str(s["passo"]): s["feito"] for s in journal.first_steps(self.ana.pk)}
+        self.assertEqual([v for k, v in steps.items() if "empresa" in k], ["sim"])                                    # a Ana já tem uma
+        Player.objects.update(created_at_game=self.clk.now() - 30 * 86_400)
+        self.assertNotContains(self.get("beto", "section", "inicio"), "Primeiros passos")
+
+    def test_the_notices_count_only_what_is_new(self):
+        position = jobs.open_position(self.ana.pk, self.shop, "salesperson", 1000).detail["position"]
+        self.assertTrue(jobs.apply_to_position(self.beto.pk, position).ok)
+        self.assertContains(self.get("ana", "section", "inicio"), "Avisos <b>(1)</b>")
+        self.assertContains(self.get("ana", "notices"), "se candidatou a Vendedor em Padaria da Ana")
+        self.assertNotContains(self.get("ana", "section", "inicio"), "Avisos <b>")
+        self.assertContains(self.get("beto", "notices"), "Nada de novo")
+
+    def test_forms_ask_for_numbers_not_for_code(self):
+        from web import fields
+        self.assertEqual({f.kind for fs in fields.FIELDS.values() for f in fs} - {"choice", "money", "int", "text", "bool", "day"}, set())
+        self.assertEqual(fields.target_from("open_position", {"company": "1", "kind": '"worker"', "salary_cents": "10", "needs_physical": "12"}, 1),
+                         {"company": 1, "kind": "worker", "salary_cents": 1000, "requirements": {"physical": 12}})
+        self.assertEqual(fields.target_from("set_budget_plan", {"city": "1", "area_health": "50,00"}, 1), {"city": 1, "lines": {"health": 5000}})
+        self.assertIn(" a R$ ", fields._priced(fields.Product.objects.get(key="bread")))

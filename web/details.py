@@ -45,7 +45,7 @@ from schools.models import School
 from core import charts
 from .fields import party_name, player_name, reais
 from .explain import explained, money as show_money, number
-from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, NATURES, OFFICES, OPERATION_KINDS, OPERATION_STATUS, STATUS
+from .texts import AREAS, CARGOS, COMPANY_TYPES, CONTRACT_TYPES, NATURES, OFFICES, OPERATION_KINDS, OPERATION_STATUS, STATUS
 
 PAGE, DAYS = 50, 30
 Page = Dict[str, Any]
@@ -258,8 +258,6 @@ def product(key: str) -> Optional[Page]:
 
 # --- governo ----------------------------------------------------------------------------------------------------------------------------------------
 
-AREAS = {"education": "Educação", "health": "Saúde", "infrastructure": "Infraestrutura", "administration": "Administração", "social_programs": "Programas sociais", "military": "Militar",
-         "uncategorized": "Sem área"}
 
 
 def government(level_name: str, territory: int) -> Optional[Page]:

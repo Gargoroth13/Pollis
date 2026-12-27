@@ -150,3 +150,35 @@ class OwnerTests(PlayerTestCase):
         with mock.patch.object(targets, "_titles", return_value=titles):
             self.assertEqual({t["lot"] for t in targets.ENUMERATORS["list_property"](view)}, {lots[1].pk})
             self.assertEqual({t["lot"] for t in targets.ENUMERATORS["change_lot_use"](view)}, {lots[1].pk})
+
+
+class PlanningTests(PlayerTestCase):
+    """Mandato de 2026-12-27, seção 6: distorção do reward de estudo, planejamento e respostas a contrato."""
+
+    def test_studying_forever_stops_paying(self):
+        from bots import rewards
+        obs = lambda level: {"skill_intelligence": level, "skill_physical": level, "skill_charisma": level, "nutrition": 100, "health": 100}                    # noqa: E731
+        novice = rewards.components(obs(0), "study", True, obs(1), {})
+        veteran = rewards.components(obs(300), "study", True, obs(301), {"actions": {"study": {"n": 900}}})
+        self.assertGreater(novice["skills"], 0.3)
+        self.assertLess(veteran["skills"], 0.02)
+        self.assertLess(veteran["education"], novice["education"] / 8)
+
+    def test_a_bot_keeps_money_for_food_and_answers_contracts(self):
+        import random
+        from bots import targets, tuning
+        view = targets.View(self.player.pk, random.Random(1), self.clk.now())
+        self.assertEqual(view.spare, view.money)                                                       # ninguém vende comida: não há preço para reservar
+        cue = lambda action, **seen: tuning.instinct({"nutrition": "95", **seen}, action)                        # noqa: E731
+        self.assertGreater(cue("accept_contract", contracts_waiting=1), cue("decline_contract", contracts_waiting=1))
+        self.assertEqual(cue("accept_contract"), 0)
+        self.assertGreater(cue("fund_company", companies_in_default=1, money_cents=100), 0)
+        self.assertEqual(cue("fund_company", companies_in_default=1, money_cents=0), 0)
+        self.assertGreater(tuning.instinct({"nutrition": "80", "food_units": 0}, "buy_offer"), 0)
+
+    def test_divergence_goes_from_zero_to_one(self):
+        from collections import Counter
+        from bots.behaviour import divergence
+        a, b = Counter(work=5, study=5), Counter(travel=3)
+        self.assertEqual((divergence(a, a), divergence(a, b)), (0.0, 1.0))
+        self.assertTrue(0 < divergence(a, Counter(work=5, study=1)) < 1)

@@ -10,6 +10,9 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
   business        heurística auxiliar: o Dono que vê mercadoria parada pensa em anunciar; o que vê a equipe sem insumo (ou a loja vazia) pensa em comprar; o que não tem quem produza ou
                   venda pensa em abrir a vaga e aprovar quem se candidatou. Sem ela, os primeiros dias de tentativa e
                   erro de cada Dono deixavam a cadeia de alimentos parada, com insumo, dinheiro e funcionários disponíveis
+  provision       heurística auxiliar: despensa vazia, comprar comida antes de a fome apertar; e dinheiro guardado para alguns dias de comida antes de gastar com o que pode esperar (`RESERVE_DAYS`)
+  rescue          heurística auxiliar: empresa própria devendo e dinheiro no bolso, pensar em aportar
+  answer          heurística auxiliar: proposta de contrato esperando resposta, pensar em responder; equipe sem insumo e nenhum contrato, pensar em propor um
   job             heurística auxiliar: quem tem emprego pensa em Trabalhar. O salário de um Trabalhar (R$ 5) é pequeno perto do que o Bot já tem, e o reward mal o distinguia de zero
 """
 from __future__ import annotations
@@ -17,9 +20,12 @@ from __future__ import annotations
 import contextlib
 from typing import Any, Dict, Iterator, Mapping
 
-DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3}
+DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5}
 _values: Dict[str, float] = dict(DEFAULTS)
-HUNGRY_BELOW = 40.0
+HUNGRY_BELOW = 60.0
+PROVISION_BELOW = 90.0
+RESERVE_DAYS = 5
+ANSWERS = ("accept_contract", "decline_contract")
 OWNER_CUES = {"create_offer": "companies_to_sell", "open_position": "companies_to_hire", "approve_application": "companies_to_choose"}      # e buy_offer, junto com a fome
 
 
@@ -51,9 +57,18 @@ def instinct(observation: Mapping[str, Any], action: str) -> float:
         return get("job") * bool(observation.get("employed"))
     if action in OWNER_CUES:
         return get("business") * bool(observation.get(OWNER_CUES[action]))
+    if action == "fund_company":
+        return get("rescue") * bool(observation.get("companies_in_default") and int(observation.get("money_cents") or 0) > 0)
+    if action in ANSWERS:
+        return get("answer") * bool(observation.get("contracts_waiting")) * (1.0 if action == "accept_contract" else 0.5)
+    if action == "propose_contract":
+        return get("answer") * 0.5 * bool(observation.get("companies_to_supply") and not observation.get("contracts_active"))
     if action not in ("consume", "buy_offer"):
         return 0.0
-    return max(_hunger(observation, action), get("business") * (action == "buy_offer" and bool(observation.get("companies_to_supply"))))
+    if action == "consume":
+        return _hunger(observation, action)
+    empty = not int(observation.get("food_units") or 0) and float(observation.get("nutrition") or 0) < PROVISION_BELOW
+    return max(_hunger(observation, action), get("provision") * empty, get("business") * bool(observation.get("companies_to_supply")))
 
 
 def _hunger(observation: Mapping[str, Any], action: str) -> float:
