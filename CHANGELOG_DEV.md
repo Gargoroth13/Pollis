@@ -18,6 +18,14 @@ Mandato: `docs/mandatos/2026-12-27-terceiro-mandato.md`. **As escolhas do Dev s�
 - **Desempenho (#71):** 61 → 108 decisões por segundo com 1.000 Bots em 2 núcleos.
 - **Subsídio setorial (#72):** lei federal por categoria, 0% por padrão. A D-14 a deixava fora porque o sistema não existia.
 - **Defeitos corrigidos:** dia do colapso contado a mais nos relatórios; "sem saída" que não via quem tinha dinheiro e nenhuma loja; militares dispensados contados como ocupados; a auditoria recusava Trabalho de arquiteto; imposto que não era atribuído a cidade nenhuma, contra o `09` §45.5.
+- **Achados pelos ensaios finais, corrigidos (#74):**
+  - Loja com caixa cheio parava de comprar pão: todo o dinheiro estava preso em ordens de compra de produtos que ninguém fabrica. O Bot agora prende no máximo 25% e cancela a ordem quando o dinheiro faz falta. **A regra do jogo não mudou**: um jogador humano também pode cometer esse erro.
+  - Trabalhar na obra quebrava quando o material estava anunciado no Mercado. Agora é recusado (`CONSTRUCTION_NO_MATERIALS`): só o estoque livre conta, como já era na produção.
+  - A auditoria acusava obra em ordem quando dois operários tinham o mesmo número de salário.
+  - O governante Bot que tentava emitir título quebrava a própria decisão.
+  - Deputado do cenário ocupava a cadeira 0; as eleições usam 1 a N, e o substituto dele era acusado pela auditoria.
+- **Interface (#74):** cada formulário só oferece o que a pessoa pode fazer (o governo dela, o quartel com vaga); o que está bloqueado aparece uma vez por motivo, no fim da página; datas no formato brasileiro; leilões em tabela.
+- **Ensaios (#74):** `--laws` e `--numbers` comparam leis e tabelas provisórias; o cenário pode ter Construtoras e cadeia de materiais desde o começo (papel de dotação `construction_company`, só no cenário).
 - **Naturezas monetárias novas:** `professional_fee` (honorário). Passaram a ser usadas: `subsidy`, `reimbursement`, `militia_founding`, `militia_upgrade`.
 
 ---
