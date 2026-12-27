@@ -59,6 +59,8 @@ class Command(BaseCommand):
         folder = tempfile.TemporaryDirectory() if o["disk"] and connection.vendor == "sqlite" else None
         if folder is not None:
             connection.settings_dict["TEST"]["NAME"] = str(Path(folder.name) / "ensaio.sqlite3")
+            connection.close()                                                                      # o banco é descartável: não precisa sobreviver a uma queda da máquina
+            connection.settings_dict["OPTIONS"] = {**connection.settings_dict["OPTIONS"], "init_command": "PRAGMA synchronous=OFF; PRAGMA journal_mode=MEMORY; PRAGMA cache_size=-200000;"}
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
             with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), _balance(balance), contextlib.ExitStack() as stack:
