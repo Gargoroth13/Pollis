@@ -64,6 +64,8 @@ class HybridPolicy:
     MAX_CONSULTED = 12                     # e quantas no total: hospitalizado e sem alvo nenhum, o Bot espera em vez de varrer o jogo inteiro a cada avaliação
     TARGET_TRIES = 4                       # quantas ações com alvo se consultam antes de ficar só com as que não precisam de alvo (custo de banco)
 
+    EMPTY_SECONDS = 3 * 3_600              # quem não achou alvo para uma ação não volta a procurar por este tempo (de jogo)
+
     def __init__(self, weights: model.Weights, model_version: str):
         self.weights, self.model_version = weights, model_version
 
@@ -81,20 +83,26 @@ class HybridPolicy:
         consulted: Dict[str, List[Any]] = {}
         order = self._novel_first(ranked, ctx, rng) if exploring else [a for _, a in ranked]
         scores = {a: s for s, a in ranked}
+        now, empty = int(observation.get("at") or 0), ctx.memory.setdefault("empty", {})
         left: List[str] = []                       # ainda não consultadas: só se nada mais servir (senão o Bot ficaria parado com uma ação útil logo adiante)
         for position, action in enumerate(chain(order, left)):
             target = None
             if position and action in CAUTION:
                 continue                           # só se desfaz algo por escolha (primeira da lista), nunca por falta de outra ação
             if mask[action]["target_required"]:
-                if position < len(order) and len(consulted) >= self.TARGET_TRIES:
+                # Ação nunca feita não tem nota ruim: num aperto, as quatro consultas iam sempre para as que nem têm alvo (candidatar-se sem eleição, distribuir lucro que não existe) e o Bot
+                # com fome ia estudar sem chegar a "comprar comida". O que a situação pede (heurísticas de `tuning`) é sempre consultado.
+                asked = tuning.instinct(observation, action) > 0
+                if position < len(order) and not asked and (len(consulted) >= self.TARGET_TRIES or now - empty.get(action, -self.EMPTY_SECONDS) < self.EMPTY_SECONDS):
                     left.append(action)
                     continue
                 if len(consulted) >= self.MAX_CONSULTED:
                     continue
                 consulted[action] = ctx.targets(action)
                 if not consulted[action]:
+                    empty[action] = now
                     continue
+                empty.pop(action, None)
                 target = self._target(action, consulted[action], exploring, rng)
             return Decision(action, target, round(scores[action], 6), self._trace(observation, mask, ranked, ctx, action, target, epsilon, exploring, consulted))
         return None

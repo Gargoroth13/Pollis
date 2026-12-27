@@ -60,6 +60,20 @@ class AgentTests(PlayerTestCase):
         self.assertEqual(d.action_id, "rent_unit")
         self.assertIsNone(HybridPolicy({}, "NN-001").decide({"nutrition": "90"}, mask, random.Random(3), self.context({})))
 
+    def test_actions_without_a_target_do_not_hide_what_the_situation_asks_for(self):
+        """Ensaio de 2026-12-27: o Dono com fome, dinheiro e loja aberta estudava, porque quatro ações nunca feitas (e sem alvo) ocupavam todas as consultas."""
+        phantoms = ("bid_auction", "cast_vote", "choose_provisional_president", "distribute_profit", "register_candidacy")
+        mask = {**{a: {"available": True, "target_required": True} for a in (*phantoms, "buy_offer")}, "study": {"available": True, "target_required": False}}
+        weights = {"study": {"bias": -0.5}, "buy_offer": {"bias": -1.0}}
+        ctx = self.context({"buy_offer": [{"offer": 1, "quantity": 1}]})
+        ctx.memory["traits"]["exploration"] = 0.0
+        self.assertEqual(HybridPolicy(weights, "x").decide({"at": 100, "nutrition": "4", "money_cents": 5_000}, mask, random.Random(1), ctx).action_id, "buy_offer")
+        known, asked = set(ctx.memory["empty"]), []
+        self.assertTrue(known and known <= set(phantoms))
+        again = Context("wealth", ctx.memory, lambda a: asked.append(a) or [])
+        HybridPolicy(weights, "x").decide({"at": 200, "nutrition": "90"}, mask, random.Random(1), again)
+        self.assertFalse(known & set(asked))                                    # acabou de procurar e não achou: não procura de novo
+
     def test_hunger_is_a_starting_point_that_the_model_can_override(self):
         hungry, full = {"nutrition": "4", "food_units": 1}, {"nutrition": "90", "food_units": 1}
         mask = {a: {"available": True, "target_required": False} for a in ("consume", "study")}
