@@ -4,6 +4,7 @@ import json
 from bots import assessment, compare, population, rehearsal, scenario, shocks
 from bots.tests.test_monitor import CONFIG
 from core.models import WorldClock
+from django.test import TestCase
 from players.tests.base import PlayerTestCase
 
 
@@ -48,3 +49,17 @@ class RehearsalTests(PlayerTestCase):
         self.assertIn("limite de 0 s", facts["interrupted"])
         self.assertEqual((facts["complete"], facts["days_requested"]), (False, 5))
         self.assertTrue(facts["audits_completed"])
+
+
+class MaterialChainTests(TestCase):
+    def test_the_experimental_chain_follows_the_recipes_and_is_off_by_default(self):
+        from bots import economy, experiments
+        from catalog import services as catalog
+        from catalog.loader import sync_catalog
+        sync_catalog()
+        base, chain = (experiments.config(60, **c)["food_economy"]["stages"] for c in ({}, {"material_companies": 1}))
+        added = {r["product"]: r for r in chain[len(base):]}
+        self.assertEqual((chain[:len(base)], set(added)), (base, {"stone", "sand", "wood", "cement"}))
+        self.assertEqual({i.key for i in catalog.recipe_of("cement").inputs} | {"cement"}, set(added["cement"]["stock"]))
+        full = experiments.config(60, material_companies=1)
+        self.assertEqual(economy.problems(full["food_economy"], full["grants"]), [])
