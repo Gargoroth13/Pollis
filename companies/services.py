@@ -73,6 +73,14 @@ def founding_cost(company_type) -> Optional[Explained]:
     return Calc("founding_cost", FOUNDING_COST_CENTS[t]).result(game_clock.now())
 
 
+_founding: Dict[CompanyType, tuple] = {}
+
+
+def register_founding(company_type: CompanyType, guard: Callable[[int], Optional[ActionResult]], founded: Callable[[Company, int], None]) -> None:
+    """Outro sistema exige algo do fundador e cria o que a empresa daquele tipo opera (a escola particular), na mesma transação."""
+    _founding[company_type] = (guard, founded)
+
+
 def founding_refusal(player_id: int, company_type: Any, name: Any, owner_salary: Any) -> Optional[ActionResult]:
     """Recusas que só LEEM: parâmetros, tipo, nome, salário do Dono e saldo para o custo."""
     if not isinstance(company_type, str):
@@ -84,6 +92,10 @@ def founding_refusal(player_id: int, company_type: Any, name: Any, owner_salary:
         return _refuse("INVALID_NAME", max_length=MAX_NAME_LENGTH)
     if not _is_int(owner_salary) or not 0 <= owner_salary <= MAX_SALARY_CENTS:
         return _refuse("INVALID_SALARY", owner_salary=repr(owner_salary)[:40], max=MAX_SALARY_CENTS)
+    extra = _founding.get(CompanyType(company_type))
+    denied = None if extra is None else extra[0](player_id)
+    if denied is not None:
+        return denied
     from . import finance, legal
     cap = legal.max_companies_of_type()
     same = Position.objects.filter(kind=PositionKind.OWNER.value, holder_id=player_id, company__type=company_type, company__status=CompanyStatus.OPERATING.value).count()
@@ -131,6 +143,8 @@ def found_company(player_id: int, company_type: Any, name: Any, owner_salary: An
         Position.objects.create(company=company, kind=PositionKind.OWNER.value, salary=owner_salary, holder_id=player_id,
                                 created_at=now)
         account = ledger.get_or_create_account(AccountKind.COMPANY, company.pk)
+        if CompanyType(company_type) in _founding:
+            _founding[CompanyType(company_type)][1](company, now)
         history_news.company_founded(company.pk, company.name, company_type, now)           # marco "primeira empresa do tipo" (12 §12.5, §12.8)
         return ActionResult(True, "OK", {
             "company": company.pk, "type": company_type, "stars": company.stars, "cost": cents, "cost_explained": cost,

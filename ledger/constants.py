@@ -76,8 +76,9 @@ class Nature(str, enum.Enum):
     MAIL_FEE = "mail_fee"
     COMPANY_FOUNDING = "company_founding"
     COMPANY_UPGRADE = "company_upgrade"                      # D-01 (GD 2026-12-24): empresa → União
-    PRODUCTION_CHANGE_FEE = "production_change_fee"          # D-03 (GD 2026-12-24): empresa → destino ainda não definido (P-01)
+    PRODUCTION_CHANGE_FEE = "production_change_fee"          # D-03 (GD 2026-12-24): empresa → Município onde ela opera (P-01)
     AUCTION_PAYMENT = "auction_payment"
+    PROFESSIONAL_FEE = "professional_fee"                    # GD 2026-12-27 (4.5): Construtora → arquiteto autônomo, por projeto; IR retido. Não é salário (fora de C_S/C_T)
     TREATMENT = "treatment"
     # milícia e campanhas (destino: sumidouro)
     MILITIA_FOUNDING = "militia_founding"

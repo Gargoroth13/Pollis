@@ -13,7 +13,7 @@ class CostTableTests(CompanyTestCase):
     def test_the_costs_are_exactly_the_ones_defined_in_the_design(self):
         self.assertEqual({t.value: v for t, v in FOUNDING_COST_REAIS.items()},
                          {"retail": 15_000, "services": 25_000, "matrix": 40_000, "construction": 60_000,
-                          "industrial": 80_000, "financial": 100_000})
+                          "industrial": 80_000, "financial": 100_000, "school": 40_000})
         self.assertEqual(set(FOUNDING_COST_CENTS), set(CompanyType))
         self.assertEqual(FOUNDING_COST_CENTS[CompanyType.RETAIL], 15_000 * REAL)
 
@@ -42,7 +42,9 @@ class FoundingTests(CompanyTestCase):
         self.assertEqual(res.detail["cost_explained"].value, cost)
 
     def test_every_type_can_be_founded_at_its_own_cost(self):
+        from schools import university
         self.fund(self.player, 1_000_000)
+        university.grant_diploma(self.player.pk, "pedagogy", scenario="teste", at=0)                # a escola particular exige um educador
         for t in CompanyType:
             before = self.money(self.player)
             self.found(type=t.value, name=t.value)

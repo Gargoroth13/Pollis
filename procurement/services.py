@@ -25,7 +25,7 @@ from catalog.models import Product
 from companies import legal, stock
 from companies.services import owner_of
 from contracts import handlers, schedule
-from contracts.constants import REFERENCE_KIND, ContractType, Frequency, PartyKind
+from contracts.constants import REFERENCE_KIND, ContractType, Frequency, PartyKind, Responsible
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from ledger import services as ledger
@@ -43,7 +43,7 @@ from works.params import MARGIN
 
 from .constants import PublicStockOperation
 from .models import PublicStock, PublicStockMovement
-from .params import BUYS
+from .params import BUYS, HOSPITAL_FOODS
 
 
 def refuse(code: str, **detail) -> ActionResult:
@@ -57,23 +57,25 @@ def stock_of(account_id: int, product_key: str) -> int:
 
 
 def move_stock(account_id: int, product_key: str, delta: int, operation: PublicStockOperation, *, key: str, reference_kind: str, reference_id, at: Optional[int] = None,
-               quality: Optional[Decimal] = None) -> ActionResult:
-    """Toda entrada e saída do estoque público. Idempotente por `key`; não fica negativo."""
+               quality: Optional[Decimal] = None, value_cents: Optional[int] = None) -> ActionResult:
+    """Toda entrada e saída do estoque público. Idempotente por `key`; não fica negativo. `value_cents`: o que a entrada custou; a saída leva o custo médio (a última unidade leva o resto)."""
     with transaction.atomic():
         done = PublicStockMovement.objects.filter(key=key).first()
         if done is not None:
-            return ActionResult(True, "OK", {"already_applied": True, "quantity": done.quantity_after})
+            return ActionResult(True, "OK", {"already_applied": True, "quantity": done.quantity_after, "value_cents": -done.value_cents})
         PublicStock.objects.get_or_create(account_id=account_id, product=Product.objects.get(key=product_key))
         row = PublicStock.objects.select_for_update().get(account_id=account_id, product__key=product_key)
         if delta == 0 or row.quantity + delta < 0:
             return refuse("INSUFFICIENT_PUBLIC_STOCK", have=row.quantity, required=-delta)
         if delta > 0:
             row.quality = stock._blend(row.quantity, row.quality, delta, quality)
+        value = (value_cents or 0) if delta > 0 else -(row.value_cents if row.quantity + delta == 0 else row.value_cents * -delta // row.quantity)
         row.quantity += delta
-        row.save(update_fields=["quantity", "quality"])
-        PublicStockMovement.objects.create(account_id=account_id, product_id=row.product_id, delta=delta, quantity_after=row.quantity, operation=operation.value, key=key, reference_kind=reference_kind,
+        row.value_cents += value
+        row.save(update_fields=["quantity", "quality", "value_cents"])
+        PublicStockMovement.objects.create(account_id=account_id, product_id=row.product_id, delta=delta, quantity_after=row.quantity, value_cents=value, operation=operation.value, key=key, reference_kind=reference_kind,
                                            reference_id=str(reference_id), at=game_clock.now() if at is None else at)
-        return ActionResult(True, "OK", {"quantity": row.quantity})
+        return ActionResult(True, "OK", {"quantity": row.quantity, "value_cents": -value})
 
 
 def grant_stock(level: Level, territory: int, product_key: str, quantity: int, *, scenario: str) -> ActionResult:
@@ -103,7 +105,7 @@ class GovernmentSupplyHandler(handlers.SupplyHandler):
     type = ContractType.GOVERNMENT
     role_a, role_b = "seller", "buyer"
     kinds_a, kinds_b = frozenset({PartyKind.COMPANY}), frozenset({PartyKind.GOVERNMENT})
-    RESPONSIBILITY = {k: v for k, v in handlers.SupplyHandler.RESPONSIBILITY.items() if k in ("INSUFFICIENT_STOCK", "INSUFFICIENT_FUNDS")}
+    RESPONSIBILITY = {**{k: v for k, v in handlers.SupplyHandler.RESPONSIBILITY.items() if k in ("INSUFFICIENT_STOCK", "INSUFFICIENT_FUNDS")}, "PUBLIC_STORAGE_FULL": Responsible.B}
 
     def buyer_refusal(self, buyer, product):
         level, _ = gov_of(buyer[1])
@@ -162,7 +164,19 @@ class GovernmentSupplyHandler(handlers.SupplyHandler):
         return {"uses": (HoldUse(self._hold(contract).pk, out),), "category": BUYS[level][contract.terms["product"]].value}
 
     def receive(self, contract, product, qty, *, key, quality, at, explained):
-        return move_stock(contract.party_b_id, product, qty, PublicStockOperation.CONTRACT, key=key, reference_kind=REFERENCE_KIND, reference_id=contract.pk, at=at, quality=quality)
+        full = self._storage_refusal(contract.party_b_id, product, qty)
+        return full or move_stock(contract.party_b_id, product, qty, PublicStockOperation.CONTRACT, key=key, reference_kind=REFERENCE_KIND, reference_id=contract.pk, at=at, quality=quality,
+                                  value_cents=qty * contract.terms["unit_price_cents"])
+
+    @staticmethod
+    def _storage_refusal(account_id, product, qty) -> Optional[ActionResult]:
+        """Comida do hospital cabe no que a cidade consegue guardar (3.4)."""
+        if product not in HOSPITAL_FOODS:
+            return None
+        from hospital import policy
+        level, territory = gov_of(account_id)
+        free = int(policy.storage_capacity(territory).value) - policy.stored_units(territory)
+        return None if qty <= free else refuse("PUBLIC_STORAGE_FULL", free=max(0, free), required=qty)
 
     def on_ended(self, contract, at, status):
         h = self._hold(contract)

@@ -27,7 +27,7 @@ from django.db import transaction
 from django.db.models import Q
 
 from catalog import services as catalog
-from companies import construction, finance, jobs, legal, stock, trade
+from companies import architects, construction, finance, jobs, legal, stock, trade
 from companies import services as company_services
 from companies.constants import CompanyStatus, PositionKind, PositionStatus, StockOperation
 from companies.models import Company, Position, StockItem
@@ -148,6 +148,7 @@ def decree(company_id: int, now: int) -> Optional[Bankruptcy]:
         if company.status != CompanyStatus.OPERATING.value or finance.state_for(since, now) is not finance.FinancialState.BANKRUPTCY_DUE:
             return None
         owner_id = Position.objects.get(company_id=company_id, kind=PositionKind.OWNER.value).holder_id
+        architects.release_for_bankruptcy(company_id, now)
         for hook in _before_decree:
             hook(company_id, now)
         ended = contracts.terminate_for_bankruptcy(company_id, now)

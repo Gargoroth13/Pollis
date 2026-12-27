@@ -74,7 +74,7 @@ class AuditTests(CompanyTestCase):
                      "quality.cap_per_star", "production.setup_seconds", "production.cooldown_seconds",
                      "production.change_fee_rate", "support.engineer_bonus_per_work", "support.lawyer_reduction_per_work",
                      "support.limit_per_star", "support.lawyer_specialization_key",
-                     "retail.sales_capacity_per_work", "retail.automatic_sales_per_star", "production.owner_pay_reactivation_seconds", "retail.sales_specialization_key"}
+                     "retail.sales_capacity_per_work", "retail.automatic_sales_per_star", "support.administrator_capacity_per_work", "support.economist_capacity_per_work", "support.owner_diploma_capacity", "construction.architect_projects", "production.owner_pay_reactivation_seconds", "retail.sales_specialization_key"}
         expected |= {f"upgrade_cost_rate.{n}" for n in params.UPGRADE_COST_RATE}
         expected |= {f"construction.{k}" for k in params.CONSTRUCTION_PROJECTS}
         expected |= {"construction.consumes_materials", "construction.materials_per_work"}

@@ -54,6 +54,7 @@ def specs() -> List[LawSpec]:
     from market import params as market
     from politics import params as politics
     from properties import params as properties
+    from schools import params as schools
 
     def percent(low, high, default):
         return (ParamSpec("percent", "decimal", str(low), str(high), str(default)),)
@@ -70,6 +71,9 @@ def specs() -> List[LawSpec]:
         LawSpec("debt_limit", "Limite da dívida pública", percent(*budget.DEBT_LIMIT_RANGE, budget.DEBT_LIMIT_PCT), source="09 §23; GD 2026-12-27 (6.4)"),
         LawSpec("bond_interest", "Juros máximos dos títulos públicos (30 dias)", percent(*budget.BOND_INTEREST_RANGE, budget.BOND_INTEREST_PCT_30D), source="09 §21; GD 2026-12-27 (6.5)"),
         LawSpec("bond_term", "Prazo máximo dos títulos públicos", (ParamSpec("days", "int", *budget.BOND_TERM_RANGE, budget.BOND_MAX_TERM_DAYS),), source="09 §21; GD 2026-12-27 (6.5)"),
+        LawSpec("private_tuition_cap", "Teto da mensalidade de escola particular", (ParamSpec("cents", "int", *schools.TUITION_CAP_RANGE, schools.TUITION_CAP_CENTS, nullable=True),), source="03 §6.1; GD 2026-12-27 (4.3)"),
+        LawSpec("course_price", "Preço dos cursos universitários", (ParamSpec("floor_cents", "int", *schools.COURSE_PRICE_FLOOR_RANGE, schools.COURSE_PRICE_FLOOR_CENTS),
+                                                                    ParamSpec("ceiling_cents", "int", *schools.COURSE_PRICE_CEILING_RANGE, schools.COURSE_PRICE_CEILING_CENTS)), source="GD 2026-12-27 (4.2)"),
         LawSpec("property_cap_player", "Teto de posse de imóveis: jogador", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
         LawSpec("property_cap_company", "Teto de posse de imóveis: empresa", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
         LawSpec("candidate_account_days", "Idade mínima da conta para candidatura", (ParamSpec("days", "int", 30, 300, politics.CANDIDATE_ACCOUNT_DAYS),), source="11 §11.4"),

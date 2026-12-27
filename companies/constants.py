@@ -15,6 +15,7 @@ class CompanyType(str, enum.Enum):
     INDUSTRIAL = "industrial"        # Industrial
     CONSTRUCTION = "construction"    # Construtora
     FINANCIAL = "financial"          # Financeira
+    SCHOOL = "school"                # Escola particular (03 §6; GD 2026-12-27, 4.3)
 
 
 # Custo de fundação (02 §17, "valores atualmente definidos"), em reais; o registro monetário trabalha em centavos.
@@ -25,6 +26,7 @@ FOUNDING_COST_REAIS = {
     CompanyType.CONSTRUCTION: 60_000,
     CompanyType.INDUSTRIAL: 80_000,
     CompanyType.FINANCIAL: 100_000,
+    CompanyType.SCHOOL: 40_000,          # [PROV]: não está no 02 §17; igual à Matriz
 }
 FOUNDING_COST_CENTS = {t: from_reais(v) for t, v in FOUNDING_COST_REAIS.items()}
 
@@ -40,9 +42,14 @@ class PositionKind(str, enum.Enum):
     ENGINEER = "engineer"
     LAWYER = "lawyer"
     SALESPERSON = "salesperson"
+    # GD 2026-12-27 (4.5 e 4.7): profissões que exigem diploma
+    TEACHER = "teacher"                  # escola particular; Pedagogia
+    ADMINISTRATOR = "administrator"      # qualquer empresa; Administração; pode receber poderes do Dono (`delegation`)
+    ECONOMIST = "economist"              # Financeira; Economia
+    ARCHITECT = "architect"              # Construtora; Arquitetura; obra de alto padrão
 
 
-SUPPORT_POSITION_KINDS = frozenset({PositionKind.ENGINEER.value, PositionKind.LAWYER.value})    # cargos de suporte (02 §9)
+SUPPORT_POSITION_KINDS = frozenset({PositionKind.ENGINEER.value, PositionKind.LAWYER.value, PositionKind.ADMINISTRATOR.value, PositionKind.ECONOMIST.value})    # cargos de suporte (02 §9)
 # Cargos cujo Trabalhar soma uma contribuição a um efeito DIÁRIO da empresa (`SupportWork`): suporte (§9) e vendedor (§11.2).
 DAILY_EFFECT_KINDS = SUPPORT_POSITION_KINDS | {PositionKind.SALESPERSON.value}
 
@@ -101,12 +108,13 @@ class StockOperation(str, enum.Enum):
     PURCHASE = "purchase"                          # entra: compra de outra empresa/mercado (P1.05/P1.08)
     INPUT_CONSUMPTION = "input_consumption"        # sai: insumo da receita consumido pela produção (02 §5, §20)
     SALE = "sale"                                  # sai: venda (Varejo, P1.04e/P1.05)
+    SCHOOL_USE = "school_use"                      # sai: Materiais escolares que a escola particular leva para as salas (GD 2026-12-27, 4.3)
     PUBLIC_TRANSFER = "public_transfer"            # sai: sobra da liquidação que vai ao estoque da União (25 F3)
 
 
 STOCK_CREDIT_OPERATIONS = frozenset({StockOperation.PRODUCTION, StockOperation.PURCHASE, StockOperation.SCENARIO})
-STOCK_DEBIT_OPERATIONS = frozenset({StockOperation.INPUT_CONSUMPTION, StockOperation.SALE, StockOperation.PUBLIC_TRANSFER})
+STOCK_DEBIT_OPERATIONS = frozenset({StockOperation.INPUT_CONSUMPTION, StockOperation.SALE, StockOperation.PUBLIC_TRANSFER, StockOperation.SCHOOL_USE})
 # O que OUTROS sistemas podem pedir por `credit_stock`/`debit_stock` (a produção e o insumo só nascem dentro do Trabalho).
 EXTERNAL_STOCK_CREDIT = frozenset({StockOperation.PURCHASE})
-EXTERNAL_STOCK_DEBIT = frozenset({StockOperation.SALE, StockOperation.PUBLIC_TRANSFER})
+EXTERNAL_STOCK_DEBIT = frozenset({StockOperation.SALE, StockOperation.PUBLIC_TRANSFER, StockOperation.SCHOOL_USE})
 MAX_STOCK_QUANTITY = 10 ** 12

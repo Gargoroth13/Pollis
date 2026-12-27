@@ -17,13 +17,14 @@ from typing import Dict, List
 from django.db.models import Sum
 
 from ledger.audit import AuditReport
-from ledger.models import RemunerationRequest
+from ledger.constants import Nature
+from ledger.models import Entry, RemunerationRequest
 from ledger.money import competence_day_of
 from players.models import Player
 
-from . import materials, params, quality, staff, university
+from . import expansion, materials, params, private, quality, staff, university
 from .constants import EnrollmentEnd, MaterialOperation, SchoolKind
-from .models import CourseEnrollment, Diploma, Enrollment, MaterialMovement, QualityDay, School, TeacherWork
+from .models import CourseEnrollment, Diploma, Enrollment, MaterialMovement, QualityDay, School, SchoolPurchase, StaffSalaryChange, TeacherWork
 
 
 def audit_schools() -> AuditReport:
@@ -124,14 +125,15 @@ def _audit_enrollments(report: AuditReport, schools: Dict[int, School]) -> None:
             report.add(3, "PLAYER_WITHOUT_SCHOOL", player=player_id)
             continue
         active = [r for r in rows if r.ended_at is None]
-        if len(active) != 1:
+        finished = rows[-1].end_reason == EnrollmentEnd.COMPLETED.value                                     # fase escolar encerrada: nenhuma ativa
+        if len(active) != (0 if finished else 1):
             report.add(3, "ACTIVE_ENROLLMENTS_NOT_ONE", player=player_id, active=len(active))
         for prev, nxt in zip(rows, rows[1:]):
             if prev.ended_at is None or prev.ended_at != nxt.started_at:
                 report.add(3, "ENROLLMENT_HISTORY_NOT_CONTINUOUS", player=player_id, enrollment=nxt.pk)
-            elif schools[prev.school_id].neighborhood_id != schools[nxt.school_id].neighborhood_id:
+            elif prev.end_reason == EnrollmentEnd.TRANSFER.value and schools[prev.school_id].neighborhood_id != schools[nxt.school_id].neighborhood_id:
                 report.add(3, "TRANSFER_ACROSS_NEIGHBORHOODS", player=player_id, enrollment=nxt.pk)
-            if prev.end_reason != EnrollmentEnd.TRANSFER.value:
+            if prev.end_reason not in (EnrollmentEnd.TRANSFER.value, EnrollmentEnd.EXPELLED.value, EnrollmentEnd.CLOSED.value):
                 report.add(3, "ENROLLMENT_END_REASON_UNEXPECTED", player=player_id, enrollment=prev.pk, reason=prev.end_reason)
     for rows in by_player.values():
         for r in rows:
@@ -142,16 +144,33 @@ def _audit_enrollments(report: AuditReport, schools: Dict[int, School]) -> None:
 def _audit_staff_and_diplomas(report: AuditReport) -> None:
     """5: cada Trabalhar na escola tem o pedido de salário do cargo, pago pelo Município; 6: diploma só com o tempo do curso cumprido, e curso cumprido não fica em andamento."""
     works = 0
+    raises = defaultdict(list)
+    for c in StaffSalaryChange.objects.order_by("pk"):
+        raises[c.position_id].append(c)
     for w in TeacherWork.objects.select_related("position", "school__neighborhood").iterator():
         works += 1
+        if w.position is None:                                                     # escola particular: o salário é da empresa (`companies`)
+            continue
+        due = next((c.old_cents for c in raises[w.position_id] if c.at > w.at), w.position.salary)       # o salário que valia no instante do trabalho
         r = RemunerationRequest.objects.select_related("payer").filter(key=w.request_key).first()
-        if r is None or (r.player_id, r.due, r.payer.kind, r.payer.owner_id) != (w.player_id, w.position.salary, "municipality", w.school.neighborhood.city_id):
+        if r is None or (r.player_id, r.due, r.payer.kind, r.payer.owner_id) != (w.player_id, w.due, "municipality", w.school.neighborhood.city_id):
             report.add(5, "SCHOOL_WORK_WITHOUT_WAGE", work=w.pk)
+        if w.due != due and not any(c.at == w.at for c in raises[w.position_id]):
+            report.add(5, "SCHOOL_WAGE_DIFFERS", work=w.pk, due=w.due, expected=due)
     report.stats["school_works"] = works
     done = {(e.player_id, e.course): e for e in CourseEnrollment.objects.all()}
-    for d in Diploma.objects.all():
+    for e in done.values():
+        paid = sum(Entry.objects.filter(transaction__key=f"course:{e.pk}", nature=Nature.TUITION.value).values_list("amount", flat=True))
+        if paid != e.price_cents:
+            report.add(6, "COURSE_PAYMENT_MISMATCH", enrollment=e.pk, expected=e.price_cents, paid=paid)
+    for d in Diploma.objects.filter(scenario=""):
         e = done.get((d.player_id, d.course))
         need = university.COURSES[d.course].duration_days * 86_400
         if e is None or e.seconds < need or e.active_since is not None:
             report.add(6, "DIPLOMA_WITHOUT_COURSE", player=d.player_id, course=d.course)
+    for p in SchoolPurchase.objects.iterator():
+        if sum(Entry.objects.filter(transaction__key=p.ledger_key).values_list("amount", flat=True)) != p.total_cents:
+            report.add(5, "SCHOOL_PURCHASE_MISMATCH", purchase=p.pk)
+    private.audit(report)
+    expansion.audit(report)
     report.stats["diplomas"] = Diploma.objects.count()

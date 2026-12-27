@@ -11,6 +11,7 @@ class PublicStock(models.Model):
     account = models.ForeignKey("ledger.Account", on_delete=models.PROTECT, related_name="public_stock")       # a conta do governo é a identidade dele
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     quantity = models.BigIntegerField(default=0)                                                             # cache da soma dos movimentos
+    value_cents = models.BigIntegerField(default=0)                                                          # quanto custou o que está guardado (custo médio)
     quality = models.DecimalField(max_digits=14, decimal_places=6, null=True, blank=True)                    # média ponderada do que entrou; None = produto sem qualidade
 
     class Meta:
@@ -23,6 +24,7 @@ class PublicStockMovement(_Immutable):
     product = models.ForeignKey("catalog.Product", on_delete=models.PROTECT, related_name="+")
     delta = models.BigIntegerField()
     quantity_after = models.BigIntegerField()
+    value_cents = models.BigIntegerField(default=0)                                                          # custo que entrou (+) ou saiu (−) com estas unidades
     operation = models.CharField(max_length=12, choices=[(o.value, o.name) for o in PublicStockOperation])
     key = models.CharField(max_length=160, unique=True)
     reference_kind = models.CharField(max_length=40)

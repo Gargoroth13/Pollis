@@ -3,11 +3,14 @@ import json
 
 from bots import compare, population, rehearsal, scenario, shocks
 from bots.tests.test_monitor import CONFIG
+from core.models import WorldClock
 from players.tests.base import PlayerTestCase
 
 
 class RehearsalTests(PlayerTestCase):
     def test_a_small_rehearsal_produces_a_comparable_report(self):
+        WorldClock.load()
+        WorldClock.objects.update(world_processed_until=self.clk.now())      # o relógio do mundo começa no do teste, como no comando de ensaio
         run = population.start_run("mini", target_population=14, creation_interval_real_seconds=1, global_seed=1)
         scenario.apply(run, CONFIG)
         run.refresh_from_db()

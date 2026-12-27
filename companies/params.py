@@ -36,17 +36,22 @@ RELEVANT_SKILL: Dict[PositionKind, Skill] = {
     PositionKind.ENGINEER: Skill.INTELLIGENCE,
     PositionKind.LAWYER: Skill.INTELLIGENCE,
     PositionKind.SALESPERSON: Skill.CHARISMA,
+    PositionKind.TEACHER: Skill.INTELLIGENCE,
+    PositionKind.ADMINISTRATOR: Skill.INTELLIGENCE,
+    PositionKind.ECONOMIST: Skill.INTELLIGENCE,
+    PositionKind.ARCHITECT: Skill.INTELLIGENCE,
 }
 
 # --- cargos que cada tipo de empresa pode abrir [PROV] (02 §11.2: funcionários do Varejo vendem; §9: suporte em geral) ------
-_SUPPORT = frozenset({PositionKind.ENGINEER, PositionKind.LAWYER})
+_SUPPORT = frozenset({PositionKind.ENGINEER, PositionKind.LAWYER, PositionKind.ADMINISTRATOR})
 HIRABLE_KINDS: Dict[CompanyType, FrozenSet[PositionKind]] = {
     CompanyType.RETAIL: frozenset({PositionKind.SALESPERSON}) | _SUPPORT,
     CompanyType.SERVICES: frozenset({PositionKind.WORKER}) | _SUPPORT,
     CompanyType.MATRIX: frozenset({PositionKind.WORKER}) | _SUPPORT,
     CompanyType.INDUSTRIAL: frozenset({PositionKind.WORKER}) | _SUPPORT,
-    CompanyType.CONSTRUCTION: frozenset({PositionKind.WORKER}) | _SUPPORT,
-    CompanyType.FINANCIAL: frozenset({PositionKind.WORKER}) | _SUPPORT,
+    CompanyType.CONSTRUCTION: frozenset({PositionKind.WORKER, PositionKind.ARCHITECT}) | _SUPPORT,
+    CompanyType.FINANCIAL: frozenset({PositionKind.WORKER, PositionKind.ECONOMIST}) | _SUPPORT,
+    CompanyType.SCHOOL: frozenset({PositionKind.TEACHER, PositionKind.LAWYER, PositionKind.ADMINISTRATOR}),
 }
 
 
@@ -75,6 +80,11 @@ OWNER_PAY_REACTIVATION_SECONDS = 7 * 86_400      # P-04 (GD 2026-12-27): prazo m
 # Advogado: mesma forma; a soma diária REDUZ o multiplicador de risco de Burnout dos funcionários (1 − redução, piso 1% em `players`).
 ENGINEER_BONUS_PER_WORK = Decimal("0.02")
 LAWYER_REDUCTION_PER_WORK = Decimal("0.02")
+# Administrador e Economista (GD 2026-12-27, 4.5): cada Trabalhar soma à capacidade administrativa C do DIA (25 §25.1), em funcionários. O Economista só existe na Financeira. [PROV]
+ADMINISTRATOR_CAPACITY_PER_WORK = Decimal("0.5")
+ECONOMIST_CAPACITY_PER_WORK = Decimal(1)
+# Diploma do DONO: Administração em qualquer empresa; Economia na Financeira. Multiplica C; os dois juntos se somam. [PROV]
+OWNER_DIPLOMA_CAPACITY = Decimal("0.25")
 SUPPORT_LIMIT_PER_STAR = {n: n for n in STARS}      # 02 §9: "limitada pela estrela" (02a §2.3: Engenheiros/Advogados = estrela)
 LAWYER_SPECIALIZATION_KEY = "support:lawyer"         # 02 §13: o Advogado se especializa na própria atividade
 
@@ -102,6 +112,9 @@ class ConstructionProject:
     work_units: int         # [PROV]
 
 
+# Obras de alto padrão: exigem Arquiteto (GD 2026-12-27, 4.5). Quais são: [PROV], as residenciais de luxo.
+ARCHITECT_PROJECTS = frozenset({"low_density_luxury", "high_density_luxury"})
+
 CONSTRUCTION_PROJECTS = {p.key: p for p in (
     ConstructionProject("low_density_simple", "Baixa densidade simples", 1, 50),
     ConstructionProject("high_density_simple", "Alta densidade simples", 2, 400),
@@ -116,6 +129,8 @@ CONSTRUCTION_PROJECTS = {p.key: p for p in (
     ConstructionProject("public_office", "Prédio administrativo público", 1, 100),
     ConstructionProject("public_school", "Escola pública", 1, 200),
     ConstructionProject("public_hospital", "Hospital público", 2, 400),
+    # Ampliação de escola (GD 2026-12-27, 4.9): só por contratação da escola (`schools.expansion`), sem lote. [PROV]
+    *(ConstructionProject(f"school_expansion_{n}", f"Ampliação de escola para {n}★", max(1, n - 1), 100 * 2 ** (n - 2)) for n in range(2, 6)),
 )}
 
 # Materiais da obra (G5, GD 2026-10-29): o consumo é CONFIGURÁVEL nesta etapa; o custo real e a integração com preços ficam para a P1.05b. O design não define
@@ -176,6 +191,10 @@ def provisional_table() -> List[ProvisionalRow]:
             ("support.lawyer_reduction_per_work", str(LAWYER_REDUCTION_PER_WORK), "redução diária do risco de Burnout por trabalho de Advogado (02 §9.2)"),
             ("support.limit_per_star", ",".join(f"{n}:{v}" for n, v in SUPPORT_LIMIT_PER_STAR.items()),
              "máximo de vagas de Engenheiro e de Advogado por estrela (02 §9; 02a §2.3)"),
+            ("construction.architect_projects", ",".join(sorted(ARCHITECT_PROJECTS)), "obras de alto padrão que exigem Arquiteto (4.5)"),
+            ("support.administrator_capacity_per_work", str(ADMINISTRATOR_CAPACITY_PER_WORK), "funcionários a mais que a empresa administra no dia, por trabalho de Administrador (4.5)"),
+            ("support.economist_capacity_per_work", str(ECONOMIST_CAPACITY_PER_WORK), "idem, Economista, só na Financeira (4.5)"),
+            ("support.owner_diploma_capacity", str(OWNER_DIPLOMA_CAPACITY), "capacidade administrativa a mais do Dono formado (4.5)"),
             ("support.lawyer_specialization_key", LAWYER_SPECIALIZATION_KEY, "chave de especialização do Advogado (02 §13)")):
         rows.append(ProvisionalRow("companies", name, value, rule, SOURCE))
     rows.append(ProvisionalRow("companies", "retail.sales_capacity_per_work", str(SALES_CAPACITY_PER_WORK),

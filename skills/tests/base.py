@@ -1,3 +1,4 @@
+from unittest import mock
 from decimal import Decimal
 
 from core.breakdown import Calc
@@ -17,6 +18,9 @@ class SkillTestCase(PlayerTestCase):
 
     def setUp(self):
         super().setUp()
+        neutral = mock.patch("schools.params.LEARNING_MODELS", {"B": (1, 1)})              # o efeito da escola tem os testes dele; aqui o fator é 1
+        neutral.start()
+        self.addCleanup(neutral.stop)
         self.addCleanup(services.clear_initial_level_providers)
         for name in ("test_curve", "test_dr", "test_prod"):
             self.addCleanup(curves.unregister_progress_curve, name)

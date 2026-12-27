@@ -40,9 +40,11 @@ class School(models.Model):
     name = models.CharField(max_length=80)
     stars = models.PositiveSmallIntegerField()
     owner = models.ForeignKey("players.Player", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    company = models.OneToOneField("companies.Company", on_delete=models.PROTECT, null=True, blank=True, related_name="school")       # a escola particular É uma empresa (4.3)
     initial = models.BooleanField(default=False)
+    founded_stars = models.PositiveSmallIntegerField(default=1)                        # com quantas nasceu; o resto veio de ampliações (auditável)
+    closed_at = models.BigIntegerField(null=True, blank=True)                          # a particular fecha com a falência da empresa
     materials = models.BigIntegerField(default=0)
-    daily_allowance_cents = models.BigIntegerField(null=True, blank=True)       # quanto a escola pode comprometer por dia com salários (03 §5); None = o Prefeito não definiu
     created_at = models.BigIntegerField()
 
     class Meta:
@@ -130,6 +132,8 @@ class CourseEnrollment(models.Model):
     first_enrolled_at = models.BigIntegerField()
     seconds = models.BigIntegerField(default=0)
     active_since = models.BigIntegerField(null=True, blank=True)
+    city = models.ForeignKey("geography.City", null=True, blank=True, on_delete=models.PROTECT, related_name="+")          # a universidade: a da cidade onde se matriculou
+    price_cents = models.BigIntegerField(default=0)                                                                    # pago uma vez, na primeira matrícula
 
     class Meta:
         ordering = ["id"]
@@ -144,10 +148,25 @@ class Diploma(_Immutable):
     player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="diplomas")
     course = models.CharField(max_length=30)
     at = models.BigIntegerField()
+    scenario = models.CharField(max_length=80, blank=True, default="")       # formação anterior ao início do jogo, dada pelo cenário (P-16); vazio = cursou
 
     class Meta:
         ordering = ["id"]
         constraints = [models.UniqueConstraint(fields=["player", "course"], name="diploma_once_per_course")]
+
+
+class CoursePrice(_Immutable):
+    """O preço que um Prefeito fixou para um curso da universidade da cidade (P-08). Só se acrescenta: o último vale."""
+
+    city = models.ForeignKey("geography.City", on_delete=models.PROTECT, related_name="course_prices")
+    course = models.CharField(max_length=30)
+    price_cents = models.BigIntegerField()
+    set_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(price_cents__gte=0), name="courseprice_non_negative")]
 
 
 class StaffPosition(models.Model):
@@ -172,6 +191,98 @@ class StaffPosition(models.Model):
         indexes = [models.Index(fields=["school", "status"], name="school_staff_by_school")]
 
 
+class SchoolBudget(_Immutable):
+    """Quanto o Prefeito deixa uma escola pública gastar num ciclo de 30 dias (P-10; mandato de 2026-12-27, 4.1). Só se acrescenta: no ciclo vale a última linha dele ou, sem ela, a do ciclo anterior."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="budgets")
+    period = models.IntegerField()
+    amount_cents = models.BigIntegerField()
+    set_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(amount_cents__gte=0), name="schoolbudget_non_negative")]
+        indexes = [models.Index(fields=["school", "period"], name="schoolbudget_by_school")]
+
+
+class SchoolTuition(_Immutable):
+    """A mensalidade diária que o Dono da escola particular fixou (03 §6.1). A última vale."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="tuitions")
+    daily_cents = models.BigIntegerField()
+    set_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(daily_cents__gt=0), name="schooltuition_positive")]
+
+
+class TuitionPayment(_Immutable):
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="tuition_payments")
+    competence_day = models.IntegerField()
+    amount_cents = models.BigIntegerField()
+    ledger_key = models.CharField(max_length=200, unique=True)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["player", "school", "competence_day"], name="tuition_once_a_day")]
+
+
+class SchoolExpansion(models.Model):
+    """Obra que leva a escola à estrela seguinte (4.9). O preço fica reservado na conta de quem paga até a obra acabar."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="expansions")
+    to_stars = models.PositiveSmallIntegerField()
+    price_cents = models.BigIntegerField()
+    payer_account = models.ForeignKey("ledger.Account", on_delete=models.PROTECT, related_name="+")
+    hold = models.ForeignKey("ledger.Hold", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    status = models.CharField(max_length=10, choices=[(s, s) for s in ("open", "building", "completed", "cancelled", "failed")])
+    quality_average = models.DecimalField(max_digits=20, decimal_places=2)
+    company = models.ForeignKey("companies.Company", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    job = models.OneToOneField("companies.ConstructionJob", null=True, blank=True, on_delete=models.PROTECT, related_name="school_expansion")
+    opened_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    opened_at = models.BigIntegerField()
+    deadline_at = models.BigIntegerField(null=True, blank=True)
+    closed_at = models.BigIntegerField(null=True, blank=True)
+    related_to_ruler = models.BooleanField(null=True, blank=True)
+    ledger_key = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["school"], condition=Q(status__in=("open", "building")), name="schoolexpansion_one_running")]
+
+
+class SchoolPurchase(_Immutable):
+    """Materiais que o Diretor comprou com o orçamento da escola."""
+
+    school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="purchases")
+    quantity = models.BigIntegerField()
+    total_cents = models.BigIntegerField()
+    ledger_key = models.CharField(max_length=200, unique=True)
+    bought_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    competence_day = models.IntegerField()
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["school", "competence_day"], name="schoolpurchase_by_day")]
+
+
+class StaffSalaryChange(_Immutable):
+    position = models.ForeignKey(StaffPosition, on_delete=models.PROTECT, related_name="salary_changes")
+    old_cents = models.BigIntegerField()
+    new_cents = models.BigIntegerField()
+    by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+
+
 class StaffApplication(models.Model):
     position = models.ForeignKey(StaffPosition, on_delete=models.PROTECT, related_name="applications")
     player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
@@ -187,7 +298,7 @@ class TeacherWork(_Immutable):
     """Um Trabalhar na escola: o salário pago e, para o professor, o bônus que vale no dia seguinte (03 §10-12)."""
 
     player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
-    position = models.ForeignKey(StaffPosition, on_delete=models.PROTECT, related_name="works")
+    position = models.ForeignKey(StaffPosition, null=True, blank=True, on_delete=models.PROTECT, related_name="works")          # nulo: professor de escola particular, empregado da empresa
     school = models.ForeignKey(School, on_delete=models.PROTECT, related_name="works")
     sequence = models.PositiveIntegerField()
     competence_day = models.IntegerField()

@@ -435,6 +435,60 @@ class OwnerPayReactivation(_Immutable):
         ordering = ["id"]
 
 
+class CompanyAdministrator(models.Model):
+    """Os poderes que o Dono deu a um Administrador da empresa (4.7 do mandato de 2026-12-27). Trocar os poderes encerra esta linha e abre outra."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="administrators")
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="administrates")
+    permissions = models.JSONField()                        # lista ordenada de `delegation.Permission`
+    daily_limit_cents = models.BigIntegerField()
+    granted_by = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    granted_at = models.BigIntegerField()
+    revoked_at = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["company", "player"], condition=Q(revoked_at__isnull=True), name="administrator_one_running"),
+                       models.CheckConstraint(condition=Q(daily_limit_cents__gte=0), name="administrator_limit_valid")]
+
+
+class DelegatedAct(_Immutable):
+    """Cada decisão tomada por um Administrador em nome da empresa, com o dinheiro que ela comprometeu."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="delegated_acts")
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    permission = models.CharField(max_length=12)
+    action = models.CharField(max_length=40)
+    cents = models.BigIntegerField(default=0)
+    reference = models.CharField(max_length=80, blank=True, default="")
+    competence_day = models.IntegerField()
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["company", "player", "competence_day"], name="delegatedact_by_day")]
+
+
+class ArchitectProject(models.Model):
+    """Um arquiteto autônomo contratado para UMA obra de alto padrão (4.5 do mandato de 2026-12-27; `architects`)."""
+
+    company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="architect_projects")
+    architect = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="architect_projects")
+    project = models.CharField(max_length=40)
+    fee_cents = models.BigIntegerField()
+    status = models.CharField(max_length=10, choices=[(s, s) for s in ("offered", "accepted", "declined", "cancelled", "used")])
+    hold = models.ForeignKey("ledger.Hold", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    job = models.ForeignKey("companies.ConstructionJob", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    offered_by = models.BigIntegerField()
+    offered_at = models.BigIntegerField()
+    accepted_at = models.BigIntegerField(null=True, blank=True)
+    closed_at = models.BigIntegerField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.CheckConstraint(condition=Q(fee_cents__gt=0), name="architectproject_fee_positive")]
+
+
 class ProfitDistribution(_Immutable):
     """Distribuição de lucros ao Dono (design/02 complemento D): bruto, imposto retido e o distribuível calculado naquele momento."""
 

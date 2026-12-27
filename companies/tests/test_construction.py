@@ -1,4 +1,5 @@
 """Construtora (02 §12; 10 §6): uma obra ativa por vez, progresso 0%→100% a cada Trabalhar, conclusão, bloqueio sem obra."""
+from unittest import mock
 from decimal import Decimal
 
 from companies import construction, params, services
@@ -57,12 +58,13 @@ class StartTests(ConstructionBase):
         self.assertEqual(ConstructionJob.objects.count(), 1)
 
     def test_the_minimum_stars_follow_the_design_table(self):
-        self.assertEqual({k: p.min_stars for k, p in params.CONSTRUCTION_PROJECTS.items() if not k.startswith("public_")},
+        self.assertEqual({k: p.min_stars for k, p in params.CONSTRUCTION_PROJECTS.items() if not k.startswith(("public_", "school_expansion_"))},
                          {"low_density_simple": 1, "high_density_simple": 2, "low_density_luxury": 3, "high_density_luxury": 4,
                           "commercial_1": 1, "commercial_2": 1, "commercial_3": 2, "commercial_4": 3, "commercial_5": 4,
                           "industrial": 2})
         put_stars(self.build, 4)
-        self.assertTrue(self.start("high_density_luxury").ok)
+        with mock.patch("companies.architects.requirement_refusal", return_value=None), mock.patch("companies.architects.use"):            # o Arquiteto tem os testes dele
+            self.assertTrue(self.start("high_density_luxury").ok)
 
     def test_the_registry_offers_the_same_refusals(self):
         check = registry.check_action(self.boss.pk, "start_construction", {"company": self.build, "project": "castle"})

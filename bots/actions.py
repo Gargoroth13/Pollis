@@ -5,7 +5,9 @@ from typing import Dict
 
 SYSTEM_OF: Dict[str, str] = {
     "work": "career", "study": "education", "leisure": "daily", "consume": "inventory", "auto_consumption": "inventory", "send_item": "inventory",
-    "travel": "travel", "change_school": "education", "supply_school": "education", "enroll_course": "education", "leave_course": "education", "set_school_allowance": "education", "appoint_director": "education", "open_teacher_position": "education", "apply_teacher": "education", "hire_teacher": "education", "dismiss_school_staff": "education", "resign_school": "education",
+    "travel": "travel", "change_school": "education", "supply_school": "education", "enroll_course": "education", "leave_course": "education", "set_school_budget": "education", "set_school_salary": "education", "buy_school_materials": "education", "set_course_price": "education", "set_school_tuition": "education",
+    "supply_private_school": "education", "open_school_expansion": "education", "cancel_school_expansion": "education", "take_school_expansion": "companies", "grant_administrator": "companies", "revoke_administrator": "companies",
+    "offer_architect_project": "companies", "accept_architect_project": "career", "end_architect_project": "companies", "appoint_director": "education", "open_teacher_position": "education", "apply_teacher": "education", "hire_teacher": "education", "dismiss_school_staff": "education", "resign_school": "education",
     "apply_position": "career", "withdraw_application": "career", "resign": "career",
     "found_company": "companies", "fund_company": "companies", "distribute_profit": "companies", "upgrade_company": "companies", "renounce_owner_pay": "companies", "reactivate_owner_pay": "companies", "open_position": "companies", "close_position": "companies",
     "approve_application": "companies", "reject_application": "companies", "dismiss_employee": "companies", "set_production": "companies",
@@ -21,7 +23,7 @@ SYSTEM_OF: Dict[str, str] = {
     "found_militia": "organizations", "request_militia": "organizations", "decide_militia_request": "organizations", "leave_militia": "organizations",
     "lead_militia": "organizations", "set_militia_anonymity": "organizations", "donate_militia": "organizations",
     "issue_bond": "budget", "withdraw_bond": "budget", "buy_bond": "budget",
-    "budget_transfer": "budget", "create_public_work": "budget", "cancel_public_work": "budget", "take_public_work": "budget", "open_public_auction": "properties", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
+    "budget_transfer": "budget", "set_hospital_policy": "hospital", "buy_hospital_food": "hospital", "create_public_work": "budget", "cancel_public_work": "budget", "take_public_work": "budget", "open_public_auction": "properties", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
 }
 SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
                             "register_candidacy", "rent_unit", "buy_property", "cast_vote", "buy_offer",

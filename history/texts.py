@@ -64,7 +64,7 @@ def fmt_pct(value: Decimal) -> str:
 
 COMPANY_TYPE_PHRASE = {          # "primeira empresa {…}" (12.5): gramática por tipo
     "retail": "de Varejo", "services": "de Serviços", "matrix": "Matriz", "industrial": "Industrial",
-    "construction": "Construtora", "financial": "Financeira",
+    "construction": "Construtora", "financial": "Financeira", "school": "de ensino",
 }
 
 OFFICE_NAME = {"president": "Presidente", "governor": "Governador", "mayor": "Prefeito", "chamber": "Câmara"}

@@ -28,9 +28,10 @@ from skills.constants import Skill
 from skills.services import get_levels
 from core.prepared import first, prepared
 
-from . import params
+from . import delegation, params
 from .constants import (MAX_REQUIREMENT_LEVEL, MAX_SALARY_CENTS, MURAL_PAGE_LIMIT, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind,
                         PositionKind, PositionStatus)
+from .delegation import Permission
 from .models import Application, Company, Position, PositionEvent
 from .services import owner_of
 
@@ -106,8 +107,9 @@ def open_position_refusal(player_id: int, company_id: Any, kind: Any, salary: An
     company = Company.objects.filter(pk=company_id).first()
     if company is None:
         return _refuse("COMPANY_NOT_FOUND", company=company_id)
-    if owner_of(company_id) != player_id:
-        return _refuse("NOT_OWNER", company=company_id)
+    denied = delegation.refusal(player_id, company_id, Permission.HIRE, Permission.SALARIES)
+    if denied is not None:
+        return denied
     try:
         position_kind = PositionKind(kind)
     except ValueError:
@@ -146,6 +148,7 @@ def open_position(player_id: int, company_id: Any, kind: Any, salary: Any, requi
         now = game_clock.now()
         position = Position.objects.create(company_id=company_id, kind=PositionKind(kind).value, salary=salary,
                                            status=PositionStatus.OPEN.value, requirements=dict(requirements), created_at=now)
+        delegation.record(player_id, company_id, Permission.HIRE, "open_position", reference=position.pk)
         _event(position, EventKind.POSITION_OPENED, now, actor_id=player_id, kind=position.kind, salary=salary,
                requirements=dict(requirements))
         return ActionResult(True, "OK", {"position": position.pk, "company": company_id, "kind": position.kind,
@@ -153,15 +156,14 @@ def open_position(player_id: int, company_id: Any, kind: Any, salary: Any, requi
                                          "relevant_skill": relevant_skill(position.kind).value})
 
 
-def _position_for_owner(player_id: int, position_id: Any) -> Any:
+def _position_for_owner(player_id: int, position_id: Any, permission: Permission = Permission.HIRE) -> Any:
     if not _id_ok(position_id):
         return None, _refuse("INVALID_PARAMS", position=repr(position_id)[:40])
     position = Position.objects.filter(pk=position_id).first()
     if position is None:
         return None, _refuse("POSITION_NOT_FOUND", position=position_id)
-    if owner_of(position.company_id) != player_id:
-        return None, _refuse("NOT_OWNER", company=position.company_id)
-    return position, None
+    denied = delegation.refusal(player_id, position.company_id, permission)
+    return (None, denied) if denied is not None else (position, None)
 
 
 def close_position_refusal(player_id: int, position_id: Any) -> Optional[ActionResult]:
@@ -192,6 +194,7 @@ def close_position(player_id: int, position_id: Any) -> ActionResult:
         position.status = PositionStatus.CLOSED.value
         position.closed_at = now
         position.save(update_fields=["status", "closed_at"])
+        delegation.record(player_id, company_id, Permission.HIRE, "close_position", reference=position.pk)
         _event(position, EventKind.POSITION_CLOSED, now, actor_id=player_id, cancelled_applications=len(pending))
         return ActionResult(True, "OK", {"position": position.pk, "cancelled_applications": len(pending)})
 
@@ -234,7 +237,7 @@ def apply_refusal(player_id: int, position_id: Any) -> Optional[ActionResult]:
     check = _check_requirements(player_id, position.requirements)
     if not check.met:
         return _refuse("REQUIREMENTS_NOT_MET", position=position.pk, requirements=check.to_dict())
-    return None
+    return delegation.diploma_refusal(player_id, position.kind)
 
 
 def apply_to_position(player_id: int, position_id: Any) -> ActionResult:
@@ -269,8 +272,9 @@ def _application_for(player_id: int, application_id: Any, *, as_owner: bool) -> 
     if application is None:
         return None, _refuse("APPLICATION_NOT_FOUND", application=application_id)
     if as_owner:
-        if owner_of(application.position.company_id) != player_id:
-            return None, _refuse("NOT_OWNER", company=application.position.company_id)
+        denied = delegation.refusal(player_id, application.position.company_id, Permission.HIRE)
+        if denied is not None:
+            return None, denied
     elif application.applicant_id != player_id:
         return None, _refuse("NOT_APPLICANT", application=application_id)
     if application.status != ApplicationStatus.PENDING.value:
@@ -305,6 +309,9 @@ def approve_refusal(player_id: int, application_id: Any) -> Optional[ActionResul
     check = _check_requirements(application.applicant_id, position.requirements)
     if not check.met:
         return _refuse("REQUIREMENTS_NOT_MET", position=position.pk, requirements=check.to_dict())
+    unqualified = delegation.diploma_refusal(application.applicant_id, position.kind)
+    if unqualified is not None:
+        return unqualified
     from . import finance
     return finance.hiring_refusal(position.company_id, application.applicant_id, position.kind, position.salary)     # 25 §25.2-25.3
 
@@ -345,6 +352,7 @@ def reject_application(player_id: int, application_id: Any) -> ActionResult:
         application.decided_at = now
         application.decided_by_id = pid
         application.save(update_fields=["status", "decided_at", "decided_by"])
+        delegation.record(pid, application.position.company_id, Permission.HIRE, "reject_application", reference=application.pk)
         _event(application.position, EventKind.REJECTED, now, player_id=application.applicant_id, actor_id=pid,
                application=application.pk)
         return ActionResult(True, "OK", {"application": application.pk, "status": application.status})
@@ -371,6 +379,7 @@ def approve_application(player_id: int, application_id: Any) -> ActionResult:
             _cancel(other, "position_filled", now, position, with_event=True)
         Application.objects.filter(applicant_id=application.applicant_id, status=ApplicationStatus.PENDING.value).update(
             status=ApplicationStatus.CANCELLED.value, reason="hired_elsewhere", decided_at=now)
+        delegation.record(pid, position.company_id, Permission.HIRE, "approve_application", reference=application.pk)
         _event(position, EventKind.HIRED, now, player_id=application.applicant_id, actor_id=pid, application=application.pk,
                salary=position.salary)
         return ActionResult(True, "OK", {"application": application.pk, "position": position.pk,
@@ -461,7 +470,7 @@ def _hire_guard_refusal(player_id: int) -> Optional[ActionResult]:
 
 
 def dismiss_refusal(player_id: int, position_id: Any) -> Optional[ActionResult]:
-    position, refusal = _position_for_owner(player_id, position_id)
+    position, refusal = _position_for_owner(player_id, position_id, Permission.DISMISS)
     if refusal is not None:
         return refusal
     if position.kind == PositionKind.OWNER.value:
@@ -486,6 +495,7 @@ def dismiss(player_id: int, position_id: Any) -> ActionResult:
         employee = position.holder_id
         if probe is not None and probe.holder_id != employee:         # o ocupante mudou entre a leitura e o travamento
             return _refuse("POSITION_CHANGED", position=position.pk)
+        delegation.record(player_id, position.company_id, Permission.DISMISS, "dismiss_employee", reference=position.pk)
         _leave(position, EventKind.DISMISSED, game_clock.now(), player_id, employee)
         return ActionResult(True, "OK", {"position": position.pk, "employee": employee, "company": position.company_id})
 
@@ -551,7 +561,7 @@ def mural(viewer_id: Optional[int] = None, *, company_id: Optional[int] = None, 
 
 def pending_applications(player_id: int, company_id: int) -> List[Dict[str, Any]]:
     """Candidaturas pendentes de uma empresa, só para o Dono (quem decide as vê)."""
-    if owner_of(company_id) != player_id:
+    if delegation.refusal(player_id, company_id, Permission.HIRE) is not None:
         return []
     qs = Application.objects.filter(position__company_id=company_id, status=ApplicationStatus.PENDING.value) \
         .select_related("position").order_by("id")

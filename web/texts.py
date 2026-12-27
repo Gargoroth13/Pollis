@@ -37,8 +37,6 @@ REASONS.update({
     "ALREADY_APPLIED": "Você já se candidatou a esta vaga.",
     "APPLICATION_NOT_FOUND": "Candidatura não encontrada.",
     "APPLICATION_NOT_PENDING": "Esta candidatura já foi decidida.",
-    "ALLOWANCE_NOT_SET": "O Prefeito ainda não definiu quanto esta escola pode gastar por dia.",
-    "ALLOWANCE_EXCEEDED": "O salário não cabe no gasto diário permitido para a escola.",
     "AREA_BUDGET_EXCEEDED": "O orçamento da área não comporta este gasto.",
     "AREA_NOT_MUNICIPAL": "Esta área não faz parte do orçamento municipal.",
     "AUCTION_ENDED": "Este leilão já terminou.",
@@ -194,6 +192,16 @@ REASONS.update({
     "POSITION_NOT_FOUND": "Vaga não encontrada.",
     "POSITION_NOT_OPEN": "Esta vaga não está aberta.",
     "POST_TAKEN": "Este posto já tem titular.",
+    "CITY_NOT_FOUND": "Essa cidade não existe.", "NOTHING_CHANGES": "Já está assim: nada mudaria.",
+    "PERMISSION_NOT_GRANTED": "O Dono não lhe deu poder para isso.", "ADMINISTRATOR_LIMIT": "Passa do limite de gasto por dia que o Dono lhe deu.", "INVALID_PERMISSIONS": "Escolha pelo menos um poder.",
+    "NOT_AN_ADMINISTRATOR": "Essa pessoa não ocupa o cargo de Administrador nesta empresa.", "NOTHING_GRANTED": "Essa pessoa não tem poderes para retirar.", "DIPLOMA_REQUIRED": "Falta o diploma que esta função exige.",
+    "ARCHITECT_REQUIRED": "Obra de alto padrão precisa de um arquiteto: contrate um ou feche um projeto com um autônomo.", "PROPOSAL_NOT_FOUND": "Esta proposta não existe mais.", "COMPANY_WITHOUT_FUNDS": "A empresa não tem dinheiro para o honorário.",
+    "SCHOOL_CONTRACT_REQUIRED": "A ampliação de uma escola só começa contratada por ela.", "COURSE_PRICE_OUTSIDE_LAW": "O preço está fora dos limites da lei.", "TUITION_ABOVE_LAW": "A mensalidade passa do teto da lei.",
+    "TUITION_NOT_SET": "Esta escola ainda não definiu a mensalidade.", "SCHOOL_CLOSED": "Esta escola fechou.", "NOT_A_PUBLIC_SCHOOL": "Esta escola não é pública.", "BUDGET_BELOW_SPENT": "A escola já gastou mais do que isso neste ciclo.",
+    "SCHOOL_BUDGET_NOT_SET": "O Prefeito ainda não definiu o orçamento desta escola.", "SCHOOL_BUDGET_EXCEEDED": "Não cabe no que resta do orçamento da escola.", "SCHOOL_BUDGET_EXHAUSTED": "O orçamento da escola acabou neste ciclo.",
+    "EXPANSION_RUNNING": "Já existe uma ampliação em andamento nesta escola.", "SCHOOL_QUALITY_TOO_LOW": "A qualidade média dos últimos 7 dias ainda é baixa para ampliar.",
+    "INVALID_COPAY": "O paciente paga de 0 a 50% do custo.", "INVALID_RESERVE": "A reserva vai de 0 a 30 dias.", "RESERVE_ABOVE_STORAGE": "O hospital não tem onde guardar tanta comida.",
+    "PUBLIC_STORAGE_FULL": "O estoque do hospital não comporta esta quantidade.", "NOT_FOOD": "Este produto não alimenta ninguém.",
     "PRICE_OUTSIDE_LIMITS": "Este produto só pode ser negociado dentro dos limites de preço.", "RELATED_SALE_BELOW_REFERENCE": "Empresa com contas vencidas não pode vender abaixo da referência a outra do mesmo dono.",
     "PRICE_ABOVE_CEILING": "O preço passa do máximo permitido em compra pública.",
     "PRIVATE_SCHOOL_RULES_PENDING": "As regras de escola particular ainda não estão definidas no jogo.",
@@ -217,7 +225,6 @@ REASONS.update({
     "SAME_PARTY": "Os dois lados não podem ser a mesma parte.",
     "SAME_PLAYER": "Escolha outra pessoa.",
     "SANCTION_DEADLINE_PASSED": "O prazo para sancionar ou vetar já passou.",
-    "SCHOOL_BUDGET_RULES_PENDING": "O modelo de orçamento das escolas públicas ainda não está definido no jogo.",
     "SCHOOL_FULL": "Esta escola está cheia.",
     "SCHOOL_IN_OTHER_NEIGHBORHOOD": "Só dá para trocar por uma escola do mesmo bairro.",
     "SCHOOL_NOT_FOUND": "Escola não encontrada.",
@@ -287,7 +294,7 @@ NATURES: Dict[str, str] = {
     "company_upgrade": "Melhoria de empresa",
     "production_change_fee": "Taxa de troca de produção",
     "auction_payment": "Leilão",
-    "treatment": "Tratamento hospitalar",
+    "treatment": "Tratamento hospitalar", "professional_fee": "Honorário de arquiteto",
     "militia_founding": "Fundação de milícia",
     "militia_upgrade": "Melhoria de milícia",
     "campaign_cost": "Campanha",
@@ -301,6 +308,11 @@ NATURES: Dict[str, str] = {
 }
 # Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
 FACTORS: Dict[str, str] = {
+    "lowest_learning": "aprendizado mínimo", "quality_up_to_neutral": "qualidade da escola, até o normal", "quality_above_neutral": "qualidade da escola, acima do normal", "no_school_effect": "sem efeito da escola",
+    "self_study": "estudo por conta própria", "star_potential": "qualidade que a estrutura permite", "quality_share": "parte exigida", "owner_administration_diploma": "Dono formado em Administração",
+    "owner_economics_diploma": "Dono formado em Economia", "administrator_works_today": "trabalho dos Administradores hoje", "economist_works_today": "trabalho dos Economistas hoje",
+    "base_storage": "armazenamento da rede municipal", "hospitals": "hospitais construídos", "health_bonus_max": "benefício máximo da saúde", "municipal_participation": "parte paga pelo Município",
+    "patients_served": "parte dos internados atendida", "public_health": "saúde pública do Município", "advance_not_returned": "atendimento adiantado por outro governo, ainda não devolvido", "nobody_served": "ninguém foi atendido na semana",
     "reference_price": "preço de referência", "upper_margin": "margem para cima", "lower_margin": "margem para baixo", "price_ceiling_law": "teto de preço da lei", "highest_allowed": "maior preço permitido",
     "previous_reference": "referência do dia anterior", "move_to_market": "aproximação do preço das vendas", "demand_pressure": "procura contra oferta", "back_to_base": "volta ao preço-base",
     "daily_drop_limit": "queda máxima por dia", "daily_rise_limit": "alta máxima por dia", "reference_floor": "menor referência possível", "reference_ceiling": "maior referência possível",
@@ -329,7 +341,7 @@ FACTORS: Dict[str, str] = {
     "structural": "moradia e estrutura", "subsistence_level": "subsistência", "teacher_bonus": "bônus dos professores", "undistributed_profit": "lucro ainda não distribuído", "units_per_nutrition_point": "unidades por ponto de Nutrição",
     "units_per_work_base": "unidades-base por Trabalhar", "wage_days": "dias de salário", "nutrition": "fome",
 }
-COMPANY_TYPES = {"matrix": "Matriz", "industrial": "Indústria", "retail": "Varejo", "construction": "Construtora", "services": "Serviços", "financial": "Financeira"}
+COMPANY_TYPES = {"school": "Escola particular", "matrix": "Matriz", "industrial": "Indústria", "retail": "Varejo", "construction": "Construtora", "services": "Serviços", "financial": "Financeira"}
 OFFICES = {"president": "Presidente", "governor": "Governador", "mayor": "Prefeito", "deputy": "Deputado"}
 RANKS = {"soldier": "Militar", "captain": "Capitão", "general": "General", "marshal": "Marechal"}
 CONTRACT_TYPES = {"supply": "Fornecimento", "loan": "Empréstimo", "rent": "Aluguel", "government": "Fornecimento ao governo", "military": "Requisição militar"}
@@ -353,7 +365,7 @@ def law_value(kind: str, value: Any, law: str = "") -> str:
     return {"percent": f"{number}%", "lower_percent": f"até {number}% abaixo", "upper_percent": f"até {number}% acima", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
 
 
-CARGOS = {"owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}
+CARGOS = {"teacher": "Professor", "administrator": "Administrador", "economist": "Economista", "architect": "Arquiteto", "owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}
 
 
 def factor(key: str) -> str:
@@ -368,7 +380,7 @@ def factor(key: str) -> str:
 # Números que ajudam a entender a recusa: (chaves do detalhe, texto). Centavos viram reais.
 NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling", "highest"), "máximo"), (("min", "minimum", "min_bid_cents", "lowest"), "mínimo"), (("allowance",), "permitido por dia"))
 
-MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_OUTSIDE_LIMITS", "DEBT_LIMIT", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "ALLOWANCE_EXCEEDED", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
+MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_OUTSIDE_LIMITS", "DEBT_LIMIT", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "SCHOOL_BUDGET_EXCEEDED", "ADMINISTRATOR_LIMIT", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
 
 
 def _numbers(detail: Any, money: bool) -> str:

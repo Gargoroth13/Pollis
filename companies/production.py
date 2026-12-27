@@ -45,8 +45,9 @@ from skills.rules import production_multiplier
 from skills.services import get_levels, specialization_value
 from core.prepared import first, prepared
 
-from . import capacity, gates, params, stock
+from . import capacity, delegation, gates, params, stock
 from .constants import FOUNDING_COST_CENTS, CompanyType, PositionKind, StockOperation
+from .delegation import Permission
 from .jobs import current_job, relevant_skill
 from .models import Company, Position, ProductionChange, ProductionLine, StockItem, WorkWage
 from .services import company_account, owner_of
@@ -237,8 +238,9 @@ def selection_refusal(player_id: int, company_id: Any, product_key: Any, now: Op
     company = Company.objects.filter(pk=company_id).first()
     if company is None:
         return _refuse("COMPANY_NOT_FOUND", company=company_id)
-    if owner_of(company_id) != player_id:
-        return _refuse("NOT_OWNER", company=company_id)
+    denied = delegation.refusal(player_id, company_id, Permission.PRODUCTION)
+    if denied is not None:
+        return denied
     if CompanyType(company.type) not in params.PRODUCING_TYPES:
         return _refuse("COMPANY_TYPE_CANNOT_PRODUCE", company_type=company.type,
                        producing=sorted(t.value for t in params.PRODUCING_TYPES))
@@ -311,6 +313,7 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
             setup_until=line.setup_until, cooldown_until=line.cooldown_until, actor=player_id,
             explained={"initial": not change, "setup_seconds": params.SETUP_SECONDS if change else 0,
                        "cooldown_seconds": params.COOLDOWN_SECONDS if change else 0})
+        delegation.record(player_id, company_id, Permission.PRODUCTION, "set_production", cents=0, reference=product.key)
         return ActionResult(True, "OK", {"company": company_id, "product": product.key, "initial": not change,
                                          "setup_until": line.setup_until, "cooldown_until": line.cooldown_until})
 

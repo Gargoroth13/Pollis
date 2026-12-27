@@ -37,7 +37,7 @@ from market.rollup import day_bounds
 from players.models import Player
 from politics.models import Mandate
 from procurement import services as procurement
-from schools import university
+from schools import staff as school_staff, university
 from schools.models import School
 
 from core import charts
@@ -213,6 +213,11 @@ def _reference(price: Dict[str, Any]) -> Dict[str, Any]:
     return out
 
 
+def _school_budget(school_id: int) -> Dict[str, Any]:
+    v = school_staff.budget_view(school_id)
+    return {"orçamento de 30 dias": "não definido" if v["amount_cents"] is None else reais(v["amount_cents"]), "gasto no ciclo": reais(v["spent_cents"])}
+
+
 def product(key: str) -> Optional[Page]:
     item, now = catalog.get_product(key), game_clock.now()
     if item is None:
@@ -268,7 +273,7 @@ def government(level_name: str, territory: int) -> Optional[Page]:
         "Contratos públicos": [{"nº": c.pk, "fornecedor": party_name(c.party_a_kind, c.party_a_id), "produto": catalog.get_product(c.terms["product"]).name, "quantidade": c.terms["quantity"],
                                 "preço": reais(c.terms["unit_price_cents"]), "situação": STATUS.get(c.status, c.status)} for c in contracts],
         "Estoque público": [{"produto": h["product"], "quantidade": h["quantity"]} for h in procurement.holdings() if (h["level"], h["territory"]) == (level.value, territory)],
-        **({"Escolas": [{"escola": s.name, "bairro": s.neighborhood.name, "estrelas": s.stars, "materiais": s.materials, "gasto máximo por dia": "não definido" if s.daily_allowance_cents is None else reais(s.daily_allowance_cents)}
+        **({"Escolas": [{"escola": s.name, "bairro": s.neighborhood.name, "estrelas": s.stars, "materiais": s.materials, **_school_budget(s.pk)}
                         for s in School.objects.select_related("neighborhood").filter(kind="public", neighborhood__city_id=territory).order_by("name")]} if level is Level.MUNICIPALITY else {})},
         "charts": [charts.chart("Receita por dia, 14 dias", charts.bars, [(day_label(d), x.revenue / 100) for d, x in per_day.items()], money), charts.chart("Gasto por dia, 14 dias", charts.bars,
                                                                                                                                                               [(day_label(d), x.expense / 100) for d, x in per_day.items()], money)],

@@ -14,6 +14,9 @@ def audit_procurement() -> AuditReport:
     report = AuditReport()
     for s in PublicStock.objects.all():
         total = PublicStockMovement.objects.filter(account_id=s.account_id, product_id=s.product_id).aggregate(t=Sum("delta"))["t"] or 0
+        value = PublicStockMovement.objects.filter(account_id=s.account_id, product_id=s.product_id).aggregate(t=Sum("value_cents"))["t"] or 0
+        if value != s.value_cents or s.value_cents < 0 or (s.quantity == 0 and s.value_cents):
+            report.add(1, "PUBLIC_STOCK_VALUE_MISMATCH", stock=s.pk, recorded=s.value_cents, expected=value)
         if total != s.quantity:
             report.add(1, "PUBLIC_STOCK_MISMATCH", stock=s.pk, recorded=s.quantity, expected=total)
     n, running = 0, {}

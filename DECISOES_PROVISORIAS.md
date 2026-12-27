@@ -83,3 +83,61 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 
 ### PV-14 · R$ 5.000 por jogador — PROVISÓRIA (valor dado pelo GD)
 - **Origem:** mandato parte 1. Padrão de `bots/experiments.py`; dotação de empresa é separada e auditável; outros valores continuam pelo parâmetro `player_reais`.
+
+## F. Saúde pública
+
+### PV-15 · Coparticipação e quem paga — PROVISÓRIA
+- **Origem:** P-02; mandato 3.1 e 3.2. **Regra do GD:** Prefeito fixa de 0% a 50%; o paciente paga só o que tem; sem dívida pessoal; Estado e depois União assumem, e o Município fica devendo a eles.
+- **Escolha do Dev:** enquanto o Prefeito não decide, 0%. A troca de pagador é por refeição inteira: se o caixa do Município não alcança a compra, o Estado paga tudo. A dívida (`REIMBURSEMENT`) é quitada pelo caixa do Município na virada do dia, da mais antiga para a mais nova.
+- **Onde muda:** `hospital/params.py`, `hospital/services.py`.
+
+### PV-16 · Estoque, capacidade e reserva — PROVISÓRIA
+- **Origem:** mandato 3.3 e 3.4. **Escolha do Dev:** o estoque do hospital é o estoque público do Município, com o custo médio de cada unidade. Capacidade: 200 unidades, mais 1.000 por hospital público construído. Reserva desejada de 0 a 30 dias (3 enquanto o Prefeito não decide), recusada se não couber. A reserva é uma **meta visível**: ninguém compra sozinho pelo Prefeito. Refeição sai do estoque; faltando, compra de emergência no Varejo na hora.
+- **Consequência:** contrato que entrega além da capacidade falha por culpa do Município.
+
+### PV-17 · Benefício de QoL da saúde — PROVISÓRIA
+- **Origem:** mandato 3.1 e 3.2. **Escolha do Dev:** até +0,10 de QoL Base para quem mora na cidade (o melhor apartamento dá +0,40), vezes a parte do custo que o Município pagou de fato, vezes a parte dos internados que foi atendida, nos últimos 7 dias. Ninguém atendido = sem benefício. Dívida por adiantamento em aberto = zero.
+- **Consequência:** uma cidade sem internados não ganha o bônus. Alternativa: contar também o gasto com reserva.
+
+## G. Educação
+
+### PV-18 · Orçamento de 30 dias por escola — PROVISÓRIA
+- **Origem:** P-10; mandato 4.1. **Regra do GD:** o Prefeito fixa o de cada escola, ciclo de 30 dias, sem relação automática com alunos; salário do Diretor é do Prefeito, o resto é do Diretor.
+- **Escolha do Dev:** cobre salários e materiais. Sem decisão nova, o valor se repete; o que sobra não acumula. Esgotado, a escola não contrata, não compra e **ninguém trabalha nela** até o ciclo seguinte ou um aumento: nenhum salário nasce sem cobertura. A soma das escolas respeita a linha de Educação do plano municipal.
+- **Onde muda:** `schools/staff.py`. **Alternativa:** deixar virar dívida do Município.
+
+### PV-19 · Preço dos cursos — PROVISÓRIA
+- **Origem:** P-08; mandato 4.2. **Escolha do Dev:** padrão de R$ 3.000 (Medicina, Engenharia, Direito), R$ 2.000 (Economia, Arquitetura), R$ 1.500 (Administração) e R$ 1.000 (Pedagogia). Lei nacional: piso 0 (até R$ 1.000) e teto R$ 5.000 (de R$ 1.000 a R$ 20.000). Paga uma vez, na cidade onde o aluno está; retomar não custa.
+- **Onde muda:** `schools/params.py`.
+
+### PV-20 · Requisitos das quatro graduações novas — PROVISÓRIA
+- **Origem:** P-12; mandato 4.5. **Escolha do Dev:** Pedagogia: Inteligência 50 e Carisma 50. Administração: 75 e 50. Economia: Inteligência 100. Arquitetura: Inteligência 75 e Físico 50. Todas com 30 dias, como as três existentes.
+- **Por quê:** sem Pedagogia não há professor nem Diretor; precisa ser a mais acessível.
+
+### PV-21 · O que cada diploma faz — PROVISÓRIA
+- **Regra do GD:** 4.5 e 4.7. **Escolha do Dev:** Dono formado em Administração (ou em Economia, na Financeira) administra 25% mais gente. Cada Trabalhar de um Administrador soma 0,5 funcionário à capacidade administrativa do dia; de um Economista, 1, só na Financeira. Limite de vagas por estrela igual ao de Engenheiro e Advogado.
+- **Onde muda:** `companies/params.py` → `OWNER_DIPLOMA_CAPACITY`, `*_CAPACITY_PER_WORK`.
+
+### PV-22 · Obra de alto padrão e arquiteto — PROVISÓRIA
+- **Escolha do Dev:** "alto padrão" são as duas residenciais de luxo. O arquiteto contratado assina todas as obras e trabalha nelas. O autônomo recebe um honorário por obra, reservado no aceite e pago quando a obra começa, com imposto de renda. Natureza nova no registro monetário: `professional_fee`.
+- **Onde muda:** `companies/params.py` → `ARCHITECT_PROJECTS`; `companies/architects.py`.
+
+### PV-23 · Administradores de empresa — PROVISÓRIA
+- **Regra do GD:** 4.7: permissões separadas, limite, histórico, revogação. **Escolha do Dev:** só recebe poderes quem ocupa o cargo de Administrador **na própria empresa** (com diploma de Administração); sair do cargo encerra tudo na hora. O limite é por dia e cobre compras, ordens, honorários e contratos (pelo valor inteiro). Abrir vaga exige os poderes de contratar **e** de definir salários. Romper contrato, empréstimo e aluguel são só do Dono.
+- **Onde muda:** `companies/delegation.py`.
+
+### PV-24 · Escola particular — PROVISÓRIA
+- **Origem:** P-09; mandato 4.3. **Escolha do Dev:** é um tipo novo de empresa, custa R$ 40.000 (igual à Matriz), nasce no bairro onde o fundador está, com 1★. A mensalidade é diária, com imposto de venda; o primeiro dia é pago na matrícula; quem não paga é transferido na mesma virada. Teto da mensalidade por lei, sem valor até alguém propor. Destino do aluno: pública com vaga no bairro, depois na cidade, no estado e no país; se todas estiverem cheias, a de origem do bairro.
+- **Onde muda:** `schools/private.py`, `companies/constants.py` (custo).
+
+### PV-25 · Efeito da escola no aprendizado — PROVISÓRIA (modelo B dado pelo GD)
+- **Origem:** P-11; mandato 4.4. **Escolha do Dev:** reta em dois trechos: qualidade 0 = mínimo; 333 (escola 1★ cheia de materiais) = 1; 1.667 (5★ cheia) = máximo. Comparar com `schools.learning_model`.
+- **Consequência:** no começo as escolas não têm material, e estudar rende metade. Alguém precisa produzir e comprar Materiais escolares.
+
+### PV-26 · Fim da fase escolar — PROVISÓRIA
+- **Origem:** 03 §16; mandato 4.10. **Escolha do Dev:** 60 dias de idade da conta (simulações: `schools.phase_days`). Depois dela, sem curso, estudar por conta própria rende metade e continua possível.
+- **Alternativa:** impedir Estudar sem curso.
+
+### PV-27 · Ampliação da escola — PROVISÓRIA
+- **Origem:** mandato 4.9. **Escolha do Dev:** média de 7 dias de pelo menos 60% da qualidade que a estrela atual permite; obra de 100, 200, 400 e 800 trabalhos, por Construtora de 1★ a 4★; pública paga até o preço-teto das obras, particular paga o que quiser. Só o Dono abre a da particular. Concluir uma obra pública de escola abre uma escola pública nova no bairro.
+- **Onde muda:** `schools/params.py` → `QUALITY_SHARE`; `companies/params.py` → `school_expansion_*`.
