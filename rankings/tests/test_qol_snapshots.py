@@ -474,6 +474,7 @@ class CheckpointCostTests(QolSnapshotBase):
             return self._sync_queries(hours, True) - self._sync_queries(hours, False)
         # 10 min: nenhuma referência atravessada (T0 já é uma): o checkpoint não consulta o banco
         self.clk.advance(seconds=600)
+        self._sync_queries(0.0, True)                               # aquecimento: no PostgreSQL, a primeira vez no processo também prepara a consulta no servidor
         e0 = extra(0)
         self.assertEqual(e0, 0)
         e1, e2, e8 = extra(1), extra(2), extra(8)

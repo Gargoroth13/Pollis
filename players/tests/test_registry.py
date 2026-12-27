@@ -626,6 +626,7 @@ class LazyAndQueryCostTests(TravelTestCase):
             return self._queries(lambda: registry.available_actions(a.pk)) - self._queries(sync(b))
 
         self.elapsed = 600
+        overhead("aquecimento")                                     # no PostgreSQL, a primeira vez de cada forma no processo também prepara a consulta no servidor
         short = overhead("s")
         self.elapsed = 30 * 86400
         self.assertEqual(overhead("l"), short)
