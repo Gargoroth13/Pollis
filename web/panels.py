@@ -29,7 +29,7 @@ from market import stats
 from military import services as military
 from military.models import Militia
 from players import services as players
-from politics import rules as politics, services as politics_services
+from politics import activity, provisional, rules as politics, services as politics_services
 from politics.constants import Office
 from properties import public_land
 from rankings.live import net_worth_of
@@ -58,6 +58,9 @@ def state(p: int) -> Dict[str, Any]:
             "qol": _n(snap.qol_current.value), "when": describe(snap.at), "alerts": _alerts(p, snap), "snapshot": snap}
 
 
+DUTIES = {"budget_plan_not_confirmed": "orçamento do ciclo sem confirmar", "votes_missed": "votação da Câmara sem o seu voto", "bills_not_decided": "lei que você não sancionou nem vetou"}
+
+
 def _alerts(p: int, snap) -> List[str]:
     out = []
     if snap.hospitalized:
@@ -72,6 +75,15 @@ def _alerts(p: int, snap) -> List[str]:
         s = finance.state_of(c.pk)
         if s is not finance.FinancialState.REGULAR:
             out.append(f"{c.name}: {_FINANCE[s.value]}.")
+    mandate = politics.mandate_of(p)
+    if mandate is not None:
+        state = activity.status_of(mandate)
+        if state["warning"] is not None:
+            left = max(0, state["limit_days"] - state["idle_days"])
+            out.append(f"Seu mandato: {state['idle_days']} dias sem ato de governo. " + (f"Em {left} dia{'s' if left != 1 else ''} você pode perder o cargo" if state["neglected"] or state["away_from_game"] else "Continue jogando e cumpra as obrigações para mantê-lo")
+                       + (": " + ", ".join(DUTIES[d] for d in state["neglected"]) if state["neglected"] else "") + ".")
+        elif state["neglected"]:
+            out.append("Seu mandato tem obrigação vencida: " + ", ".join(DUTIES[d] for d in state["neglected"]) + ".")
     waiting = _waiting(p)
     if waiting:
         out.append(f"{waiting} proposta{'s' if waiting > 1 else ''} de contrato à espera da sua resposta.")
@@ -230,7 +242,10 @@ def geography(p: int) -> Dict[str, Any]:
 
 def politics_panel(p: int) -> Dict[str, Any]:
     office = lambda o, t=0: (lambda h: player_name(h) if h else "vago")(politics.holder(o, t))                                  # noqa: E731
-    return {"Presidente": office(Office.PRESIDENT), "Governadores": {s.name: office(Office.GOVERNOR, s.pk) for s in State.objects.order_by("name")},
+    acting = provisional.view()
+    interim = {} if not (acting["open"] or acting["president"]) else {"Presidência provisória": {"situação": "a Câmara está escolhendo" if acting["open"] else f"{player_name(acting['president'])} responde pelo essencial",
+                                                                                                    "decide até": describe(acting["decides_by"]), "votos": [f"{player_name(k)}: {n}" for k, n in acting["votes"].items()] or "nenhum"}}
+    return {**interim, "Presidente": office(Office.PRESIDENT), "Governadores": {s.name: office(Office.GOVERNOR, s.pk) for s in State.objects.order_by("name")},
             "Prefeitos": {c.name: office(Office.MAYOR, c.pk) for c in City.objects.order_by("name")}, "Eleições abertas": [{"nº": e["election"], "cargo": OFFICES[e["office"]], "situação": STATUS[e["status"]], "vagas": e["seats"], "inscrições até": describe(e["registration_ends_at"]),
                                   "votação até": describe(e["voting_ends_at"])} for e in politics_services.open_elections()],
             "Leis em vigor": [{"lei": s.name, "valor": [law_value(x.name, laws.value(s.key, x.name)) for x in s.params]} for s in laws_catalog.all_laws()]

@@ -40,7 +40,7 @@ from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
 from players.models import Player
-from politics import rules as politics_rules, seats as politics_seats
+from politics import provisional, rules as politics_rules, seats as politics_seats
 from politics.constants import Office
 from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
@@ -822,6 +822,13 @@ def _own_government(v):
 def _own_city(v) -> Optional[int]:
     gov = _own_government(v)
     return gov[1] if gov is not None and gov[0] is Level.MUNICIPALITY else None
+
+
+@_for("choose_provisional_president")
+def _provisional(v):
+    if v.mandate is None or v.mandate.office != Office.DEPUTY.value:
+        return []
+    return [{"deputy": d} for d in v.pick(provisional.view().get("electable", ()))]
 
 
 @_for("set_hospital_policy")

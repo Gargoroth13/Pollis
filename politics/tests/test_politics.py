@@ -371,7 +371,8 @@ class RegistryTests(PoliticsBase):
         self.assertTrue(Election.objects.exists())
         self.assertEqual(WorldClock.load().world_processed_until, T0 + 1_200)
 
-    def test_unspecified_parameters_stay_null_and_turn_nothing_on(self):
-        self.assertIsNone(params.INACTIVITY_WINDOW_SECONDS)
-        self.assertEqual(set(params.DAILY_SKILL_GAIN.values()), {None})
+    def test_the_ranks_follow_the_design(self):
+        gains = [params.DAILY_SKILL_GAIN[o] for o in ("deputy", "mayor", "governor", "president")]
+        self.assertEqual(gains, sorted(set(gains)))                                   # 06.13: menor, intermediário, maior; sem empate
+        self.assertEqual((params.INACTIVITY_WINDOW_SECONDS // DAY, params.INACTIVITY_WARNING_DAYS), (7, (3, 5)))
         self.assertEqual(MandateKind.SCENARIO.value, "scenario")

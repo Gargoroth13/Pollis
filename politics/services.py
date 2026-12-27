@@ -591,10 +591,15 @@ def register_providers() -> None:
 
 
 def register() -> None:
+    from players.registry import register_action_recorder
+    from . import activity, provisional
     register_providers()
+    provisional.register()
+    register_action_recorder(activity.RECORDER, activity.record)
+    ticks.register(ticks.WORLD, TickKind.DAILY, "politics_activity", priority=41)(lambda tick, ctx: activity.daily(tick.at))
     jobs.register_hire_guard(PROVIDER, hire_guard)
     remuneration.register_political_due_provider(political_due)
-    ticks.register(ticks.WORLD, TickKind.TEN_MINUTES, CALENDAR_TICK, priority=20)(lambda tick, ctx: advance(tick.at))      # antes do legislativo (30)
+    ticks.register(ticks.WORLD, TickKind.TEN_MINUTES, CALENDAR_TICK, priority=20)(lambda tick, ctx: (advance(tick.at), provisional.advance(tick.at)))      # antes do legislativo (30)
     ticks.register(ticks.WORLD, TickKind.DAILY, SALARY_TICK, priority=40)(lambda tick, ctx: pay_salaries(tick.at))         # antes da folha das empresas (50)
 
 

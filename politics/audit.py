@@ -5,6 +5,7 @@ Auditoria da Política (design/06). Só LÊ. Invariantes (numeração própria d
   3  eleições: calendário de 3 + 4 dias, candidaturas dentro da janela, um voto por eleitor dentro da votação e em candidato inscrito; resultado = votos
   4  sorteio reproduzível: a semente registrada é a que os votos produzem, e a ordem é a da semente
   5  salário político: um pedido por (mandato, dia), pago pelo governo certo, no valor que a folha registrou
+  7  Presidência provisória só enquanto não há Presidente, de um Deputado em exercício e escolhido por Deputados; ganho diário só durante o mandato e no valor do cargo (06.13)
   6  quem ocupa cargo político não tem emprego contratado (06.23)
 """
 from __future__ import annotations
@@ -12,13 +13,14 @@ from __future__ import annotations
 from collections import defaultdict
 
 from companies.jobs import current_job
+from django.db.models import Q
 from ledger.audit import AuditReport
 from ledger.constants import AccountKind, Nature
 from ledger.models import Account, RemunerationRequest
 
 from . import params, rules, services
 from .constants import ElectionKind, ElectionStatus, MandateKind, Office
-from .models import Election, Mandate
+from .models import Election, Mandate, MandateSkillGain, ProvisionalPresidency
 
 _PAYER = {Office.PRESIDENT: AccountKind.UNION, Office.DEPUTY: AccountKind.UNION, Office.GOVERNOR: AccountKind.STATE, Office.MAYOR: AccountKind.MUNICIPALITY}
 
@@ -28,6 +30,7 @@ def audit_politics() -> AuditReport:
     _mandates(report)
     _elections(report)
     _salaries(report)
+    _provisional(report)
     report.stats.update({"mandates": Mandate.objects.count(), "elections": Election.objects.count()})
     return report
 
@@ -95,3 +98,22 @@ def _salaries(report: AuditReport) -> None:
         if (mandate_id, day) in seen:
             report.add(5, "POLITICAL_SALARY_TWICE", request=r.key)
         seen.add((mandate_id, day))
+
+
+def _provisional(report: AuditReport) -> None:
+    def deputy_at(player_id: int, at: int) -> bool:
+        return Mandate.objects.filter(Q(ended_at__isnull=True) | Q(ended_at__gte=at), office=Office.DEPUTY.value, holder_id=player_id, started_at__lte=at).exists()
+
+    for p in ProvisionalPresidency.objects.prefetch_related("votes"):
+        end = p.ended_at if p.ended_at is not None else 2 ** 62
+        if Mandate.objects.filter(office=Office.PRESIDENT.value, started_at__gt=p.opened_at, started_at__lt=end).exists():
+            report.add(7, "PROVISIONAL_BESIDE_A_PRESIDENT", presidency=p.pk)
+        if p.player_id is not None and not deputy_at(p.player_id, p.chosen_at):
+            report.add(7, "PROVISIONAL_NOT_A_DEPUTY", presidency=p.pk, player=p.player_id)
+        for v in p.votes.all():
+            if not deputy_at(v.deputy_id, v.at) or not deputy_at(v.choice_id, v.at):
+                report.add(7, "PROVISIONAL_VOTE_INVALID", vote=v.pk)
+    for g in MandateSkillGain.objects.select_related("mandate").iterator():
+        m = g.mandate
+        if g.player_id != m.holder_id or g.at < m.started_at or (m.ended_at is not None and g.at > m.ended_at) or g.points <= 0:
+            report.add(7, "SKILL_GAIN_OUTSIDE_MANDATE", gain=g.pk)

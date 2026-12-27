@@ -72,6 +72,7 @@ ACTION_NAMES = {
     "dismiss_suggestion": "Descartar sugestão",
     "distribute_profit": "Distribuir lucro da empresa",
     "create_order": "Publicar ordem de compra", "cancel_order": "Cancelar ordem de compra", "fill_order": "Atender ordem de compra",
+    "choose_provisional_president": "Escolher o Presidente provisório (Deputado)",
     "set_hospital_policy": "Definir a comida do hospital (Prefeito)", "buy_hospital_food": "Comprar comida para o hospital (Prefeito)",
     "create_public_work": "Abrir obra pública", "cancel_public_work": "Cancelar obra pública", "take_public_work": "Assumir obra pública",
     "open_public_auction": "Leiloar terreno público (Prefeito)",

@@ -79,15 +79,21 @@ def delegable(contract_type: str, side: Side) -> Optional[Permission]:
     return None if contract_type != ContractType.SUPPLY.value else Permission.SALES if side is Side.A else Permission.PURCHASES
 
 
+def _essential(contract_type: str, terms: Any) -> bool:
+    """Compra pública que um administrador provisório pode assinar: comida do hospital e material escolar (mandato de 2026-12-27, 5.2)."""
+    from procurement.params import ESSENTIAL_PRODUCTS
+    return contract_type == ContractType.GOVERNMENT.value and isinstance(terms, dict) and terms.get("product") in ESSENTIAL_PRODUCTS
+
+
 def _value(terms: Dict[str, Any], occurrences: int) -> int:
     return terms["quantity"] * terms["unit_price_cents"] * occurrences
 
 
-def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int, permission: Optional[Permission] = None, cents: int = 0) -> Optional[ActionResult]:
+def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int, permission: Optional[Permission] = None, cents: int = 0, essential: bool = False) -> Optional[ActionResult]:
     """O jogador age por si; por uma empresa, o Dono (02 §16) ou um Administrador com a `permission` do ato; por um governo, só quem ocupa o cargo executivo dele (09 §3)."""
     if kind is PartyKind.GOVERNMENT:
         gov = gov_of(entity_id)
-        return refuse("GOVERNMENT_NOT_FOUND", account=entity_id) if gov is None else office_refusal(actor_id, *gov)
+        return refuse("GOVERNMENT_NOT_FOUND", account=entity_id) if gov is None else office_refusal(actor_id, *gov, essential=essential)
     if kind is PartyKind.PLAYER:
         return None if entity_id == actor_id else refuse("NOT_PARTY_REPRESENTATIVE", party=[kind.value, entity_id])
     if not Company.objects.filter(pk=entity_id).exists():
@@ -175,7 +181,7 @@ def parse_proposal(actor_id: Any, proposal: Any, now: Optional[int] = None) -> U
         if not party_exists(*party):
             return refuse("PARTY_NOT_FOUND", party=[party[0].value, party[1]])
     permission = delegable(handler.type.value, Side.A if mine == a else Side.B)
-    refusal = authority_refusal(actor_id, *mine, permission)
+    refusal = authority_refusal(actor_id, *mine, permission, essential=_essential(handler.type.value, proposal["terms"]))
     if refusal is not None:
         return refusal
     try:
@@ -258,7 +264,7 @@ def _as_side(actor_id: Any, c: Contract, party_value: Any, *, owner_only: bool =
     side = _side_of(c, party)
     if side is None:
         return refuse("NOT_A_PARTY", contract=c.pk, party=[party[0].value, party[1]])
-    refusal = authority_refusal(actor_id, *party, None if owner_only else delegable(c.type, side), _committed_by(c, side) if signing else 0)
+    refusal = authority_refusal(actor_id, *party, None if owner_only else delegable(c.type, side), _committed_by(c, side) if signing else 0, essential=_essential(c.type, c.terms))
     return refusal if refusal is not None else side
 
 

@@ -6,7 +6,7 @@ from importlib import import_module
 from typing import Any, Dict
 
 AUDITS = ("ledger", "inventory", "companies", "contracts", "market", "schools", "properties", "budget", "legislation", "politics", "military", "insolvency", "rankings", "history", "hospital", "works",
-          "procurement")
+          "procurement", "bots")
 MAX_FINDINGS = 20
 
 

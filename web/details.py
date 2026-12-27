@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from django.db.models import Q, Sum
 from django.urls import reverse
 
-from budget import fiscal
+from budget import fiscal, record
 from budget.constants import Level
 from budget.govs import account_of, gov_of
 from budget.models import GovernmentDecision
@@ -268,6 +268,7 @@ def government(level_name: str, territory: int) -> Optional[Page]:
         "Receitas em 30 dias": {NATURES.get(k, k.replace("_", " ")): reais(v) for k, v in f.revenue_by_nature.items()} or "Nenhuma", "Gastos por área em 30 dias": {AREAS.get(k, k): reais(v) for k, v in f.expense_by_category.items()} or "Nenhum",
         "Dívidas em aberto": _debts(account.pk),
         "Quem governou": [{"quem": player_name(m.holder_id), "cargo": OFFICES[m.office], "desde": describe(m.started_at), "até": describe(m.ended_at) if m.ended_at else "hoje"} for m in mandates],
+        "Histórico fiscal por mandato": [_fiscal_record(r, who=True) for r in record.of_government(level, territory)] or "Nenhum mandato",
         "Decisões": [{"quando": describe(d.at), "decisão": DECISIONS.get(d.kind, d.kind.replace("_", " ")), "por": player_name(d.actor_id)} for d in
                      GovernmentDecision.objects.filter(level=level.value, territory_id=territory).order_by("-at")[:20]],
         "Contratos públicos": [{"nº": c.pk, "fornecedor": party_name(c.party_a_kind, c.party_a_id), "produto": catalog.get_product(c.terms["product"]).name, "quantidade": c.terms["quantity"],
@@ -278,6 +279,15 @@ def government(level_name: str, territory: int) -> Optional[Page]:
         "charts": [charts.chart("Receita por dia, 14 dias", charts.bars, [(day_label(d), x.revenue / 100) for d, x in per_day.items()], money), charts.chart("Gasto por dia, 14 dias", charts.bars,
                                                                                                                                                               [(day_label(d), x.expense / 100) for d, x in per_day.items()], money)],
         "links": [_link(f"Contrato #{c.pk}", "contract", c.pk) for c in contracts]}
+
+
+def _fiscal_record(r: Dict[str, Any], who: bool = False) -> Dict[str, Any]:
+    """6.3: o que cada um contratou, herdou e deixou; administrar uma dívida e ter contratado a dívida são linhas diferentes."""
+    crisis = [f"desde {describe(d['since'])}: {reais(d['owed_cents'])} em atraso, {reais(d['own_cents'])} em títulos que ele mesmo emitiu" for d in r["defaults"]]
+    return {**({"quem": player_name(r["holder"])} if who else {"governo": party_name("government", account_of(Level(r["level"]), r["territory"]).pk)}), "desde": describe(r["since"]), "até": describe(r["until"]) if r["until"] else "hoje",
+            "arrecadou": reais(r["revenue_cents"]), "gastou": reais(r["expense_cents"]), "contratou em títulos": reais(r["contracted_cents"]), "dívida que herdou": reais(r["inherited_cents"]),
+            "dívida que deixou" if r["until"] else "dívida hoje": reais(r["left_cents"]), "inadimplências que administrou": crisis or "nenhuma",
+            **({"inadimplências posteriores com títulos dele": [f"desde {describe(d['since'])}: {reais(d['own_cents'])}" for d in r["defaults_after"]]} if r["defaults_after"] else {})}
 
 
 DECISIONS = {"transfer": "Repasse", "plan_confirmed": "Plano orçamentário confirmado", "bond_issued": "Título emitido"}
@@ -323,6 +333,7 @@ def player(pk: int) -> Optional[Page]:
     owned = Company.objects.filter(positions__holder_id=pk, positions__kind="owner").exclude(status="archived").order_by("name")
     return {"title": player_name(pk), "subtitle": "", "blocks": {
         "Cargos políticos": [{"cargo": OFFICES[m.office], "desde": describe(m.started_at), "até": describe(m.ended_at) if m.ended_at else "hoje"} for m in Mandate.objects.filter(holder_id=pk).order_by("-started_at")[:20]],
+        **({"Histórico fiscal": fiscal_rows} if (fiscal_rows := [_fiscal_record(r) for r in record.of_player(pk)]) else {}),
         "Diplomas": [university.COURSES[k].name for k in sorted(university.diplomas_of(pk))],
         "Empresas": [{"empresa": c.name, "tipo": COMPANY_TYPES.get(c.type, c.type), "estrelas": c.stars} for c in owned]}, "charts": [], "links": [company_link(c.pk) for c in owned]}
 

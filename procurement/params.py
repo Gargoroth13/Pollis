@@ -12,3 +12,4 @@ BUYS = {
     Level.STATE: {},
     Level.MUNICIPALITY: {MATERIALS_PRODUCT: Area.EDUCATION, **{key: Area.HEALTH for key in HOSPITAL_FOODS}},
 }
+ESSENTIAL_PRODUCTS = frozenset({MATERIALS_PRODUCT, *HOSPITAL_FOODS})          # o que não pode faltar mesmo sem Prefeito (mandato de 2026-12-27, 5.2)

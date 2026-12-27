@@ -51,14 +51,30 @@ def holder_of(level: Level, territory_id: int) -> Optional[int]:
     return next(iter(found.values()), None)
 
 
-def authority_refusal(actor_id: int, level: Level, territory_id: int) -> Optional[ActionResult]:
-    """Só o ocupante do cargo age pelo governo. Recusas: PLAYER_NOT_FOUND, OFFICE_CONFLICT, NO_OFFICE_HOLDER, NOT_OFFICE_HOLDER."""
+ProvisionalProvider = Callable[[Level, int], Optional[int]]
+_provisional: Dict[str, ProvisionalProvider] = {}
+
+
+def register_provisional_provider(name: str, fn: ProvisionalProvider) -> None:
+    """Quem responde pelo ESSENCIAL de um governo sem titular (mandato do GD de 2026-12-27, 5.2)."""
+    _provisional[name] = fn
+
+
+def provisional_of(level: Level, territory_id: int) -> Optional[int]:
+    return next((p for p in (_provisional[n](level, territory_id) for n in sorted(_provisional)) if p is not None), None)
+
+
+def authority_refusal(actor_id: int, level: Level, territory_id: int, *, essential: bool = False) -> Optional[ActionResult]:
+    """Só o ocupante do cargo age pelo governo; com o cargo vago, o administrador provisório faz o que é `essential`.
+    Recusas: PLAYER_NOT_FOUND, OFFICE_CONFLICT, NO_OFFICE_HOLDER, PROVISIONAL_POWERS_LIMITED, NOT_OFFICE_HOLDER."""
     if not Player.objects.filter(pk=actor_id).exists():
         return ActionResult(False, "PLAYER_NOT_FOUND", {"player": actor_id})
     try:
         holder = holder_of(level, territory_id)
     except OfficeConflict as exc:
         return ActionResult(False, "OFFICE_CONFLICT", {"office": OFFICE_NAMES[level], "why": str(exc)})
+    if holder is None and provisional_of(level, territory_id) == actor_id:
+        return None if essential else ActionResult(False, "PROVISIONAL_POWERS_LIMITED", {"office": OFFICE_NAMES[level], "level": level.value, "territory": territory_id})
     if holder is None:
         return ActionResult(False, "NO_OFFICE_HOLDER", {"office": OFFICE_NAMES[level], "level": level.value, "territory": territory_id})
     if holder != actor_id:

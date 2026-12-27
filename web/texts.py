@@ -193,6 +193,8 @@ REASONS.update({
     "POSITION_NOT_OPEN": "Esta vaga não está aberta.",
     "POST_TAKEN": "Este posto já tem titular.",
     "CITY_NOT_FOUND": "Essa cidade não existe.", "NOTHING_CHANGES": "Já está assim: nada mudaria.",
+    "PROVISIONAL_POWERS_LIMITED": "Quem responde provisoriamente só pode fazer o essencial.", "NOT_DEPUTY": "Só um Deputado em exercício pode fazer isso.",
+    "NO_PROVISIONAL_CHOICE": "Não há escolha de Presidente provisório em andamento.",
     "PERMISSION_NOT_GRANTED": "O Dono não lhe deu poder para isso.", "ADMINISTRATOR_LIMIT": "Passa do limite de gasto por dia que o Dono lhe deu.", "INVALID_PERMISSIONS": "Escolha pelo menos um poder.",
     "NOT_AN_ADMINISTRATOR": "Essa pessoa não ocupa o cargo de Administrador nesta empresa.", "NOTHING_GRANTED": "Essa pessoa não tem poderes para retirar.", "DIPLOMA_REQUIRED": "Falta o diploma que esta função exige.",
     "ARCHITECT_REQUIRED": "Obra de alto padrão precisa de um arquiteto: contrate um ou feche um projeto com um autônomo.", "PROPOSAL_NOT_FOUND": "Esta proposta não existe mais.", "COMPANY_WITHOUT_FUNDS": "A empresa não tem dinheiro para o honorário.",

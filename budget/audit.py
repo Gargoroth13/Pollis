@@ -128,6 +128,8 @@ def _bonds(report: AuditReport) -> None:
     """5: todo título vendido recebeu o principal do detentor; vencido, tem obrigação de principal (e de juros); quitado, ambas pagas; em aberto, nenhuma antes da hora."""
     from ledger.constants import ObligationStatus
     from ledger.models import Obligation
+    from django.db.models import Q
+    from politics.models import Mandate
     from . import bonds
     from .constants import BondStatus
     from .models import Bond
@@ -138,6 +140,9 @@ def _bonds(report: AuditReport) -> None:
         sold = b.holder_id is not None
         if (paid is not None) != sold or (sold and paid != b.principal_cents):
             report.add(5, "BOND_PURCHASE_MISMATCH", bond=b.pk, paid=paid)
+        office = {"union": "president", "state": "governor", "municipality": "mayor"}[b.level]
+        if sold and Mandate.objects.filter(Q(ended_at__isnull=True) | Q(ended_at__gt=b.bought_at), office=office, territory=b.territory_id, holder_id=b.holder_id, started_at__lt=b.bought_at).exists():
+            report.add(5, "BOND_BOUGHT_BY_ITS_RULER", bond=b.pk, player=b.holder_id)          # 6.1: a empresa dele pode, ele não
         owed = {o.nature: o for o in Obligation.objects.filter(reference_kind=bonds.REFERENCE_KIND, reference_id=str(b.pk))}
         want = {} if b.status not in (BondStatus.OVERDUE.value, BondStatus.REDEEMED.value) else {
             Nature.BOND_REDEMPTION.value: b.principal_cents, **({Nature.BOND_INTEREST.value: b.interest_cents} if b.interest_cents else {})}

@@ -187,3 +187,27 @@ class DefaultTests(BondBase):
         self.go_days(3)
         fund_account(state, 100_000)
         self.assertEqual(self.do(self.governor, "budget_transfer", **self.to_city(10)).code, "GOVERNMENT_IN_DEFAULT")
+
+
+class FiscalRecordTests(BondBase):
+    """6.3: contratar e administrar são responsabilidades separadas, e o histórico atravessa os mandatos."""
+
+    def test_the_one_who_borrowed_and_the_one_in_charge_answer_for_different_things(self):
+        from budget import record
+        from politics.models import Mandate
+        now = self.clk.now()
+        first = Mandate.objects.create(office="mayor", territory=self.city_a.pk, holder=self.mayor, kind="election", started_at=now - DAY, term_ends_at=now + 90 * DAY, consecutive=1)
+        self.bought()
+        self.pass_days(1)
+        Mandate.objects.filter(pk=first.pk).update(ended_at=self.clk.now(), end_reason="resigned")
+        self.clk.advance(seconds=1)
+        second = Mandate.objects.create(office="mayor", territory=self.city_a.pk, holder=self.governor, kind="election", started_at=self.clk.now(), term_ends_at=now + 90 * DAY, consecutive=1)
+        self.holders[(Level.MUNICIPALITY, self.city_a.pk)] = self.governor.pk
+        self.spend(self.treasury, 50_000)
+        self.pass_days(10)
+        old, new = record.of_player(self.mayor.pk)[0], record.of_player(self.governor.pk)[0]
+        self.assertEqual((old["contracted_cents"], old["inherited_cents"], old["left_cents"]), (55_000, 0, 55_000))
+        self.assertEqual((new["contracted_cents"], new["inherited_cents"], new["left_cents"]), (0, 55_000, 55_000))
+        self.assertEqual((old["defaults"], len(old["defaults_after"]), old["defaults_after"][0]["own_cents"]), ([], 1, 55_000))
+        self.assertEqual((len(new["defaults"]), new["defaults"][0]["own_cents"]), (1, 0))
+        self.assertEqual([r["mandate"] for r in record.of_government(Level.MUNICIPALITY, self.city_a.pk)], [second.pk, first.pk])

@@ -19,6 +19,7 @@ DEFAULTS: Dict[str, Any] = {
     "min_companies": 2,                        # por etapa da cadeia: com uma só, a decisão de UM Dono (trocar de produto, falir) deixa todos sem comida
     "food_economy": True, "forces": False, "states": 2, "cities_per_state": 2, "world_seed": 7, "credit_mandates": 1,
     "auction_min_bid_cents": 50_000,
+    "established_percent": 60, "max_account_days": 360,                # cidadãos de antes do dia zero (P-16); 0 = todos começam do nada
 }
 WORKERS_PER_COMPANY = 9                        # Dono + 9 = 10 pessoas: a capacidade administrativa plena de 1 estrela (25 §25.1)
 
@@ -56,6 +57,8 @@ def config(population: int, **changes: Any) -> Dict[str, Any]:
         "service_credit": {"governor": p["credit_mandates"], "mayor": p["credit_mandates"]},
         "auctions": [{"category": c, "per_city": k, "min_bid_cents": p["auction_min_bid_cents"]} for c, k in (("residential", 3), ("rural", 2), ("commercial", 1), ("industrial", 1))],
         "world": {"seed": p["world_seed"], "states": p["states"], "cities_per_state": p["cities_per_state"]}}
+    if p["established_percent"]:
+        out["citizens"] = {"established_percent": p["established_percent"], "max_account_days": p["max_account_days"]}
     if p["food_economy"]:
         rows = stages(population, p)
         out["food_economy"] = {"owner_salary_cents": 0, "stages": rows}

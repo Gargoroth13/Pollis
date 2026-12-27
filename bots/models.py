@@ -195,3 +195,20 @@ class Anomaly(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["run", "code", "subject", "game_day"], name="bots_anomaly_once_a_day")]
         indexes = [models.Index(fields=["run", "-at"], name="bots_anomaly_recent")]
+
+
+class CitizenHistory(models.Model):
+    """O que o cenário deu a quem já vivia no país antes do dia zero (P-16): registro único e imutável, para que toda idade, skill, diploma e mandato de partida tenha origem."""
+
+    bot = models.OneToOneField(Bot, on_delete=models.PROTECT, related_name="history")
+    scenario = models.CharField(max_length=80)
+    account_days = models.PositiveIntegerField()
+    skills = models.JSONField()                                             # {skill: pontos} somados ao nível inicial
+    course = models.CharField(max_length=24, null=True, blank=True)
+    served = models.JSONField(default=dict)                                 # {cargo: mandatos}
+    at = models.BigIntegerField()
+
+    def save(self, *args, **kwargs):
+        if self.pk is not None:
+            raise ValueError("a história de um cidadão não muda")
+        super().save(*args, **kwargs)
