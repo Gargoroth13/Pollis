@@ -45,7 +45,7 @@ class UniformMaskedPolicy:
 
 
 # Heurística auxiliar (21 §21.59): ações que DESFAZEM algo que custou caro partem de uma nota menor e são exploradas raramente; o aprendizado pode vencer essa cautela.
-CAUTION = {"revoke_administrator": 0.2, "end_architect_project": 0.2, "cancel_school_expansion": 0.2, "resign_office": 0.5, "leave_army": 0.3, "leave_militia": 0.3, "leave_operation": 0.3, "withdraw_operation": 0.4, "declare_operation": 0.3, "cancel_requisition": 0.2, "resign": 0.3, "break_contract": 0.3, "dismiss_employee": 0.3, "renounce_owner_pay": 0.3, "close_position": 0.2, "withdraw_application": 0.2, "withdraw_contract": 0.2,
+CAUTION = {"set_militia_anonymity": 0.3, "lead_militia": 0.2, "list_property": 0.1, "revoke_administrator": 0.2, "end_architect_project": 0.2, "cancel_school_expansion": 0.2, "resign_office": 0.5, "leave_army": 0.3, "leave_militia": 0.3, "leave_operation": 0.3, "withdraw_operation": 0.4, "declare_operation": 0.3, "cancel_requisition": 0.2, "resign": 0.3, "break_contract": 0.3, "dismiss_employee": 0.3, "renounce_owner_pay": 0.3, "close_position": 0.2, "withdraw_application": 0.2, "withdraw_contract": 0.2,
            "withdraw_proposal": 0.2, "unlist_property": 0.1, "cancel_offer": 0.1, "cancel_order": 0.1, "cancel_public_work": 0.2, "leave_course": 0.3, "resign_school": 0.3, "dismiss_school_staff": 0.3, "withdraw_bond": 0.1, "unlist_rent": 0.1, "reject_application": 0.1, "decline_contract": 0.1}
 
 

@@ -7,6 +7,7 @@ gerador do Bot (reproduzível), não uma busca do melhor alvo; quem valida é o 
 """
 from __future__ import annotations
 
+import functools
 import random
 from dataclasses import dataclass, replace
 from decimal import Decimal
@@ -28,7 +29,7 @@ from core import clock as game_clock
 from geography.models import City, Lot
 from insolvency import services as insolvency
 from inventory.auto import settings_of
-from inventory.basket import edible_keys
+from inventory.basket import daily_nutrition_need, edible_keys
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from ledger.money import competence_day_of
@@ -56,7 +57,7 @@ from schools.services import current_enrollment
 from works import services as works
 from works.models import PublicWork
 
-from . import business
+from . import business, tuning
 
 MAX_CANDIDATES = 6
 FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
@@ -84,6 +85,13 @@ class View:
         run = delegation.companies_run_by(self.player_id)                                    # as que administra em nome do Dono
         self.companies = self.owned if not run else [*self.owned, *Company.objects.filter(pk__in=run, status=CompanyStatus.OPERATING.value).order_by("pk")]
         self.mandate = politics_rules.mandate_of(self.player_id)
+
+    @functools.cached_property
+    def spare(self) -> int:
+        """O que sobra depois de guardar `RESERVE_DAYS` dias da comida mais barata à venda: é com isto que se compra o que pode esperar. Planejamento de qualquer jogador prudente."""
+        rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
+        costs = [r["unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows]
+        return max(0, self.money - int(min(costs, default=0) * float(daily_nutrition_need().value) * tuning.RESERVE_DAYS))
 
     def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:
         items = list(items)
@@ -323,13 +331,13 @@ def _found(v):
     staffed = set(Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("company_id", flat=True))
     if any(c.pk not in staffed for c in v.companies):
         return []                                          # primeiro faz funcionar a que já tem
-    kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.money]
+    kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.spare]
     return [{"type": t.value, "name": f"{t.value.title()} {v.player_id}-{v.day}", "owner_salary_cents": v.rng.choice((0, *_SALARIES))} for t in kinds]
 
 
 @_for("fund_company")
 def _fund(v):
-    return [{"company": c.pk, "amount_cents": a} for c in v.companies for a in _share(v.money, 10, 30, 60)]
+    return [{"company": c.pk, "amount_cents": a} for c in v.companies for a in _share(v.spare, 10, 30, 60)]
 
 
 @_for("distribute_profit")
@@ -515,7 +523,7 @@ def _buy_offer(v):
         pantry = sum(InventoryItem.objects.filter(player_id=v.player_id, product__is_consumable=True).values_list("quantity", flat=True))
         for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
             out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
-        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.money, sells_now=True), 10)
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.spare, sells_now=True), 10) if v.spare > 0 else []
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
         cash = v.cash(c)
@@ -644,7 +652,7 @@ def _bid_auction(v):
             out.append({"auction": a.pk, "bidder": {"kind": "company", "id": c.pk}, "amount": price})
     for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now), 4):
         price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
-        out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties()]
+        out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties() if p["kind"] != "player" or price <= v.spare]
     return out
 
 
@@ -661,7 +669,7 @@ def _unlist(v):
 
 @_for("buy_property")
 def _buy_property(v):
-    rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.money).values_list("pk", flat=True), 3)
+    rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.spare).values_list("pk", flat=True), 3)
     farms = [{"listing": li, "party": {"kind": "company", "id": c.pk}} for c in _landless(v)[:1]
              for li in v.pick(Listing.objects.filter(status="open", lot__category="rural", price_cents__lte=v.cash(c)).values_list("pk", flat=True), 2)]
     return farms + [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]
@@ -905,7 +913,7 @@ def _issue_bond(v):
 
 @_for("buy_bond")
 def _buy_bond(v):
-    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money and b["buyable_at"] <= v.now and b["issuer"] != v.player_id]
+    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.spare and b["buyable_at"] <= v.now and b["issuer"] != v.player_id]
 
 
 @_for("withdraw_bond")
@@ -977,7 +985,7 @@ def _anonymity(v):
 @_for("donate_militia")
 def _donate_militia(v):
     mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
-    return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.money, 1, 5)]
+    return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.spare, 1, 5)]
 
 
 @_for("upgrade_militia")

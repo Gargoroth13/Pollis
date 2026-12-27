@@ -60,7 +60,7 @@ def register() -> None:
             ("declare_operation", "Declarar uma ação da milícia", o.declare_refusal, o.declare,
              ("INVALID_PARAMS", "NOT_LEADER", "CITY_NOT_FOUND", "NOT_THE_CAPITAL", "MILITIA_RESTING", "ALREADY_IN_OPERATION", "CITY_UNDER_OPERATION", "NO_SEAT_IN_CITY"), (), "operation_declared"),
             ("join_operation", "Participar da ação", o.join_refusal, o.join,
-             ("INVALID_PARAMS", "OPERATION_NOT_ACTIVE", "NOT_A_MEMBER", "ALREADY_IN_OPERATION", "HOSPITALIZED"), ("money",), "operation_joined"),
+             ("INVALID_PARAMS", "OPERATION_NOT_ACTIVE", "NOT_A_MEMBER", "ALREADY_IN_OPERATION", "HOSPITALIZED", "ALREADY_TRAVELING", "INSUFFICIENT_FUNDS"), ("money",), "operation_joined"),
             ("mobilize_soldiers", "Mobilizar militares", o.mobilize_refusal, o.mobilize, ("INVALID_PARAMS", "OPERATION_NOT_ACTIVE", "OUTSIDE_COMMAND", "NOT_ENOUGH_SOLDIERS"), (), "soldiers_mobilized"),
             ("request_reinforcements", "Pedir reforço", o.reinforce_refusal, o.reinforce, ("INVALID_PARAMS", "OPERATION_NOT_ACTIVE", "OUTSIDE_COMMAND", "ALREADY_REQUESTED"), (), "reinforcements_requested")):
         register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=cost, target=_TARGET, effects=(effect,)),

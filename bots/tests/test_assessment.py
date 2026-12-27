@@ -75,7 +75,7 @@ class NeedTests(CompanyTestCase):
         Player.objects.filter(pk=fed.pk).update(nutrition=0)
         from catalog.models import Product
         InventoryItem.objects.create(player=fed, product=Product.objects.get(key="bread"), quantity=3)
-        FoodBasket.objects.all().delete()                                                      # a cesta de boas-vindas acabou faz tempo
+        FoodBasket.objects.update(remaining=0)                                                      # a cesta de boas-vindas acabou faz tempo
         need = indicators.snapshot()["need"]
         self.assertEqual({k: need[k] for k in ("in_need", "financial", "no_product", "no_commerce", "physical", "no_recovery")},
                          {"in_need": 2, "financial": 1, "no_product": 2, "no_commerce": 0, "physical": 2, "no_recovery": 2})

@@ -15,7 +15,7 @@ from ledger.money import competence_day_of
 
 from . import behaviour, indicators, learning, monitor, population, runner, scenario, shocks
 from .constants import BotStatus
-from .models import Bot, BotDecisionLog, BotRun
+from .models import Bot, BotActionLog, BotDecisionLog, BotRun
 from .policy import HybridPolicy
 
 
@@ -33,6 +33,13 @@ def hardship(run: BotRun) -> Dict[str, Any]:
 def dashboard_models():
     from .dashboard import models_view
     return models_view()
+
+
+def error_details(run: BotRun) -> Dict[str, int]:
+    """Cada falha da execução ou da política, contada pelo texto: um ensaio com erros diz quais foram."""
+    found = Counter(str((d or {}).get("error")) for d in BotDecisionLog.objects.filter(bot__run=run, result_code__in=("POLICY_EXCEPTION", "POLICY_ILLEGAL_ACTION")).values_list("exploration", flat=True))
+    found.update(str((d or {}).get("error")) for d in BotActionLog.objects.filter(bot__run=run, code="EXCEPTION").values_list("detail", flat=True))
+    return dict(found.most_common(20))
 
 
 def percentiles(values) -> Optional[Dict[str, float]]:
@@ -87,5 +94,5 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
     return {"bots": Bot.objects.filter(run=run, status=BotStatus.ACTIVE.value).count(), "decisions": evaluated, "errors": errors, "seconds": round(seconds, 1), "interrupted": interrupted,
             "decisions_per_second": round(evaluated / seconds, 2) if seconds else None,
             "latency_ms": percentiles(latency), "series": indicators.public(series), "shocks": [s["result"] for s in applied], "experimental": experimental.active(),
-            "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "behaviour": behaviour.by_day(run), "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
+            "results": {f"{a}:{c}": n for (a, c), n in codes.most_common()}, "behaviour": behaviour.by_day(run), "archetypes": behaviour.by_archetype(run), "error_details": error_details(run), "systems": monitor.systems(run), "economy": monitor.economy_now(), "models": dashboard_models(),
             "hardship": hardship(run), "vacant_offices": scenario.inoperative(), "audits": audit_everything()}
