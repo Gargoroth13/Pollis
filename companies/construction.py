@@ -33,8 +33,9 @@ from skills.services import get_levels, specialization_value
 
 from catalog import services as catalog
 
-from . import capacity, params, production, stock, support
+from . import capacity, delegation, params, production, stock, support
 from .constants import CompanyType, PositionKind, ProjectStatus, StockOperation
+from .delegation import Permission
 from .jobs import current_job, relevant_skill
 from .models import Company, ConstructionJob, ConstructionWork, StockItem, WorkWage
 from .services import owner_of
@@ -124,15 +125,16 @@ def projects() -> List[Dict[str, Any]]:
 
 # --- iniciar a obra -----------------------------------------------------------------------------------------------------
 
-def start_refusal(player_id: int, company_id: Any, project_key: Any, lot_id: Any = None) -> Optional[ActionResult]:
+def start_refusal(player_id: int, company_id: Any, project_key: Any, lot_id: Any = None, contracted: bool = False) -> Optional[ActionResult]:
     """Recusas que só LEEM (a execução usa as mesmas). `lot_id` (opcional): o lote da obra, validado por Imóveis (P1.07)."""
     if isinstance(company_id, bool) or not isinstance(company_id, int) or not -_INT64 <= company_id < _INT64:
         return _refuse("INVALID_PARAMS", company=repr(company_id)[:40])
     company = Company.objects.filter(pk=company_id).first()
     if company is None:
         return _refuse("COMPANY_NOT_FOUND", company=company_id)
-    if owner_of(company_id) != player_id:
-        return _refuse("NOT_OWNER", company=company_id)
+    denied = delegation.refusal(player_id, company_id, Permission.PRODUCTION)
+    if denied is not None:
+        return denied
     if CompanyType(company.type) is not CompanyType.CONSTRUCTION:
         return _refuse("COMPANY_TYPE_CANNOT_BUILD", company_type=company.type)
     if not isinstance(project_key, str):
@@ -144,6 +146,12 @@ def start_refusal(player_id: int, company_id: Any, project_key: Any, lot_id: Any
         return _refuse("STARS_TOO_LOW", project=project_key, required=project.min_stars, stars=company.stars)
     if lot_id is None and project_key.startswith("public_"):
         return _refuse("PUBLIC_WORK_REQUIRED", project=project_key, why="prédio público só existe por obra pública contratada (10 §19)")
+    if project_key.startswith("school_expansion_") and not contracted:
+        return _refuse("SCHOOL_CONTRACT_REQUIRED", project=project_key, why="a ampliação de uma escola só existe contratada por ela")
+    from . import architects
+    unsigned = architects.requirement_refusal(company_id, project_key)
+    if unsigned is not None:
+        return unsigned
     current = active_job(company_id)
     if current is not None:
         return _refuse("CONSTRUCTION_ACTIVE", project=current.project, progress=str(current.progress))
@@ -157,7 +165,7 @@ def start_refusal(player_id: int, company_id: Any, project_key: Any, lot_id: Any
     return None
 
 
-def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id: Any = None) -> ActionResult:
+def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id: Any = None, *, contracted: bool = False) -> ActionResult:
     """
     O Dono escolhe e inicia a obra (02 §12). `lot_id` opcional: com ele a obra tem lote (10 §5, §28) e a conclusão gera o imóvel;
     sem ele a obra é a "obra sem lote" do P1.04e (lacuna registrada: não gera imóvel). Recusas: PLAYER_NOT_FOUND, INVALID_PARAMS,
@@ -170,17 +178,20 @@ def start_construction(player_id: int, company_id: Any, project_key: Any, lot_id
         Player.objects.select_for_update().filter(pk=player_id).first()                      # protocolo: jogador → empresa
         if isinstance(company_id, int) and not isinstance(company_id, bool) and -_INT64 <= company_id < _INT64:
             Company.objects.select_for_update().filter(pk=company_id).first()
-        refusal = start_refusal(player_id, company_id, project_key, lot_id)
+        refusal = start_refusal(player_id, company_id, project_key, lot_id, contracted)
         if refusal is not None:
             return refusal
         now = game_clock.now()
         sequence = ConstructionJob.objects.filter(company_id=company_id).count() + 1
         job = ConstructionJob.objects.create(company_id=company_id, sequence=sequence, project=project_key,
                                              status=ProjectStatus.ACTIVE.value, progress=0, started_at=now, actor=player_id)
+        from . import architects
+        architects.use(company_id, project_key, job.pk, now)
         if lot_id is not None:
             for name in sorted(_start_hooks):
                 _start_hooks[name](job, lot_id)
         project = params.CONSTRUCTION_PROJECTS[project_key]
+        delegation.record(player_id, company_id, Permission.PRODUCTION, "start_construction", reference=job.pk)
         return ActionResult(True, "OK", {"job": job.pk, "company": company_id, "project": project_key, "name": project.name,
                                          "sequence": sequence, "work_units": project.work_units, "lot": lot_id})
 
@@ -214,7 +225,7 @@ def status_of(company_id: int, now: Optional[int] = None) -> Dict[str, Any]:
 
 def _builder_job(player_id: int):
     job = current_job(player_id)
-    if (job is None or job.kind != PositionKind.WORKER.value or CompanyType(job.company.type) is not CompanyType.CONSTRUCTION):
+    if (job is None or job.kind not in (PositionKind.WORKER.value, PositionKind.ARCHITECT.value) or CompanyType(job.company.type) is not CompanyType.CONSTRUCTION):
         return None
     return job
 

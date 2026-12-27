@@ -10,7 +10,7 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from budget import bonds, debt, params as budget_params
 from budget.constants import Level
@@ -19,9 +19,9 @@ from budget.models import Bond
 from catalog import services as catalog
 from catalog.constants import Channel
 from catalog.models import Product
-from companies import jobs, params as company_params, production, profit, services as companies, stock
+from companies import architects, delegation, jobs, params as company_params, production, profit, services as companies, stock
 from companies.constants import ApplicationStatus, CompanyStatus, CompanyType, PositionKind, PositionStatus
-from companies.models import Application, Company, Position, ProductionLine, StockItem
+from companies.models import Application, Company, CompanyAdministrator, Position, ProductionLine, StockItem
 from contracts.models import Contract
 from core.prepared import prepared
 from core import clock as game_clock
@@ -44,7 +44,7 @@ from politics import rules as politics_rules, seats as politics_seats
 from politics.constants import Office
 from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
-from schools import staff as school_staff, university
+from schools import expansion, materials, private, staff as school_staff, university
 from procurement import services as procurement
 from procurement.params import BUYS, HOSPITAL_FOODS
 from procurement.services import stock_of
@@ -78,7 +78,9 @@ class View:
     def __post_init__(self):
         self.day = competence_day_of(self.now)
         self.money = ledger.available_of(ledger.player_account(self.player_id).pk)
-        self.companies = _owned_companies(self.player_id)
+        self.owned = _owned_companies(self.player_id)
+        run = delegation.companies_run_by(self.player_id)                                    # as que administra em nome do Dono
+        self.companies = self.owned if not run else [*self.owned, *Company.objects.filter(pk__in=run, status=CompanyStatus.OPERATING.value).order_by("pk")]
         self.mandate = politics_rules.mandate_of(self.player_id)
 
     def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:
@@ -152,15 +154,129 @@ def _city_schools(v):
     return [] if gov is None or gov[0] is not Level.MUNICIPALITY else v.pick(School.objects.filter(kind="public", neighborhood__city_id=gov[1]).order_by("pk"), 3)
 
 
-@_for("set_school_allowance")
-def _school_allowance(v):
-    return [{"school": s.pk, "daily_cents": c} for s in _city_schools(v) for c in (15_000, 40_000) if s.daily_allowance_cents != c]
+@_for("set_school_budget")
+def _school_budget(v):
+    """Um orçamento de 30 dias que cabe no caixa: de 5% a 20% dele, por escola, só quando ainda não há um ou o ciclo está no fim do dinheiro."""
+    city = _own_city(v)
+    if city is None:
+        return []
+    cash, out = ledger.available_of(account_of(Level.MUNICIPALITY, city).pk), []
+    for s in _city_schools(v):
+        now = school_staff.budget_view(s.pk, v.now)
+        if now["amount_cents"] is None or now["left_cents"] * 10 < now["amount_cents"]:
+            out += [{"school": s.pk, "amount_cents": now["spent_cents"] + cash * share // 100} for share in (5, 20) if cash * share // 100 > 0]
+    return out
+
+
+def _graduates(v, courses, k: int = 3) -> List[int]:
+    return v.pick(Player.objects.filter(diplomas__course__in=courses).exclude(pk=v.player_id).distinct().order_by("pk").values_list("pk", flat=True), k)
 
 
 @_for("appoint_director")
 def _appoint_director(v):
-    free = v.pick(Player.objects.exclude(pk=v.player_id).order_by("pk").values_list("pk", flat=True), 3)
-    return [{"school": s.pk, "player": p, "salary_cents": v.rng.choice(_SALARIES)} for s in _city_schools(v) for p in free]
+    return [{"school": s.pk, "player": p, "salary_cents": v.rng.choice(_SALARIES)} for s in _city_schools(v) if school_staff.director_of(s.pk) is None for p in _graduates(v, ("pedagogy", "administration"))]
+
+
+@_for("set_school_salary")
+def _school_salary(v):
+    job = school_staff.job_of(v.player_id)
+    mine = StaffPosition.objects.filter(school_id=job.school_id, kind="teacher").exclude(status="closed") if job is not None and job.kind == "director" else StaffPosition.objects.none()
+    directors = StaffPosition.objects.filter(school__in=[s.pk for s in _city_schools(v)], kind="director", status="filled")
+    return [{"position": pk, "salary_cents": c} for pk, now in v.pick([*mine.values_list("pk", "salary"), *directors.values_list("pk", "salary")], 3) for c in _SALARIES if c != now]
+
+
+@_for("buy_school_materials")
+def _school_materials(v):
+    job = school_staff.job_of(v.player_id)
+    if job is None or job.kind != "director":
+        return []
+    free = materials.max_materials(job.school.stars) - job.school.materials
+    left = school_staff.budget_view(job.school_id, v.now)["left_cents"] or 0
+    rows = Offer.objects.filter(status="open", product__key="school_supplies").exclude(company__type="retail").order_by("unit_price_cents", "pk")[:3]
+    return [{"school": job.school_id, "offer": o.pk, "quantity": q} for o in rows for q in {min(o.remaining, free, left // o.unit_price_cents)} if q > 0]
+
+
+@_for("set_course_price")
+def _course_price(v):
+    city = _own_city(v)
+    if city is None:
+        return []
+    course = v.rng.choice(sorted(university.COURSES))
+    low, high = university.price_bounds()
+    now = university.price_of(city, course)
+    return [{"city": city, "course": course, "price_cents": p} for p in sorted({min(high, max(low, now * share // 100)) for share in (70, 130)}) if p != now]
+
+
+@_for("set_school_tuition")
+def _tuition(v):
+    out = []
+    for c in v.companies:
+        school = private.school_of(c.pk) if c.type == CompanyType.SCHOOL.value else None
+        if school is not None:
+            now = private.tuition_of(school.pk)
+            out += [{"school": school.pk, "daily_cents": p} for p in ((500, 1_000, 2_000) if now is None else (now * 8 // 10, now * 12 // 10)) if p > 0]
+    return out
+
+
+@_for("supply_private_school")
+def _supply_private(v):
+    out = []
+    for c in v.companies:
+        school = private.school_of(c.pk) if c.type == CompanyType.SCHOOL.value else None
+        units = 0 if school is None else min(stock.quantity_of(c.pk, "school_supplies"), materials.max_materials(school.stars) - school.materials)
+        if units > 0:
+            out.append({"school": school.pk, "quantity": units})
+    return out
+
+
+@_for("open_school_expansion")
+def _open_expansion(v):
+    mine = [s for s in (private.school_of(c.pk) for c in v.companies if c.type == CompanyType.SCHOOL.value) if s is not None]
+    return [{"school": s.pk, "price_cents": int(works.price_ceiling(expansion.project_key(s.stars + 1)).value) * share // 100} for s in (*_city_schools(v), *mine) if s.stars < 5 for share in (80, 100)]
+
+
+@_for("cancel_school_expansion")
+def _cancel_expansion(v):
+    return [{"expansion": r["expansion"]} for r in expansion.listing(20) if r["status"] in ("open", "building")] if v.mandate is not None or v.companies else []
+
+
+@_for("take_school_expansion")
+def _take_expansion(v):
+    builders = [c for c in v.companies if c.type == CompanyType.CONSTRUCTION.value]
+    return [{"expansion": r["expansion"], "company": c.pk} for c in builders for r in expansion.listing(20) if r["status"] == "open"]
+
+
+_ADMIN_SETS = (["hire", "salaries"], ["purchases", "sales", "offers"], ["production", "stock", "purchases", "offers", "sales"], [p.value for p in delegation.Permission])
+
+
+@_for("grant_administrator")
+def _grant(v):
+    rows = Position.objects.filter(company__in=v.owned, kind=PositionKind.ADMINISTRATOR.value, status=PositionStatus.FILLED.value).values_list("company_id", "holder_id")
+    have = {(r.company_id, r.player_id) for r in CompanyAdministrator.objects.filter(company__in=v.owned, revoked_at=None)}
+    return [{"company": c, "player": p, "permissions": list(powers), "daily_limit_cents": limit} for c, p in rows if (c, p) not in have for powers in _ADMIN_SETS for limit in (50_000, 500_000)]
+
+
+@_for("revoke_administrator")
+def _revoke(v):
+    return [{"company": r.company_id, "player": r.player_id} for r in CompanyAdministrator.objects.filter(company__in=v.owned, revoked_at=None)]
+
+
+@_for("offer_architect_project")
+def _offer_architect(v):
+    builders = [c for c in v.companies if c.type == CompanyType.CONSTRUCTION.value and not architects.employed(c.pk)]
+    return [{"company": c.pk, "player": p, "project": k, "fee_cents": fee} for c in builders for k in sorted(company_params.ARCHITECT_PROJECTS) if c.stars >= company_params.CONSTRUCTION_PROJECTS[k].min_stars
+            for p in _graduates(v, ("architecture",), 2) for fee in (50_000, 200_000)]
+
+
+@_for("accept_architect_project")
+def _accept_architect(v):
+    return [{"proposal": r["proposal"]} for r in architects.view(architect_id=v.player_id) if r["status"] == "offered"]
+
+
+@_for("end_architect_project")
+def _end_architect(v):
+    rows = [*architects.view(architect_id=v.player_id), *(r for c in v.companies for r in architects.view(company_id=c.pk))]
+    return [{"proposal": r["proposal"]} for r in rows if r["status"] in ("offered", "accepted")]
 
 
 @_for("open_teacher_position")
@@ -223,7 +339,7 @@ def _profit(v):
 @_for("renounce_owner_pay")
 @_for("reactivate_owner_pay")
 def _own_company(v):
-    return [{"company": c.pk} for c in v.companies]
+    return [{"company": c.pk} for c in v.owned]
 
 
 @_for("open_position")

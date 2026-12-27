@@ -18,7 +18,8 @@ from django.db.models import Max
 
 from budget.authority import authority_refusal as office_refusal
 from budget.govs import gov_of
-from companies import services as company_services
+from companies import delegation, services as company_services
+from companies.delegation import Permission
 from companies.models import Company
 from core import clock as game_clock
 from core import ticks
@@ -32,7 +33,7 @@ from players.models import Player
 from players.services import ActionResult
 
 from . import handlers
-from .constants import (ENDED_STATUSES, KEY_PREFIX, REFERENCE_KIND, RUNNING_STATUSES, EventKind, ExecutionStatus, Frequency,
+from .constants import (ENDED_STATUSES, ContractType, KEY_PREFIX, REFERENCE_KIND, RUNNING_STATUSES, EventKind, ExecutionStatus, Frequency,
                         PartyKind, Responsible, Side, Status)
 from .handlers import Outcome, refuse
 from .models import Contract, ContractEvent, ContractExecution, ContractPartyChange, terms_digest
@@ -71,8 +72,19 @@ def party_exists(kind: PartyKind, entity_id: int) -> bool:
     return (Player.objects.filter(pk=entity_id).exists() if kind is PartyKind.PLAYER else Company.objects.filter(pk=entity_id).exists())
 
 
-def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int) -> Optional[ActionResult]:
-    """O jogador age por si; por uma empresa, só o Dono (02 §16); por um governo, só quem ocupa o cargo executivo dele (09 §3)."""
+def delegable(contract_type: str, side: Side) -> Optional[Permission]:
+    """O que um Administrador pode assinar (mandato de 2026-12-27, 4.7): fornecimento, vendendo ou comprando. Empréstimo e aluguel são só do Dono."""
+    if contract_type == ContractType.GOVERNMENT.value:
+        return Permission.SALES if side is Side.A else None
+    return None if contract_type != ContractType.SUPPLY.value else Permission.SALES if side is Side.A else Permission.PURCHASES
+
+
+def _value(terms: Dict[str, Any], occurrences: int) -> int:
+    return terms["quantity"] * terms["unit_price_cents"] * occurrences
+
+
+def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int, permission: Optional[Permission] = None, cents: int = 0) -> Optional[ActionResult]:
+    """O jogador age por si; por uma empresa, o Dono (02 §16) ou um Administrador com a `permission` do ato; por um governo, só quem ocupa o cargo executivo dele (09 §3)."""
     if kind is PartyKind.GOVERNMENT:
         gov = gov_of(entity_id)
         return refuse("GOVERNMENT_NOT_FOUND", account=entity_id) if gov is None else office_refusal(actor_id, *gov)
@@ -80,6 +92,8 @@ def authority_refusal(actor_id: int, kind: PartyKind, entity_id: int) -> Optiona
         return None if entity_id == actor_id else refuse("NOT_PARTY_REPRESENTATIVE", party=[kind.value, entity_id])
     if not Company.objects.filter(pk=entity_id).exists():
         return refuse("COMPANY_NOT_FOUND", company=entity_id)
+    if permission is not None:
+        return delegation.refusal(actor_id, entity_id, permission, cents=cents)
     return None if company_services.owner_of(entity_id) == actor_id else refuse("NOT_OWNER", company=entity_id)
 
 
@@ -160,7 +174,8 @@ def parse_proposal(actor_id: Any, proposal: Any, now: Optional[int] = None) -> U
     for party in (a, b):
         if not party_exists(*party):
             return refuse("PARTY_NOT_FOUND", party=[party[0].value, party[1]])
-    refusal = authority_refusal(actor_id, *mine)
+    permission = delegable(handler.type.value, Side.A if mine == a else Side.B)
+    refusal = authority_refusal(actor_id, *mine, permission)
     if refusal is not None:
         return refusal
     try:
@@ -173,6 +188,10 @@ def parse_proposal(actor_id: Any, proposal: Any, now: Optional[int] = None) -> U
                                 "ends_on": proposal.get("ends_on")}, today, (a[0].value, a[1]), (b[0].value, b[1]))
     if isinstance(prepared, ActionResult):
         return prepared
+    if permission is Permission.PURCHASES:                                     # o limite do Administrador vale para o contrato inteiro
+        refusal = authority_refusal(actor_id, *mine, permission, _value(prepared.terms, prepared.occurrences))
+        if refusal is not None:
+            return refusal
     penalty = proposal.get("penalty_cents", 0)
     if not _is_int(penalty) or not 0 <= penalty <= prepared.penalty_limit:
         return refuse("INVALID_PENALTY", penalty_cents=repr(penalty)[:40], max=prepared.penalty_limit)
@@ -204,6 +223,7 @@ def propose(actor_id: int, proposal: Any) -> ActionResult:
         setattr(c, f"accepted_{p.proposer_side.value}_at", now)
         c.save()
         actor = (p.a if p.proposer_side is Side.A else p.b)
+        _delegated(actor_id, c, p.proposer_side, "propose_contract")
         _event(c, EventKind.CREATED, now, actor=(actor[0].value, actor[1]),
                data={"type": c.type, "a": [c.party_a_kind, c.party_a_id], "b": [c.party_b_kind, c.party_b_id], "terms": c.terms,
                      "frequency": c.frequency, "starts_on": c.starts_on, "ends_on": c.ends_on, "occurrences": c.occurrences,
@@ -219,14 +239,26 @@ def _load(contract_id: Any) -> Union[Contract, ActionResult]:
     return refuse("CONTRACT_NOT_FOUND", contract=repr(contract_id)[:40]) if c is None else c
 
 
-def _as_side(actor_id: Any, c: Contract, party_value: Any) -> Union[Side, ActionResult]:
+def _committed_by(c: Contract, side: Side) -> int:
+    """O que o ato compromete em dinheiro da empresa: o contrato inteiro, para quem compra."""
+    return _value(c.terms, c.occurrences) if delegable(c.type, side) is Permission.PURCHASES else 0
+
+
+def _delegated(actor_id: int, c: Contract, side: Side, action: str) -> None:
+    kind, entity = c.party(side)
+    permission = delegable(c.type, side)
+    if kind == PartyKind.COMPANY.value and permission is not None:
+        delegation.record(actor_id, entity, permission, action, cents=_committed_by(c, side) if action != "decline_contract" else 0, reference=c.pk)
+
+
+def _as_side(actor_id: Any, c: Contract, party_value: Any, *, owner_only: bool = False, signing: bool = False) -> Union[Side, ActionResult]:
     party = parse_party(party_value)
     if isinstance(party, ActionResult):
         return party
     side = _side_of(c, party)
     if side is None:
         return refuse("NOT_A_PARTY", contract=c.pk, party=[party[0].value, party[1]])
-    refusal = authority_refusal(actor_id, *party)
+    refusal = authority_refusal(actor_id, *party, None if owner_only else delegable(c.type, side), _committed_by(c, side) if signing else 0)
     return refusal if refusal is not None else side
 
 
@@ -236,7 +268,7 @@ def accept_refusal(actor_id: Any, contract_id: Any, party: Any, now: Optional[in
     c = _load(contract_id)
     if isinstance(c, ActionResult):
         return c
-    side = _as_side(actor_id, c, party)
+    side = _as_side(actor_id, c, party, signing=True)
     if isinstance(side, ActionResult):
         return side
     if c.status != Status.PROPOSED.value:
@@ -269,6 +301,7 @@ def accept(actor_id: int, contract_id: Any, party: Any) -> ActionResult:
             c = Contract.objects.select_for_update().get(pk=c.pk)
             setattr(c, f"accepted_{side.value}_at", now)
             kind, entity = c.party(side)
+            _delegated(actor_id, c, side, "accept_contract")
             _event(c, EventKind.ACCEPTED, now, actor=(kind, entity), ref=side.value, data={"side": side.value, "acted_by_player": actor_id})
             activated = c.accepted_a_at is not None and c.accepted_b_at is not None
             if activated:
@@ -354,7 +387,7 @@ def break_refusal(actor_id: Any, contract_id: Any, party: Any):
     c = _load(contract_id)
     if isinstance(c, ActionResult):
         return c
-    side = _as_side(actor_id, c, party)
+    side = _as_side(actor_id, c, party, owner_only=True)
     if isinstance(side, ActionResult):
         return side
     if Status(c.status) not in RUNNING_STATUSES:

@@ -10,7 +10,7 @@ from django.db.models import Q
 from budget import fiscal
 from catalog.models import Product
 from budget.constants import Level
-from companies import finance, jobs, production, stock
+from companies import delegation, finance, jobs, production, stock
 from companies.constants import PositionStatus
 from companies.models import Position
 from contracts import services as contracts
@@ -35,7 +35,8 @@ from properties import public_land
 from rankings.live import net_worth_of
 from schools.quality import quality_of
 from procurement import services as procurement
-from schools import staff as school_staff, university
+from players.models import Player
+from schools import expansion, learning, private, staff as school_staff, university
 from schools.services import current_enrollment
 from skills.services import get_levels, get_skill_snapshot, salary_cap_for
 from works import services as works
@@ -167,15 +168,34 @@ def education(p: int) -> Dict[str, Any]:
     here = current_enrollment(p)
     uni, job = university.view(p), school_staff.job_of(p)
     study = {"Diplomas": [university.COURSES[c].name for c in uni["diplomas"]] or "Nenhum",
-             "Cursos universitários": [{"curso": c["name"], "duração": f"{c['days']} dias", "exige": ", ".join(f"{SKILL_NAMES[r['key']]} {r['need']} (você tem {_n(r['have'])})" for r in c["requirements"]),
+             "Cursos universitários": [{"curso": c["name"], "duração": f"{c['days']} dias", "preço aqui": reais(c["price_cents"]), "exige": ", ".join(f"{SKILL_NAMES[r['key']]} {r['need']} (você tem {_n(r['have'])})" for r in c["requirements"]),
                                         "situação": "concluído" if c["graduated"] else f"em andamento, {c['days_done']} dias" if c["active"] else f"parado em {c['days_done']} dias" if c["days_done"] else "não iniciado"}
                                        for c in uni["courses"]],
              "Trabalho na escola": "Nenhum" if job is None else {"cargo": "Diretor" if job.kind == "director" else "Professor", "escola": job.school.name, "salário por Trabalhar": reais(job.salary)},
              "Vagas de professor": [{"escola": o["school"], "cidade": o["city"], "salário": reais(o["salary"])} for o in school_staff.openings(50)]}
+    phase = learning.view(Player.objects.get(pk=p))
+    study["Fase escolar"] = {"situação": "em andamento" if phase["in_phase"] else "concluída", "termina" if phase["in_phase"] else "terminou": describe(phase["ends_at"]),
+                             "rendimento de Estudar agora": explained(phase["factor"]), "onde": {"course": "na universidade", "school": "na escola", "alone": "por conta própria"}[phase["where"]]}
+    study["Escolas particulares"] = [{"escola": s["name"], "bairro": s["neighborhood"], "cidade": s["city"], "estrelas": s["stars"], "mensalidade por dia": "não definida" if s["tuition_cents"] is None else reais(s["tuition_cents"]),
+                                      "alunos": s["students"]} for s in private.listing(50)]
+    study["Ampliações de escola"] = [{"escola": r["name"], "para": f"{r['to_stars']}★", "preço": reais(r["price_cents"]), "Construtora": f"{r['min_stars']}★ ou mais", "situação": WORK_STATUS[r["status"]]} for r in expansion.listing(30)]
     if here is None:
         return {"Escola": "Sem matrícula", **study}
     q = quality_of(here.school_id)
     return {**study, "Escola": {"nome": here.school.name, "bairro": here.school.neighborhood.name, "qualidade hoje": None if q is None else q.get("quality")}}
+
+
+def _administration(company: int) -> Dict[str, Any]:
+    """Quem administra a empresa em nome do Dono, com que poderes, e o que já fez."""
+    v = delegation.view(company, 20)
+    if not v["administrators"] and not v["acts"]:
+        return {}
+    return {"administradores": [{"nome": player_name(a["player"]), "poderes": ", ".join(POWERS[x] for x in a["permissions"]), "limite por dia": reais(a["daily_limit_cents"]), "usado hoje": reais(a["used_today_cents"]),
+                                 "situação": "ativo" if a["active"] else "sem o cargo"} for a in v["administrators"]],
+            "decisões deles": [{"quando": describe(a["at"]), "quem": player_name(a["player"]), "poder": POWERS[a["permission"]], "valor": reais(a["cents"])} for a in v["acts"]]}
+
+
+POWERS = {"hire": "contratar", "dismiss": "demitir", "salaries": "salários", "production": "produção", "stock": "estoque", "purchases": "compras", "sales": "vendas", "offers": "anúncios"}
 
 
 def firms(p: int) -> Dict[str, Any]:
@@ -185,7 +205,7 @@ def firms(p: int) -> Dict[str, Any]:
         account = ledger.get_or_create_account(ledger.AccountKind.COMPANY, c.pk)
         out[c.name] = {"tipo": COMPANY_TYPES[c.type], "estrelas": c.stars, "situação": _FINANCE[finance.state_of(c.pk).value], "caixa": reais(ledger.available_of(account.pk)),
                        "dívidas vencidas": reais(ledger.pending_total(account.pk)), "equipe": [{"nome": s.holder.user.username, "cargo": CARGOS[s.kind], "salário": reais(s.salary)} for s in staff],
-                       "estoque": [{"produto": r["name"], "quantidade": r["quantity"]} for r in stock.stock_of(c.pk)]}
+                       "estoque": [{"produto": r["name"], "quantidade": r["quantity"]} for r in stock.stock_of(c.pk)], **_administration(c.pk)}
     out["Leilões de empresas falidas"] = [{"ativo": r.get("product") or "terreno", "lance mínimo": reais(r["min_bid_cents"])} for r in insolvency.open_lots(20)]
     return out
 

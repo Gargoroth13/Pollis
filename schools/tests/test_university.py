@@ -4,7 +4,7 @@ from decimal import Decimal
 from budget import authority, fiscal
 from budget.constants import Level
 from budget.govs import account_of
-from core import experimental, ticks
+from core import ticks
 from ledger import services as ledger
 from ledger.audit import audit_ledger
 from ledger.models import Obligation
@@ -38,9 +38,15 @@ class Base(SchoolBase):
 
 
 class UniversityTests(Base):
+    def setUp(self):
+        super().setUp()
+        install_test_role(self)
+        fund_account(ledger.player_account(self.player.pk), 10_000_00)
+
     def test_requirements_are_the_ones_of_the_design(self):
         need = {k: {s.value: n for s, n in c.requirements} for k, c in university.COURSES.items()}
-        self.assertEqual(need, {"medicine": {"intelligence": 100}, "engineering": {"intelligence": 100, "physical": 100}, "law": {"intelligence": 100, "charisma": 100}})
+        self.assertEqual(need, {"medicine": {"intelligence": 100}, "engineering": {"intelligence": 100, "physical": 100}, "law": {"intelligence": 100, "charisma": 100}, "pedagogy": {"intelligence": 50, "charisma": 50},
+                                "administration": {"intelligence": 75, "charisma": 50}, "economics": {"intelligence": 100}, "architecture": {"intelligence": 75, "physical": 50}})
         res = self.do(self.player, "enroll_course", {"course": "medicine"})
         self.assertEqual((res.code, res.detail["requirements"][0]["need"]), ("REQUIREMENTS_NOT_MET", 100))
         self.assertEqual(self.do(self.player, "enroll_course", {"course": "xadrez"}).code, "UNKNOWN_COURSE")
@@ -88,10 +94,9 @@ class StaffTests(Base):
     def setUp(self):
         super().setUp()
         install_test_role(self)
-        ctx = experimental.experiment({staff.BUDGET_PARAM: {"model": "daily_allowance"}})              # P-10: o modelo de orçamento da escola só existe em ensaio
-        ctx.__enter__()
-        self.addCleanup(ctx.__exit__, None, None, None)
         self.mayor, self.director, self.teacher = (self.new_player(n) for n in ("prefeito", "diretora", "professor"))
+        university.grant_diploma(self.director.pk, "administration", scenario="teste", at=0)
+        university.grant_diploma(self.teacher.pk, "pedagogy", scenario="teste", at=0)
         self.school = School.objects.select_related("neighborhood").filter(kind="public").order_by("pk").first()
         self.city = self.school.neighborhood.city_id
         self.treasury = account_of(Level.MUNICIPALITY, self.city)
@@ -103,7 +108,7 @@ class StaffTests(Base):
         authority.register_office_provider("t", lambda level, t: self.mayor.pk if (level, t) == (Level.MUNICIPALITY, self.city) else None)
 
     def hire(self):
-        self.assertTrue(self.do(self.mayor, "set_school_allowance", {"school": self.school.pk, "daily_cents": 100_000}).ok)
+        self.assertTrue(self.do(self.mayor, "set_school_budget", {"school": self.school.pk, "amount_cents": 500_000}).ok)
         self.assertTrue(self.do(self.mayor, "appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1_000}).ok)
         position = self.do(self.director, "open_teacher_position", {"school": self.school.pk, "salary_cents": 800}).detail["position"]
         application = self.do(self.teacher, "apply_teacher", {"position": position}).detail["application"]
@@ -130,11 +135,6 @@ class StaffTests(Base):
         for report in (audit_schools(), audit_ledger()):
             self.assertTrue(report.ok, report.findings)
 
-    def test_without_an_approved_budget_model_nobody_is_hired(self):
-        with experimental.experiment({}):
-            for action, target in (("set_school_allowance", {"school": self.school.pk, "daily_cents": 1}), ("appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1})):
-                self.assertEqual(self.do(self.mayor, action, target).code, "SCHOOL_BUDGET_RULES_PENDING")
-
     def test_the_formula_has_diminishing_returns(self):
         points = [staff.teacher_contribution(Decimal(n), Decimal(0)).value for n in (1, 100, 200, 1000)]
         self.assertEqual(points[1], params.TEACHER_BASE_PER_WORK)
@@ -143,8 +143,8 @@ class StaffTests(Base):
         self.assertLess(points[2] - points[1], points[1] - points[0])
 
     def test_each_one_decides_only_what_is_his(self):
-        self.assertEqual(self.do(self.mayor, "appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1_000}).code, "ALLOWANCE_NOT_SET")
-        self.assertEqual(self.do(self.teacher, "set_school_allowance", {"school": self.school.pk, "daily_cents": 1}).code, "NOT_OFFICE_HOLDER")
+        self.assertEqual(self.do(self.mayor, "appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1_000}).code, "SCHOOL_BUDGET_NOT_SET")
+        self.assertEqual(self.do(self.teacher, "set_school_budget", {"school": self.school.pk, "amount_cents": 1}).code, "NOT_OFFICE_HOLDER")
         position = self.hire()
         self.assertEqual(self.do(self.mayor, "open_teacher_position", {"school": self.school.pk, "salary_cents": 1}).code, "NOT_DIRECTOR")
         self.assertEqual(self.do(self.mayor, "dismiss_school_staff", {"position": position}).code, "NOT_DIRECTOR")
@@ -153,18 +153,40 @@ class StaffTests(Base):
         self.assertIsNone(staff.job_of(self.teacher.pk))
         self.assertTrue(self.do(self.director, "resign_school").ok)
 
-    def test_the_allowance_limits_the_payroll(self):
-        self.do(self.mayor, "set_school_allowance", {"school": self.school.pk, "daily_cents": 6_000})
+    def test_the_budget_limits_hiring_work_and_purchases_for_thirty_days(self):
+        self.do(self.mayor, "set_school_budget", {"school": self.school.pk, "amount_cents": 6_000})
         self.assertTrue(self.do(self.mayor, "appoint_director", {"school": self.school.pk, "player": self.director.pk, "salary_cents": 1_000}).ok)       # custa até R$ 50 por dia (piso)
         position = self.do(self.director, "open_teacher_position", {"school": self.school.pk, "salary_cents": 800}).detail["position"]
         application = self.do(self.teacher, "apply_teacher", {"position": position}).detail["application"]
-        self.assertEqual(self.do(self.director, "hire_teacher", {"application": application}).code, "ALLOWANCE_EXCEEDED")
+        self.assertEqual(self.do(self.director, "hire_teacher", {"application": application}).code, "SCHOOL_BUDGET_EXCEEDED")
+        self.do(self.mayor, "set_school_budget", {"school": self.school.pk, "amount_cents": 1_500})
+        self.assertTrue(self.do(self.director, "work").ok)
+        self.assertEqual(self.do(self.director, "work").code, "SCHOOL_BUDGET_EXHAUSTED")                  # sobraram R$ 5; o salário é R$ 10
+        self.assertEqual(self.do(self.mayor, "set_school_budget", {"school": self.school.pk, "amount_cents": 500}).code, "BUDGET_BELOW_SPENT")
+        self.assertEqual(staff.budget_view(self.school.pk)["left_cents"], 500)
+        self.clk.advance(days=30)                                                                          # ciclo novo: repete o valor, sem acumular a sobra
+        self.assertEqual((staff.budget_view(self.school.pk)["amount_cents"], staff.budget_view(self.school.pk)["left_cents"]), (1_500, 1_500))
+
+    def test_diplomas_are_required_and_salaries_can_change(self):
+        self.do(self.mayor, "set_school_budget", {"school": self.school.pk, "amount_cents": 400_000})
+        self.assertEqual(self.do(self.mayor, "appoint_director", {"school": self.school.pk, "player": self.player.pk, "salary_cents": 1_000}).code, "DIPLOMA_REQUIRED")
+        position = self.hire()
+        opening = self.do(self.director, "open_teacher_position", {"school": self.school.pk, "salary_cents": 800}).detail["position"]
+        self.assertEqual(self.do(self.player, "apply_teacher", {"position": opening}).code, "DIPLOMA_REQUIRED")
+        self.assertTrue((res := self.do(self.teacher, "work")).ok, res)
+        self.clk.advance(seconds=600)
+        self.assertEqual(self.do(self.mayor, "set_school_salary", {"position": position, "salary_cents": 900}).code, "NOT_DIRECTOR")
+        self.assertTrue((res := self.do(self.director, "set_school_salary", {"position": position, "salary_cents": 900})).ok, res)
+        self.clk.advance(seconds=600)
+        self.assertTrue((res := self.do(self.teacher, "work")).ok, res)
+        self.assertEqual(list(TeacherWork.objects.order_by("pk").values_list("due", flat=True)), [800, 900])
+        self.assertTrue(audit_schools().ok, audit_schools().findings)
 
     def test_an_empty_treasury_owes_the_wage_and_never_creates_money(self):
         self.hire()
         from ledger.constants import Nature
         ledger.transfer(self.treasury.pk, ledger.union_account().pk, ledger.balance_of(self.treasury.pk), Nature.GOV_TRANSFER, key="x", reference_kind="t", reference_id="1")
-        self.assertTrue(self.do(self.teacher, "work").ok)
+        self.assertTrue((res := self.do(self.teacher, "work")).ok, res)
         self.assertEqual(Obligation.objects.get(debtor=self.treasury).amount_due, 800)
         self.assertTrue(audit_ledger().ok)
 

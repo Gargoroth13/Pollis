@@ -19,8 +19,9 @@ from django.db.models import F
 
 from catalog import services as catalog
 from catalog.constants import Channel as CatalogChannel
-from companies import finance, retail, services as companies, stock, trade
+from companies import delegation, finance, retail, services as companies, stock, trade
 from companies.constants import CompanyStatus, CompanyType
+from companies.delegation import Permission
 from companies.models import Company
 from core import clock as game_clock
 from ledger import services as ledger
@@ -63,8 +64,9 @@ def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
             return refuse("PRODUCT_NOT_SOLD_HERE", product=product.key, channel=CatalogChannel.RETAIL_SALE.value)
     else:
         company = Company.objects.filter(pk=buyer["id"], status=CompanyStatus.OPERATING.value).first()
-        if company is None or companies.owner_of(company.pk) != actor_id:
-            return refuse("BUYER_MUST_BE_OWN_COMPANY")
+        denied = refuse("NOT_OWNER") if company is None else delegation.refusal(actor_id, company.pk, Permission.PURCHASES, cents=target["quantity"] * target["unit_price_cents"])
+        if denied is not None:
+            return refuse("BUYER_MUST_BE_OWN_COMPANY") if denied.code == "NOT_OWNER" else denied
         problem = finance.default_refusal(company.pk) or trade.purchase_refusal(company.pk, product.key)
         if problem is not None:
             return problem
@@ -91,11 +93,13 @@ def create_order(actor_id: Any, target: Any) -> ActionResult:
         if not held.ok:                                            # o disponível foi conferido sob a trava
             raise RuntimeError(f"reserva da ordem {order.pk}: {held.code} {held.detail}")
         PurchaseOrder.objects.filter(pk=order.pk).update(hold_id=held.detail["hold_id"])
+        if order.buyer_kind == "company":
+            delegation.record(actor_id, order.buyer_id, Permission.PURCHASES, "create_order", cents=total, reference=order.pk)
         return ActionResult(True, "OK", {"order": order.pk, "reserved_cents": total})
 
 
 def _controls(actor_id: Any, order: PurchaseOrder) -> bool:
-    return order.buyer_id == actor_id if order.buyer_kind == "player" else companies.owner_of(order.buyer_id) == actor_id
+    return order.buyer_id == actor_id if order.buyer_kind == "player" else delegation.refusal(actor_id, order.buyer_id, Permission.PURCHASES) is None
 
 
 def cancel_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
@@ -113,6 +117,8 @@ def cancel_order(actor_id: Any, target: Any) -> ActionResult:
         refusal = cancel_refusal(actor_id, target)
         if refusal is not None:
             return refusal
+        if order.buyer_kind == "company":
+            delegation.record(actor_id, order.buyer_id, Permission.PURCHASES, "cancel_order", reference=order.pk)
         return ActionResult(True, "OK", {"order": order.pk, "released_cents": _close(order, OrderStatus.CANCELLED, game_clock.now())})
 
 
@@ -143,8 +149,9 @@ def fill_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optio
     if order is None:
         return refuse("ORDER_NOT_OPEN")
     seller = Company.objects.filter(pk=target["company"], status=CompanyStatus.OPERATING.value).first()
-    if seller is None or companies.owner_of(seller.pk) != actor_id:
-        return refuse("NOT_OWNER", company=target["company"])
+    denied = refuse("NOT_OWNER", company=target["company"]) if seller is None else delegation.refusal(actor_id, seller.pk, Permission.SALES)
+    if denied is not None:
+        return denied
     if target["quantity"] > order.remaining:
         return refuse("QUANTITY_NOT_AVAILABLE", available=order.remaining)
     if order.buyer_kind == "company" and order.buyer_id == seller.pk:
@@ -187,6 +194,7 @@ def fill_order(actor_id: Any, target: Any) -> ActionResult:
             if order.remaining == 0:
                 order.status, order.closed_at = OrderStatus.FILLED.value, now
             order.save(update_fields=["remaining", "fills", "status", "closed_at"])
+            delegation.record(actor_id, seller, Permission.SALES, "fill_order", reference=order.pk)
             return ActionResult(True, "OK", {"order": order.pk, **done, "remaining": order.remaining})
     except _Undo as undo:
         return undo.result

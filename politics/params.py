@@ -26,7 +26,7 @@ DAILY_SKILL_GAIN: Dict[str, Optional[dict]] = {"president": None, "governor": No
 INACTIVITY_WINDOW_SECONDS: Optional[int] = None
 MIN_RELEVANT_ACTIONS: Optional[int] = None
 
-DIPLOMAS_FOR_PRESIDENT = frozenset({"engineering", "law", "medicine"})      # 06.3; 11 §11.4.1: fixo, não é lei
+DIPLOMAS_FOR_PRESIDENT = frozenset({"engineering", "law", "medicine", "administration", "economics"})      # 06.3; 11 §11.4.1: fixo, não é lei; lista do GD de 2026-12-27 (4.8)
 
 
 def provisional_table() -> List[ProvisionalRow]:

@@ -8,11 +8,13 @@ Quem trabalha na escola pública (03 §5.1, §10-12, §24; 06: "Prefeito → nom
 Salários: o de cada Trabalhar, pago pela conta do Município na área de Educação (`WAGE`; `budget.fiscal.AREA_BY_REFERENCE`), com os mesmos limites W/S/T e a mesma pendência de qualquer salário. Quem trabalha na escola não
 tem outro emprego, cargo político nem serviço militar (os mesmos guardas de contratação das empresas).
 
-ORÇAMENTO DA ESCOLA (P-10): o 03 §28 deixa em aberto o "modelo detalhado de orçamento das escolas públicas". Sem ele ninguém é nomeado nem contratado (`SCHOOL_BUDGET_RULES_PENDING`): um
-Diretor sem limite gastaria o caixa do Município. O parâmetro experimental `schools.public_budget` liga, SÓ em simulação e teste, o modelo proposto `{"model": "daily_allowance"}`: o Prefeito
-fixa quanto a escola pode comprometer por dia com salários.
+DIPLOMAS (mandato do GD de 2026-12-27, 4.5 e 4.6): professor precisa de Pedagogia; Diretor, de Pedagogia ou Administração. Quem já ocupava o cargo antes da regra continua até sair.
 
-Não definido também: escola particular (fundação, conta, mensalidade: P-09) e o efeito da qualidade no aprendizado (P-10).
+ORÇAMENTO DA ESCOLA (P-10; mandato 4.1): o Prefeito fixa quanto CADA escola pode gastar no ciclo de 30 dias (o mesmo período do orçamento municipal). Vale para salários e materiais. Não depende do número de
+alunos. Sem decisão nova, o valor do ciclo anterior se repete. O que não foi gasto não acumula. A soma das escolas não passa da linha de Educação do plano municipal confirmado (os pisos constitucionais
+continuam lá, 09 §5). Esgotado o orçamento, a escola não contrata, não compra e ninguém trabalha nela até o próximo ciclo ou até o Prefeito aumentar o valor: nenhum salário nasce sem cobertura.
+
+Escola particular: `private.py`.
 PROTOCOLO: jogadores em ordem crescente → escola → contas.
 """
 from __future__ import annotations
@@ -23,27 +25,31 @@ from typing import Any, Dict, List, Optional
 from django.db import transaction
 from django.db.models import Sum
 
+from budget import periods, plans
 from budget.authority import authority_refusal
-from budget.constants import Level
+from budget.constants import Area, Level
 from budget.govs import account_of
 from companies import jobs, legal, payroll
-from core import clock as game_clock, experimental
+from companies.services import owner_of
+from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from core.prepared import first, prepared
 from core.readscope import memo
-from ledger import remuneration
+from ledger import remuneration, services as ledger
 from ledger.constants import Nature, Policy
 from ledger.money import competence_day_of
+from market import offers
+from market.models import Offer
 from players.actions import Action
-from players.hooks import ActionHookContext, ActivityContext, register_action_hook, register_activity_provider
+from players.hooks import ActionHookContext, ActivityContext, register_action_hook, register_activity_provider, register_block_provider
 from players.models import Player
 from players.services import ActionResult
 from skills.constants import Skill
 from skills.services import get_levels, specialization_value
 
-from . import params
-from .constants import SchoolKind, StaffKind, StaffStatus
-from .models import School, StaffApplication, StaffPosition, TeacherWork
+from . import materials, params
+from .constants import MATERIALS_PRODUCT, SchoolKind, StaffKind, StaffStatus
+from .models import School, SchoolBudget, SchoolPurchase, StaffApplication, StaffPosition, StaffSalaryChange, TeacherWork
 
 PROVIDER, SPECIALIZATION = "schools_staff", "schools:teacher"
 SKILL = Skill.INTELLIGENCE                              # [PROV]: a skill relevante do magistério (01 §1.8 deixa a distribuição por cargo a refinar)
@@ -51,12 +57,6 @@ SKILL = Skill.INTELLIGENCE                              # [PROV]: a skill releva
 
 def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
-
-
-def _model(value: Any) -> Dict[str, str]:
-    if value != {"model": "daily_allowance"}:
-        raise ValueError('esperado {"model": "daily_allowance"}')
-    return value
 
 
 def _pos(v: Any) -> bool:
@@ -81,7 +81,7 @@ def _school(school_id: Any):
     s = School.objects.select_related("neighborhood").filter(pk=school_id).first() if _pos(school_id) else None
     if s is None:
         return _refuse("SCHOOL_NOT_FOUND", school=repr(school_id)[:40])
-    return s if s.kind == SchoolKind.PUBLIC.value else _refuse("PRIVATE_SCHOOL_RULES_PENDING", school=s.pk)
+    return s if s.kind == SchoolKind.PUBLIC.value else _refuse("NOT_A_PUBLIC_SCHOOL", school=s.pk)
 
 
 def daily_cost(school_id: int, extra: Optional[Dict[str, int]] = None) -> int:
@@ -101,25 +101,52 @@ def _caps(player_id: int):
     return legal.minimum_wage(), int(Decimal(payroll.salary_cap(player_id, SKILL)) * 100), legal.wage_ceiling()
 
 
-def _employable(player_id: int) -> Optional[ActionResult]:
+def _employable(player_id: int, kind: StaffKind) -> Optional[ActionResult]:
     if jobs.current_job(player_id) is not None or job_of(player_id) is not None:
         return _refuse("ALREADY_EMPLOYED", player=player_id)
-    return jobs.hire_guard_refusal(player_id)
+    return jobs.hire_guard_refusal(player_id) or diploma_refusal(player_id, kind)
 
 
-BUDGET_PARAM = "schools.public_budget"
-experimental.declare(BUDGET_PARAM, _model, "modelo de orçamento da escola pública", "03 §28; pendência P-10")
+def diploma_refusal(player_id: int, kind: StaffKind) -> Optional[ActionResult]:
+    from . import university
+    accepted = params.DIPLOMAS_FOR_STAFF[kind.value]
+    return None if university.diplomas_of(player_id) & accepted else _refuse("DIPLOMA_REQUIRED", player=player_id, accepted=sorted(accepted))
 
 
-def budget_refusal() -> Optional[ActionResult]:
-    return None if experimental.value(BUDGET_PARAM) is not None else _refuse("SCHOOL_BUDGET_RULES_PENDING", why="o modelo de orçamento das escolas públicas ainda não foi definido (03 §28)")
+# --- orçamento de 30 dias -----------------------------------------------------------------------------------------------------------------
+
+@prepared
+def _budget(school_id, period):
+    return SchoolBudget.objects.filter(school_id=school_id, period__lte=period).order_by("-period", "-id").values_list("amount_cents")[:1]
+
+
+def budget_of(school_id: int, period: int) -> Optional[int]:
+    """O que vale no ciclo: a última decisão tomada nele ou antes. None = o Prefeito nunca decidiu (≠ 0)."""
+    return first([a for a, in _budget(school_id, period)])
+
+
+def spent_in(school_id: int, period: int) -> int:
+    first_day, last_day = periods.bounds_of(period)
+    wages = TeacherWork.objects.filter(school_id=school_id, position__isnull=False, competence_day__gte=first_day, competence_day__lte=last_day).aggregate(s=Sum("due"))["s"] or 0
+    goods = SchoolPurchase.objects.filter(school_id=school_id, competence_day__gte=first_day, competence_day__lte=last_day).aggregate(s=Sum("total_cents"))["s"] or 0
+    return wages + goods
+
+
+def budget_view(school_id: int, now: Optional[int] = None) -> Dict[str, Any]:
+    period = periods.period_of(competence_day_of(game_clock.now() if now is None else now))
+    amount, spent = budget_of(school_id, period), spent_in(school_id, period)
+    return {"period": period, "last_day": periods.bounds_of(period)[1], "amount_cents": amount, "spent_cents": spent, "left_cents": None if amount is None else amount - spent}
+
+
+def spending_refusal(school_id: int, cents: int, now: Optional[int] = None) -> Optional[ActionResult]:
+    v = budget_view(school_id, now)
+    if v["amount_cents"] is None:
+        return _refuse("SCHOOL_BUDGET_NOT_SET", school=school_id)
+    return None if cents <= v["left_cents"] else _refuse("SCHOOL_BUDGET_EXCEEDED", required=cents, available=max(0, v["left_cents"]))
 
 
 def _affordable(school: School, player_id: int, salary: int) -> Optional[ActionResult]:
-    if school.daily_allowance_cents is None:
-        return _refuse("ALLOWANCE_NOT_SET", school=school.pk, why="o Prefeito ainda não definiu quanto a escola pode gastar por dia")
-    needed = daily_cost(school.pk, {"player": player_id, "salary": salary})
-    return None if needed <= school.daily_allowance_cents else _refuse("ALLOWANCE_EXCEEDED", needed=needed, allowance=school.daily_allowance_cents)
+    return spending_refusal(school.pk, daily_cost(school.pk, {"player": player_id, "salary": salary}))
 
 
 def _salary_ok(v: Any) -> bool:
@@ -132,22 +159,36 @@ def _mayor(actor_id: int, school: School) -> Optional[ActionResult]:
     return authority_refusal(actor_id, Level.MUNICIPALITY, school.neighborhood.city_id)
 
 
-def allowance_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
-    if not isinstance(target, dict) or set(target) != {"school", "daily_cents"} or not isinstance(target["daily_cents"], int) or isinstance(target["daily_cents"], bool) or not 0 <= target["daily_cents"] <= 10 ** 12:
+def budget_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
+    if not isinstance(target, dict) or set(target) != {"school", "amount_cents"} or not isinstance(target["amount_cents"], int) or isinstance(target["amount_cents"], bool) or not 0 <= target["amount_cents"] <= 10 ** 12:
         return _refuse("INVALID_PARAMS")
     s = _school(target["school"])
-    return s if isinstance(s, ActionResult) else _mayor(actor_id, s) or budget_refusal()
+    refusal = s if isinstance(s, ActionResult) else _mayor(actor_id, s)
+    if refusal is not None:
+        return refusal
+    now = game_clock.now() if now is None else now
+    view = budget_view(s.pk, now)
+    if view["amount_cents"] == target["amount_cents"]:
+        return _refuse("NOTHING_CHANGES")
+    if target["amount_cents"] < view["spent_cents"]:
+        return _refuse("BUDGET_BELOW_SPENT", required=view["spent_cents"])
+    city = s.neighborhood.city_id
+    others = sum(max(0, budget_view(pk, now)["left_cents"] or 0) for pk in School.objects.filter(kind=SchoolKind.PUBLIC.value, neighborhood__city_id=city).exclude(pk=s.pk).values_list("pk", flat=True))
+    room = plans.area_headroom(city, Area.EDUCATION, now)
+    new = target["amount_cents"] - view["spent_cents"]
+    return None if room is None or others + new <= room else _refuse("AREA_BUDGET_EXCEEDED", area=Area.EDUCATION.value, available=max(0, room - others), required=new)
 
 
-def set_allowance(actor_id: int, target: Any) -> ActionResult:
+def set_budget(actor_id: int, target: Any) -> ActionResult:
     with transaction.atomic():
         if isinstance(target, dict) and _pos(target.get("school")):
             list(School.objects.select_for_update().filter(pk=target["school"]))
-        refusal = allowance_refusal(actor_id, target)
+        refusal = budget_refusal(actor_id, target)
         if refusal is not None:
             return refusal
-        School.objects.filter(pk=target["school"]).update(daily_allowance_cents=target["daily_cents"])
-        return ActionResult(True, "OK", {"school": target["school"], "daily_cents": target["daily_cents"], "committed": daily_cost(target["school"])})
+        now = game_clock.now()
+        SchoolBudget.objects.create(school_id=target["school"], period=periods.period_of(competence_day_of(now)), amount_cents=target["amount_cents"], set_by_id=actor_id, at=now)
+        return ActionResult(True, "OK", {"school": target["school"], **budget_view(target["school"], now)})
 
 
 def appoint_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
@@ -156,14 +197,14 @@ def appoint_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResu
     s = _school(target["school"])
     if isinstance(s, ActionResult):
         return s
-    refusal = _mayor(actor_id, s) or budget_refusal()
+    refusal = _mayor(actor_id, s)
     if refusal is not None:
         return refusal
     if not Player.objects.filter(pk=target["player"]).exists():
         return _refuse("PLAYER_NOT_FOUND", player=target["player"])
     if director_of(s.pk) is not None:
         return _refuse("DIRECTOR_ALREADY_APPOINTED", school=s.pk)
-    return _employable(target["player"]) or _affordable(s, target["player"], target["salary_cents"])
+    return _employable(target["player"], StaffKind.DIRECTOR) or _affordable(s, target["player"], target["salary_cents"])
 
 
 def appoint_director(actor_id: int, target: Any) -> ActionResult:
@@ -217,7 +258,7 @@ def apply_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult
         return _refuse("POSITION_NOT_OPEN")
     if StaffApplication.objects.filter(position=p, player_id=actor_id, pending=True).exists():
         return _refuse("ALREADY_APPLIED", position=p.pk)
-    return _employable(actor_id)
+    return _employable(actor_id, StaffKind.TEACHER)
 
 
 def apply_teacher(actor_id: int, target: Any) -> ActionResult:
@@ -238,7 +279,7 @@ def hire_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]
         return _refuse("APPLICATION_NOT_PENDING")
     if director_of(a.position.school_id) != actor_id:
         return _refuse("NOT_DIRECTOR", school=a.position.school_id)
-    return _employable(a.player_id) or _affordable(a.position.school, a.player_id, a.position.salary)
+    return _employable(a.player_id, StaffKind.TEACHER) or _affordable(a.position.school, a.player_id, a.position.salary)
 
 
 def hire_teacher(actor_id: int, target: Any) -> ActionResult:
@@ -255,6 +296,89 @@ def hire_teacher(actor_id: int, target: Any) -> ActionResult:
         StaffApplication.objects.filter(position_id=a.position_id, pending=True).update(pending=False)
         StaffApplication.objects.filter(player_id=a.player_id, pending=True).update(pending=False)
         return ActionResult(True, "OK", {"position": a.position_id, "teacher": a.player_id})
+
+
+def salary_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
+    """O Prefeito muda o salário do Diretor; o Diretor, o dos professores (03 §5.1; mandato 4.1)."""
+    if not isinstance(target, dict) or set(target) != {"position", "salary_cents"} or not _salary_ok(target["salary_cents"]):
+        return _refuse("INVALID_PARAMS")
+    p = _position({"position": target["position"]}, StaffStatus.FILLED) or _position({"position": target["position"]}, StaffStatus.OPEN)
+    if p is None:
+        return _refuse("POSITION_NOT_FOUND")
+    refusal = _mayor(actor_id, p.school) if p.kind == StaffKind.DIRECTOR.value else None if director_of(p.school_id) == actor_id else _refuse("NOT_DIRECTOR", school=p.school_id)
+    if refusal is not None:
+        return refusal
+    if p.salary == target["salary_cents"]:
+        return _refuse("NOTHING_CHANGES")
+    if p.holder_id is None or target["salary_cents"] < p.salary:
+        return None
+    more = _potential(p.holder_id, target["salary_cents"]) - _potential(p.holder_id, p.salary)
+    return spending_refusal(p.school_id, daily_cost(p.school_id) + more)
+
+
+def set_salary(actor_id: int, target: Any) -> ActionResult:
+    with transaction.atomic():
+        p = StaffPosition.objects.filter(pk=target["position"]).first() if isinstance(target, dict) and _pos(target.get("position")) else None
+        if p is not None:
+            if p.holder_id:
+                list(Player.objects.select_for_update().filter(pk=p.holder_id))
+            list(School.objects.select_for_update().filter(pk=p.school_id))
+        refusal = salary_refusal(actor_id, target)
+        if refusal is not None:
+            return refusal
+        now = game_clock.now()
+        StaffSalaryChange.objects.create(position=p, old_cents=p.salary, new_cents=target["salary_cents"], by_id=actor_id, at=now)
+        StaffPosition.objects.filter(pk=p.pk).update(salary=target["salary_cents"])
+        return ActionResult(True, "OK", {"position": p.pk, "old_cents": p.salary, "salary_cents": target["salary_cents"]})
+
+
+def buy_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
+    """O Diretor compra Materiais escolares de quem os vende a empresas, com o orçamento da escola dele."""
+    if not isinstance(target, dict) or set(target) != {"school", "offer", "quantity"} or not all(_pos(v) for v in target.values()):
+        return _refuse("INVALID_PARAMS")
+    s = _school(target["school"])
+    if isinstance(s, ActionResult):
+        return s
+    if director_of(s.pk) != actor_id:
+        return _refuse("NOT_DIRECTOR", school=s.pk)
+    offer = Offer.objects.select_related("product").filter(pk=target["offer"], status="open", product__key=MATERIALS_PRODUCT).exclude(company__type="retail").first()
+    if offer is None:
+        return _refuse("OFFER_NOT_OPEN")
+    owner = owner_of(offer.company_id)
+    from politics.rules import mandate_of
+    if owner is not None and (owner == actor_id or mandate_of(owner) is not None):                       # 06.23, e o próprio Diretor não compra de si mesmo
+        return _refuse("CONFLICT_OF_INTEREST")
+    if target["quantity"] > offer.remaining:
+        return _refuse("QUANTITY_NOT_AVAILABLE", available=offer.remaining)
+    free = materials.max_materials(s.stars) - s.materials
+    if target["quantity"] > free:
+        return _refuse("MATERIALS_FULL", free=free)
+    total, treasury = target["quantity"] * offer.unit_price_cents, account_of(Level.MUNICIPALITY, s.neighborhood.city_id)
+    refusal = spending_refusal(s.pk, total, now)
+    if refusal is not None:
+        return refusal
+    available = ledger.available_of(treasury.pk)
+    return None if available >= total else _refuse("INSUFFICIENT_FUNDS", required=total, available=available)
+
+
+def buy_materials(actor_id: int, target: Any) -> ActionResult:
+    try:
+        with transaction.atomic():
+            _lock(target)
+            refusal = buy_refusal(actor_id, target)
+            if refusal is not None:
+                return refusal
+            now, school = game_clock.now(), School.objects.select_related("neighborhood").get(pk=target["school"])
+            treasury = account_of(Level.MUNICIPALITY, school.neighborhood.city_id)
+            bought = offers.buy_for_government(treasury.pk, target["offer"], target["quantity"], destination=f"school:{school.pk}", category=Area.EDUCATION.value)
+            key = bought.detail.get("ledger_key", "")
+            stored = materials.credit_materials(school.pk, target["quantity"], key=f"{key}:school", reference_kind="market_offer", reference_id=target["offer"], origin="market", at=now) if bought.ok else bought
+            if not stored.ok:
+                raise offers._Undo(stored)
+            SchoolPurchase.objects.create(school=school, quantity=target["quantity"], total_cents=bought.detail["total_cents"], ledger_key=key, bought_by_id=actor_id, competence_day=competence_day_of(now), at=now)
+            return ActionResult(True, "OK", {"school": school.pk, "quantity": target["quantity"], "total_cents": bought.detail["total_cents"], "materials": stored.detail["materials"], **budget_view(school.pk, now)})
+    except offers._Undo as undo:
+        return undo.result
 
 
 def dismiss_refusal(actor_id: int, target: Any, now=None) -> Optional[ActionResult]:
@@ -316,6 +440,12 @@ def _activity(player: Player, action: Action, now: int) -> Optional[ActivityCont
     return None if p is None else ActivityContext(skills=(SKILL.value,), specialization_key=SPECIALIZATION if p.kind == StaffKind.TEACHER.value else None)
 
 
+def _exhausted(player: Player, action: Action, now: int, activity) -> Optional[str]:
+    """Sem orçamento para o próximo salário, ninguém trabalha na escola: a conta para, em vez de virar dívida."""
+    p = job_of(player.pk) if action is Action.WORK else None
+    return None if p is None or spending_refusal(p.school_id, p.salary, now) is None else "SCHOOL_BUDGET_EXHAUSTED"
+
+
 def _on_work(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     p = job_of(ctx.player.pk) if ctx.action is Action.WORK else None
     if p is None:
@@ -344,6 +474,7 @@ def openings(limit: int = 200) -> List[Dict[str, Any]]:
 def register() -> None:
     register_activity_provider(PROVIDER, _activity)
     register_action_hook(PROVIDER, _on_work)
+    register_block_provider(PROVIDER, _exhausted)
     payroll.register_wage_skill(PROVIDER, lambda player_id: SKILL if job_of(player_id) is not None else None)
     jobs.register_hire_guard(PROVIDER, lambda player_id: _refuse("SCHOOL_STAFF", player=player_id) if job_of(player_id) is not None else None)
     jobs.register_leave_hook(leave_for_office)

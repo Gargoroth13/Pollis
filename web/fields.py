@@ -16,8 +16,9 @@ from django.db.models import Q
 
 from catalog.models import Product
 from catalog import services as catalog
-from companies import jobs, params as company_params, production, stock
+from companies import architects, jobs, params as company_params, production, stock
 from companies.constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
+from companies.delegation import Permission, companies_run_by
 from companies.models import Application, Company, Position, StockItem
 from contracts.models import Contract
 from core import clock as game_clock
@@ -37,7 +38,7 @@ from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
 from procurement.params import BUYS
-from schools import staff as school_staff, university
+from schools import expansion, staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 
@@ -75,6 +76,11 @@ def party_name(kind: str, pk: int) -> str:
 
 
 def my_companies(p: int) -> List[Company]:
+    """As de que ele é Dono e as que administra com poderes dados pelo Dono."""
+    return list(Company.objects.filter(Q(positions__holder_id=p, positions__kind=PositionKind.OWNER.value) | Q(pk__in=companies_run_by(p)), status=CompanyStatus.OPERATING.value).distinct().order_by("name", "pk"))
+
+
+def owned_companies(p: int) -> List[Company]:
     return list(Company.objects.filter(positions__holder_id=p, positions__kind=PositionKind.OWNER.value, status=CompanyStatus.OPERATING.value).order_by("name", "pk"))
 
 
@@ -359,6 +365,57 @@ def _public_schools(p):
     return [(s.pk, f"{s.name} · {s.neighborhood.city.name}") for s in rows.distinct().order_by("name")[:MAX_OPTIONS]]
 
 
+def _school_supplies(p):
+    rows = Offer.objects.filter(status="open", product__key="school_supplies").exclude(company__type="retail").select_related("company").order_by("unit_price_cents", "pk")[:MAX_OPTIONS]
+    return [(o.pk, f"{o.company.name} · {reais(o.unit_price_cents)} · {o.remaining} un.") for o in rows]
+
+
+def _all_courses(p):
+    return [(c.key, c.name) for c in university.COURSES.values()]
+
+
+def _private_schools(p):
+    return [(s.pk, s.name) for s in School.objects.filter(company__in=[c.pk for c in my_companies(p)], closed_at=None).order_by("name")]
+
+
+def _any_school_i_run(p):
+    return [*_public_schools(p), *_private_schools(p)]
+
+
+def _expansions(*statuses):
+    return lambda p: [(r["expansion"], f"{r['name']} → {r['to_stars']}★ · {reais(r['price_cents'])} · Construtora {r['min_stars']}★ ou mais") for r in expansion.listing(MAX_OPTIONS) if r["status"] in statuses]
+
+
+def _own_companies(p):
+    return [(c.pk, c.name) for c in owned_companies(p)]
+
+
+def _administrators(p):
+    rows = Position.objects.filter(company__in=[c.pk for c in owned_companies(p)], kind=PositionKind.ADMINISTRATOR.value, status=PositionStatus.FILLED.value).select_related("holder__user", "company")
+    return [(r.holder_id, f"{r.holder.user.username} · {r.company.name}") for r in rows.order_by("pk")[:MAX_OPTIONS]]
+
+
+def _architects(p):
+    return list(Player.objects.filter(diplomas__course="architecture").exclude(pk=p).order_by("user__username").values_list("pk", "user__username")[:MAX_OPTIONS])
+
+
+def _luxury(p):
+    return [(k, company_params.CONSTRUCTION_PROJECTS[k].name) for k in sorted(company_params.ARCHITECT_PROJECTS)]
+
+
+def _architect_offers(*statuses):
+    def read(p):
+        rows = {r["proposal"]: r for r in architects.view(architect_id=p)}
+        for c in my_companies(p):
+            rows.update({r["proposal"]: r for r in architects.view(company_id=c.pk)})
+        return [(k, f"{r['company_name']} · {r['project_name']} · {reais(r['fee_cents'])}") for k, r in rows.items() if r["status"] in statuses]
+    return read
+
+
+PERMISSIONS = {Permission.HIRE: "Pode contratar?", Permission.DISMISS: "Pode demitir?", Permission.SALARIES: "Pode definir salários?", Permission.PRODUCTION: "Pode decidir a produção?", Permission.STOCK: "Pode mexer no estoque?",
+               Permission.PURCHASES: "Pode comprar?", Permission.SALES: "Pode vender?", Permission.OFFERS: "Pode anunciar?"}
+
+
 def _teacher_applications(p):
     rows = StaffApplication.objects.select_related("player__user", "position").filter(pending=True, position__status="open", position__school__in=[pk for pk, _ in _public_schools(p)])
     return [(a.pk, f"{a.player.user.username} · {reais(a.position.salary)}") for a in rows.order_by("pk")[:MAX_OPTIONS]]
@@ -435,7 +492,21 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "enroll_course": (C("course", "Curso", _courses),), "leave_course": (), "resign_school": (),
     "apply_teacher": (C("position", "Vaga", _teacher_openings),), "open_teacher_position": (C("school", "Escola", _public_schools), M("salary_cents", "Salário por Trabalhar (R$)")),
     "hire_teacher": (C("application", "Candidatura", _teacher_applications),), "dismiss_school_staff": (C("position", "Quem", _school_staff),),
-    "set_school_allowance": (C("school", "Escola", _public_schools), M("daily_cents", "Máximo por dia com salários (R$)")),
+    "set_school_budget": (C("school", "Escola", _public_schools), M("amount_cents", "Orçamento de 30 dias (R$)", help="Vale para salários e materiais; o que sobrar não acumula")),
+    "set_school_salary": (C("position", "Cargo", _school_staff), M("salary_cents", "Novo salário por Trabalhar (R$)")),
+    "buy_school_materials": (C("school", "Escola", _public_schools), C("offer", "Oferta", _school_supplies), Field("quantity", "Quantidade")),
+    "set_course_price": (C("city", "Cidade", _cities), C("course", "Curso", _all_courses), M("price_cents", "Preço do curso (R$)")),
+    "set_school_tuition": (C("school", "Escola", _private_schools), M("daily_cents", "Mensalidade cobrada por dia (R$)")),
+    "supply_private_school": (C("school", "Escola", _private_schools), Field("quantity", "Quantidade", help="Sai do estoque da empresa")),
+    "open_school_expansion": (C("school", "Escola", _any_school_i_run), M("price_cents", "Quanto pagar à Construtora (R$)")),
+    "cancel_school_expansion": (C("expansion", "Ampliação", _expansions("open", "building")),),
+    "take_school_expansion": (C("expansion", "Ampliação", _expansions("open")), C("company", "Construtora", _companies)),
+    "grant_administrator": (C("company", "Empresa", _own_companies), C("player", "Administrador", _administrators), *(Field(f"may_{p.value}", label, "choice", fixed(("yes", "Sim"), ("no", "Não"))) for p, label in PERMISSIONS.items()),
+                            M("daily_limit_cents", "Limite de gasto por dia (R$)")),
+    "revoke_administrator": (C("company", "Empresa", _own_companies), C("player", "Administrador", _administrators)),
+    "offer_architect_project": (C("company", "Construtora", _companies), C("player", "Arquiteto", _architects), C("project", "Obra", _luxury), M("fee_cents", "Honorário (R$)")),
+    "accept_architect_project": (C("proposal", "Projeto", _architect_offers("offered")),),
+    "end_architect_project": (C("proposal", "Projeto", _architect_offers("offered", "accepted")),),
     "appoint_director": (C("school", "Escola", _public_schools), C("player", "Diretor", _players), M("salary_cents", "Salário por Trabalhar (R$)")),
     "found_company": (C("type", "Tipo", TYPES), Field("name", "Nome", "text"), M("owner_salary_cents", "Salário do Dono por dia (R$)")),
     "fund_company": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
@@ -583,6 +654,8 @@ def _shape(form_id: str, out: Dict[str, Any], player_id: int) -> Dict[str, Any]:
         except InvalidOperation:
             raise BadInput("“Juros totais (%)” não é um valor válido.") from None
         return {"type": "loan", "proposer": {"kind": "player", "id": player_id}, "terms": terms, **out}
+    if form_id == "grant_administrator":
+        return {**{k: v for k, v in out.items() if not k.startswith("may_")}, "permissions": [k[4:] for k, v in out.items() if k.startswith("may_") and v == "yes"]}
     if form_id == "issue_bond":
         try:
             out["interest_rate"] = str(Decimal(str(_number(out["interest_rate"]))) / 100)

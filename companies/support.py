@@ -39,7 +39,7 @@ from skills.services import get_levels, specialization_value
 from core.prepared import prepared
 
 from . import capacity, params, production
-from .constants import DAILY_EFFECT_KINDS, PositionKind
+from .constants import DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, PositionKind
 from .jobs import current_job, relevant_skill
 from .models import Company, SupportWork, WorkWage
 
@@ -47,9 +47,10 @@ SUPPORT_VALUES = DAILY_EFFECT_KINDS
 ACTION_HOOK = "companies_support"
 RISK_PROVIDER = "companies_lawyer"
 BLOCK_PROVIDER = "companies_support"
-LIMITED_KINDS = (PositionKind.ENGINEER.value, PositionKind.LAWYER.value)    # os cargos de suporte com limite por estrela (02 §9)
+LIMITED_KINDS = tuple(sorted(SUPPORT_POSITION_KINDS))    # os cargos de suporte com limite por estrela (02 §9)
 _BASE = {PositionKind.ENGINEER.value: params.ENGINEER_BONUS_PER_WORK, PositionKind.LAWYER.value: params.LAWYER_REDUCTION_PER_WORK,
-         PositionKind.SALESPERSON.value: params.SALES_CAPACITY_PER_WORK}
+         PositionKind.SALESPERSON.value: params.SALES_CAPACITY_PER_WORK, PositionKind.ADMINISTRATOR.value: params.ADMINISTRATOR_CAPACITY_PER_WORK,
+         PositionKind.ECONOMIST.value: params.ECONOMIST_CAPACITY_PER_WORK}
 
 
 def specialization_key_of(kind: str, company_id: int, now: int) -> Optional[str]:
@@ -60,6 +61,8 @@ def specialization_key_of(kind: str, company_id: int, now: int) -> Optional[str]
         return params.LAWYER_SPECIALIZATION_KEY
     if kind == PositionKind.SALESPERSON.value:
         return params.SALES_SPECIALIZATION_KEY
+    if kind in (PositionKind.ADMINISTRATOR.value, PositionKind.ECONOMIST.value):
+        return f"support:{kind}"
     return None
 
 

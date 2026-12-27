@@ -19,6 +19,7 @@ from django.db import IntegrityError, transaction
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from geography.models import Neighborhood
+from ledger.money import competence_day_of
 from players.models import Player
 from players.services import ActionResult
 from travel.models import PlayerLocation
@@ -100,7 +101,7 @@ def _name_problem(name: Any) -> Optional[ActionResult]:
 
 
 def create_school(*, neighborhood_id: int, kind: SchoolKind, name: str, owner_id: Optional[int] = None, stars: Optional[int] = None,
-                  initial: bool = False, now: Optional[int] = None) -> ActionResult:
+                  initial: bool = False, now: Optional[int] = None, company_id: Optional[int] = None) -> ActionResult:
     """
     Cria uma escola (uso do sistema: a pública de origem do bairro e, depois, as que o governo/jogadores construírem; a fundação
     de escola particular por jogador não está definida no design — ver `design/03a`). Recusas: INVALID_PARAMS, INVALID_NAME,
@@ -125,8 +126,8 @@ def create_school(*, neighborhood_id: int, kind: SchoolKind, name: str, owner_id
         return _refuse("NEIGHBORHOOD_NOT_FOUND", neighborhood=neighborhood_id)
     from . import quality
     with transaction.atomic():
-        school = School.objects.create(neighborhood_id=neighborhood_id, kind=kind.value, name=name.strip(), stars=stars,
-                                       owner_id=owner_id, initial=initial, created_at=now)
+        school = School.objects.create(neighborhood_id=neighborhood_id, kind=kind.value, name=name.strip(), stars=stars, founded_stars=stars,
+                                       owner_id=owner_id, company_id=company_id, initial=initial, created_at=now)
         quality.open_first_day(school, now)
     return ActionResult(True, "OK", {"school": school.pk, "name": school.name, "kind": school.kind, "stars": school.stars})
 
@@ -201,6 +202,9 @@ def change_refusal(player_id: Any, school_id: Any) -> Optional[ActionResult]:
     seats = seat_count(target)
     if seats is not None and enrolled_count(target.pk) >= seats:
         return _refuse("SCHOOL_FULL", school=target.pk, seats=seats)
+    if target.kind == SchoolKind.PRIVATE.value:
+        from . import private
+        return private.entry_refusal(player_id, target)
     return None
 
 
@@ -219,6 +223,11 @@ def change_school(player_id: Any, school_id: Any) -> ActionResult:
         current = current_enrollment(player_id)
         Enrollment.objects.filter(pk=current.pk).update(ended_at=now, end_reason=EnrollmentEnd.TRANSFER.value)
         Enrollment.objects.create(player_id=player_id, school=target, started_at=now)
+        if target.kind == SchoolKind.PRIVATE.value:
+            from . import private
+            if not private.charge(player_id, target, competence_day_of(now), now):                 # o primeiro dia é pago na entrada
+                transaction.set_rollback(True)
+                return _refuse("INSUFFICIENT_FUNDS")
     return ActionResult(True, "OK", {"school": target.pk, "from_school": current.school_id, "at": now})
 
 

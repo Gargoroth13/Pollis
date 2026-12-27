@@ -19,6 +19,9 @@ class MaterialOperation(str, enum.Enum):
 
 class EnrollmentEnd(str, enum.Enum):
     TRANSFER = "transfer"      # trocou de escola no mesmo bairro (03 §2)
+    COMPLETED = "completed"    # a fase escolar terminou (03 §16; mandato de 2026-12-27, 4.10)
+    EXPELLED = "expelled"      # não pagou a mensalidade: foi para uma pública (03 §6.1; 4.3)
+    CLOSED = "closed"          # a escola particular fechou: foi para uma pública (4.3)
 
 
 class StaffKind(str, enum.Enum):

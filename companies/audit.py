@@ -48,7 +48,7 @@ from ledger.constants import AccountKind, Nature, ObligationStatus, RequestStatu
 from ledger.models import Account, Entry, Obligation, RemunerationRequest
 from ledger.money import competence_day_of
 
-from . import params, retail, scenario
+from . import architects, delegation, params, retail, scenario
 from .constants import (DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind, PositionKind,
                         PositionStatus, ProjectStatus)
 from .models import (Application, CapitalContribution, Company, CompanyUpgrade, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayRenunciation, OwnerPayrollSuspension,
@@ -104,6 +104,8 @@ def audit_companies() -> AuditReport:
     _audit_retail(report)
     _audit_construction(report)
     _audit_finance(report)
+    delegation.audit(report)
+    architects.audit(report)
     _audit_profit(report)
     report.stats.update({"companies": companies, "contributions": contributions,
                          "capital": sum(CapitalContribution.objects.values_list("amount", flat=True))})

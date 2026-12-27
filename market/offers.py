@@ -17,7 +17,9 @@ from django.db.models import Sum
 from catalog import services as catalog
 from catalog.constants import Channel as CatalogChannel
 from companies import legal, retail, services as companies, stock, trade
+from companies import delegation
 from companies.constants import CompanyStatus, CompanyType, StockOperation
+from companies.delegation import Permission
 from companies.models import Company, StockItem
 from core import clock as game_clock
 from inventory import services as inventory
@@ -66,8 +68,11 @@ def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
         return refuse("INVALID_QUANTITY", max=MAX_QUANTITY)
     if not _pos(target["unit_price_cents"], MAX_UNIT_PRICE_CENTS):
         return refuse("INVALID_PRICE", max=MAX_UNIT_PRICE_CENTS)
-    if companies.owner_of(target["company"]) != actor_id:
+    if not Company.objects.filter(pk=target["company"]).exists():
         return refuse("NOT_OWNER", company=target["company"])
+    denied = delegation.refusal(actor_id, target["company"], Permission.OFFERS)
+    if denied is not None:
+        return denied
     product = catalog.get_product(target["product"])
     if product is None:
         return refuse("UNKNOWN_PRODUCT")
@@ -93,6 +98,7 @@ def create_offer(actor_id: Any, target: Any) -> ActionResult:
             return refusal
         o = Offer.objects.create(company_id=target["company"], product=catalog.get_product(target["product"]), unit_price_cents=target["unit_price_cents"],
                                  quantity=target["quantity"], remaining=target["quantity"], created_by=actor_id, created_at=game_clock.now())
+        delegation.record(actor_id, o.company_id, Permission.OFFERS, "create_offer", reference=o.pk)
         return ActionResult(True, "OK", {"offer": o.pk, "reserved": o.remaining})
 
 
@@ -102,7 +108,7 @@ def cancel_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
     o = Offer.objects.filter(pk=target["offer"]).first()
     if o is None or o.status != OfferStatus.OPEN.value:
         return refuse("OFFER_NOT_OPEN")
-    return None if companies.owner_of(o.company_id) == actor_id else refuse("NOT_OWNER", company=o.company_id)
+    return delegation.refusal(actor_id, o.company_id, Permission.OFFERS)
 
 
 def cancel_offer(actor_id: Any, target: Any) -> ActionResult:
@@ -113,6 +119,7 @@ def cancel_offer(actor_id: Any, target: Any) -> ActionResult:
             return refusal
         released = offer.remaining
         Offer.objects.filter(pk=offer.pk).update(status=OfferStatus.CANCELLED.value, closed_at=game_clock.now())
+        delegation.record(actor_id, offer.company_id, Permission.OFFERS, "cancel_offer", reference=offer.pk)
         return ActionResult(True, "OK", {"offer": offer.pk, "released": released})
 
 
@@ -145,8 +152,9 @@ def buy_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Option
             problem = refuse("SALES_CAPACITY_EXCEEDED", requested=target["quantity"], available=capacity["available"])
         account = ledger.player_account(actor_id)
     else:
-        if buyer["kind"] != "company" or companies.owner_of(buyer["id"]) != actor_id:
-            return refuse("BUYER_MUST_BE_OWN_COMPANY")
+        denied = delegation.refusal(actor_id, buyer["id"], Permission.PURCHASES, cents=target["quantity"] * o.unit_price_cents) if buyer["kind"] == "company" else refuse("NOT_OWNER")
+        if denied is not None:
+            return refuse("BUYER_MUST_BE_OWN_COMPANY") if denied.code == "NOT_OWNER" else denied
         if buyer["id"] == o.company_id:
             return refuse("SAME_PARTY")
         problem = trade.purchase_refusal(buyer["id"], o.product.key) or pricing.stripping_refusal(o.product, o.unit_price_cents, ("company", o.company_id), ("company", buyer["id"]))
@@ -182,27 +190,29 @@ def buy_offer(actor_id: Any, target: Any) -> ActionResult:
             refusal = buy_refusal(actor_id, target)
             if refusal is not None:
                 return refusal
+            if target["buyer"]["kind"] == "company":
+                delegation.record(actor_id, target["buyer"]["id"], Permission.PURCHASES, "buy_offer", cents=target["quantity"] * offer.unit_price_cents, reference=offer.pk)
             return _settle(actor_id, offer, target["quantity"], target["buyer"], game_clock.now())
     except _Undo as undo:
         return undo.result
 
 
-def buy_for_government(account_pk: int, offer_id: int, quantity: int, *, destination: str) -> ActionResult:
+def buy_for_government(account_pk: int, offer_id: int, quantity: int, *, destination: str, category: str = "health") -> ActionResult:
     """
-    Compra de Varejo por um governo, para uso imediato num serviço público (`destination`: ex. `hospital:12`): estoque, capacidade de venda, imposto e registro iguais aos de
+    Compra de uma oferta por um governo, para um serviço público (`destination`: ex. `hospital:12`): estoque, capacidade de venda (no Varejo), imposto e registro iguais aos de
     qualquer venda; nada entra no inventário de ninguém. É função INTERNA do serviço dono, nunca ação de jogador: quem autoriza o gasto é a regra daquele serviço.
     """
     try:
         with transaction.atomic():
             offer = _locked_offer({"offer": offer_id})
-            if offer is None or offer.status != OfferStatus.OPEN.value or offer.company.status != CompanyStatus.OPERATING.value or offer.company.type != CompanyType.RETAIL.value:
+            if offer is None or offer.status != OfferStatus.OPEN.value or offer.company.status != CompanyStatus.OPERATING.value:
                 return refuse("OFFER_NOT_OPEN")
             if quantity > offer.remaining:
                 return refuse("QUANTITY_NOT_AVAILABLE", available=offer.remaining)
             total = quantity * offer.unit_price_cents
             if ledger.available_of(account_pk) < total:
                 return refuse("INSUFFICIENT_FUNDS", required=total, available=ledger.available_of(account_pk))
-            return _settle(0, offer, quantity, {"kind": "government", "id": account_pk, "destination": destination}, game_clock.now())
+            return _settle(0, offer, quantity, {"kind": "government", "id": account_pk, "destination": destination, "category": category}, game_clock.now())
     except _Undo as undo:
         return undo.result
 
@@ -227,9 +237,12 @@ def deliver(seller_id: int, product, quantity: int, unit_price: int, buyer: Dict
     quality = StockItem.objects.get(company_id=seller_id, product_id=product.pk).quality
     kind, ref = reference
     paid = _step(ledger.post_taxed_payment(payer, companies.company_account(seller_id).pk, quantity * unit_price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
-                                           reference_kind=kind, reference_id=ref, at=now, operation="market_sale", uses=uses))
+                                           reference_kind=kind, reference_id=ref, at=now, operation="market_sale", uses=uses, **({"category": buyer["category"]} if to_government else {})))
     common = dict(key=f"{key}:out", reference_kind=kind, reference_id=ref, at=now)
-    if to_government:
+    from_shop = to_player or (to_government and Company.objects.values_list("type", flat=True).get(pk=seller_id) == CompanyType.RETAIL.value)
+    if to_government and not from_shop:
+        _step(stock.debit_stock(seller_id, product.key, quantity, operation=StockOperation.SALE, destination=buyer["destination"], **common))
+    elif to_government:
         _step(retail.fulfill_sale(seller_id, product.key, quantity, destination=buyer["destination"], **common))
     elif to_player:
         _step(retail.fulfill_sale(seller_id, product.key, quantity, destination=f"player:{buyer['id']}", actor=actor, **common))
@@ -239,7 +252,7 @@ def deliver(seller_id: int, product, quantity: int, unit_price: int, buyer: Dict
         _step(stock.credit_stock(buyer["id"], product.key, quantity, operation=StockOperation.PURCHASE, origin=f"company:{seller_id}", quality=quality,
                                  **{**common, "key": f"{key}:in"}))
     _step(recording.record_sale(product_key=product.key, quantity=quantity, unit_price_cents=unit_price, buyer_kind=buyer["kind"], buyer_id=buyer["id"], seller_kind="company",
-                                seller_id=seller_id, channel=(Channel.RETAIL if to_player or to_government else Channel.INTER_COMPANY).value, ledger_key=key))
+                                seller_id=seller_id, channel=(Channel.RETAIL if from_shop else Channel.INTER_COMPANY).value, ledger_key=key))
     return {"product": product.key, "quantity": quantity, "total_cents": quantity * unit_price, "tax_cents": paid.detail["tax"], "seller_received_cents": paid.detail["net"], "ledger_key": key}
 
 

@@ -22,6 +22,9 @@ from .constants import CompanyType
 from .models import Company
 
 
+SCHOOL_PRODUCT = "school_supplies"          # o mesmo de `schools.constants.MATERIALS_PRODUCT` (Escolas depende de Empresas, não o contrário)
+
+
 def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
 
@@ -40,6 +43,8 @@ def purchase_refusal(company_id: Any, product_key: Any) -> Optional[ActionResult
         if not catalog.has_channel(product_key, Channel.RETAIL_SALE):
             return _refuse("NO_VALID_USE", product=product_key, company_type=company.type, why="o Varejo só compra o que revende (canal retail_sale)")
         return None
+    if ctype is CompanyType.SCHOOL:
+        return None if product_key == SCHOOL_PRODUCT else _refuse("NO_VALID_USE", product=product_key, company_type=company.type, why="a escola só compra Materiais escolares")
     if ctype in (CompanyType.MATRIX, CompanyType.INDUSTRIAL):
         for target in catalog.consumers_of(product_key):
             if production._eligible(company, target) is None:

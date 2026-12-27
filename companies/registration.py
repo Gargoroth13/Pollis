@@ -31,7 +31,7 @@ from typing import Any, Dict, Optional
 from players.registry import TARGET_PARAMS, ActionDescriptor, TargetSpec, register_action
 from players.services import ActionResult
 
-from . import construction, jobs, payroll, production, profit, services, upgrades
+from . import architects, construction, delegation, jobs, payroll, production, profit, services, upgrades
 from .models import Company
 
 FOUND_ID = "found_company"
@@ -149,6 +149,25 @@ def _register_owner_decisions() -> None:
                     ("NO_OWNER_SALARY", "ALREADY_RENOUNCED"), ("future_owner_pay_stops",))
     _company_action("reactivate_owner_pay", "Voltar a receber o salário de Dono", payroll.reactivation_refusal, payroll.reactivate_owner_pay,
                     ("NOT_RENOUNCED", "COOLDOWN_ACTIVE", "COMPANY_IN_DEFAULT"), ("future_owner_pay_resumes",))
+
+
+def _register_delegation() -> None:
+    for action_id, name, refusal, execute, codes, effect in (
+            ("grant_administrator", "Dar poderes a um Administrador", delegation.grant_refusal, delegation.grant,
+             ("INVALID_PARAMS", "INVALID_PERMISSIONS", "COMPANY_NOT_FOUND", "NOT_OWNER", "NOT_AN_ADMINISTRATOR", "NOTHING_CHANGES"), "administrator_granted"),
+            ("revoke_administrator", "Retirar os poderes de um Administrador", delegation.revoke_refusal, delegation.revoke, ("INVALID_PARAMS", "NOT_OWNER", "NOTHING_GRANTED"), "administrator_revoked")):
+        register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=(effect,)),
+                        check=lambda player, now, bal, target, fn=refusal: None if target is None else fn(player.pk, target, now), execute=execute, preview=lambda player, now, bal, target: {})
+
+
+def _register_architects() -> None:
+    for action_id, name, refusal, execute, codes, effect in (
+            ("offer_architect_project", "Contratar arquiteto autônomo para uma obra", architects.offer_refusal, architects.offer,
+             ("INVALID_PARAMS", "UNKNOWN_PROJECT", "NOT_OWNER", "PERMISSION_NOT_GRANTED", "ADMINISTRATOR_LIMIT", "COMPANY_TYPE_CANNOT_BUILD", "PLAYER_NOT_FOUND", "DIPLOMA_REQUIRED", "ALREADY_APPLIED", "INSUFFICIENT_FUNDS"), "architect_offered"),
+            ("accept_architect_project", "Aceitar um projeto de arquitetura", architects.accept_refusal, architects.accept, ("PROPOSAL_NOT_FOUND", "COMPANY_NOT_OPERATING", "COMPANY_WITHOUT_FUNDS"), "architect_accepted"),
+            ("end_architect_project", "Encerrar um projeto de arquitetura", architects.end_refusal, architects.end, ("PROPOSAL_NOT_FOUND", "NOT_OWNER"), "architect_ended")):
+        register_action(ActionDescriptor(id=action_id, name=name, requirements=codes, cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=(effect,)),
+                        check=lambda player, now, bal, target, fn=refusal: None if target is None else fn(player.pk, target, now), execute=execute, preview=lambda player, now, bal, target: {})
 
 
 OPEN_ID, CLOSE_ID, APPLY_ID = "open_position", "close_position", "apply_position"
@@ -307,6 +326,8 @@ def register() -> None:
     _register_production()
     _register_construction()
     _register_owner_decisions()
+    _register_delegation()
+    _register_architects()
     register_action(
         ActionDescriptor(
             id=FOUND_ID, name="Fundar empresa",

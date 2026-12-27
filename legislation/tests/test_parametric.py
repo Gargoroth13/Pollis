@@ -38,13 +38,14 @@ class CatalogTests(SimpleTestCase):
                     ("president_experience", "terms"): ("1", "10", "1"), ("max_consecutive_terms", "terms"): ("1", "10", "2"),
                     ("term_months_mayor", "months"): ("2", "8", "4"), ("term_months_governor", "months"): ("2", "8", "6"),
                     ("term_months_president", "months"): ("2", "8", "6"), ("term_months_deputy", "months"): ("2", "8", "6")}
+        expected[("course_price", "floor_cents")], expected[("course_price", "ceiling_cents")] = ("0", "100000", "0"), ("100000", "2000000", "500000")
         for name, high in (("food", "80"), ("material", "100"), ("equipment", "100"), ("durable", "150"), ("military", "100")):
             expected[(f"price_margin_category:{name}", "lower_percent")] = ("10", "90", "50")
             expected[(f"price_margin_category:{name}", "upper_percent")] = ("10", "300", high)
         for key, limits in expected.items():
             low, high, default = table.pop(key)
             self.assertEqual((low, high, str(int(Decimal(default)))), limits, key)
-        self.assertEqual(set(table), {("wage_ceiling", "cents")})
+        self.assertEqual(set(table), {("wage_ceiling", "cents"), ("private_tuition_cap", "cents")})
         self.assertIsNone(catalog.get("wage_ceiling").defaults()["cents"])                       # "sem teto": None, nunca 0
         self.assertEqual(catalog.floor_of("budget_floor_education", "percent"), 5)
         self.assertFalse(set(parametric.PENDING) & {s.key for s in catalog.all_laws()})            # leis de sistemas que ainda não existem não entram
