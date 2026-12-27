@@ -18,7 +18,7 @@ from ledger.money import competence_day_of
 
 from core import clock as game_clock
 
-from . import rollup
+from . import pricing, rollup
 from .constants import Channel, PartyKind
 from .recording import find_payment, party_account_id
 from .models import CompanyCostDay, DailyProductStat, MarketTransaction, RollupMark
@@ -130,6 +130,7 @@ def _offers(report: AuditReport) -> None:
             report.add(8, "OFFER_WITHOUT_STOCK", company=company, product=product, promised=units, have=have)
     report.stats["offers"] = n
     _orders(report)
+    pricing.audit(report)
 
 
 def _orders(report: AuditReport) -> None:

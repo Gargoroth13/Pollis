@@ -68,6 +68,7 @@ class LawContext:
 
 _catalog: Dict[str, LawSpec] = {}
 _floors: Dict[Tuple[str, str], Value] = {}
+_families: Dict[str, Tuple[Callable[[str], Optional["LawSpec"]], Callable[[], List[str]]]] = {}
 
 
 def register_law(spec: LawSpec) -> None:
@@ -84,11 +85,32 @@ def unregister_law(key: str) -> None:             # para testes
 
 def clear_catalog() -> None:                      # para testes
     _catalog.clear()
+    _families.clear()
     _floors.clear()
 
 
+def register_family(prefix: str, resolve: Callable[[str], Optional[LawSpec]], keys: Callable[[], List[str]]) -> None:
+    """Leis que se repetem por assunto (margem de preço de CADA produto): `prefixo:assunto`. `resolve` devolve a especificação ou None; `keys` lista os assuntos possíveis."""
+    if prefix in _families or ":" in prefix:
+        raise ValueError(f"Família de leis duplicada ou inválida: {prefix}")
+    _families[prefix] = (resolve, keys)
+
+
+def families() -> List[str]:
+    return sorted(_families)
+
+
+def family_keys(prefix: str) -> List[str]:
+    return [f"{prefix}:{s}" for s in _families[prefix][1]()]
+
+
 def get(key: Any) -> Optional[LawSpec]:
-    return _catalog.get(key) if isinstance(key, str) else None
+    if not isinstance(key, str):
+        return None
+    if key in _catalog:
+        return _catalog[key]
+    prefix, _, subject = key.partition(":")
+    return _families[prefix][0](subject) if subject and prefix in _families else None
 
 
 def all_laws() -> List[LawSpec]:

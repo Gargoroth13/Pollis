@@ -1,9 +1,10 @@
 """Varejo (02 §11) e permissões de compra (02 §4): estoque ≠ capacidade de venda; só compra o que tem uso válido."""
 from decimal import Decimal
+from unittest import mock
 
 from companies import params, retail, services, stock, support, trade
 from companies.audit import audit_companies
-from companies.models import SalesCapacityUse, StockMovement, SupportWork
+from companies.models import Company, SalesCapacityUse, StockMovement, SupportWork
 from players import registry
 
 from .test_production import ProductionBase
@@ -12,8 +13,14 @@ D = Decimal
 
 
 class RetailBase(ProductionBase):
+    automatic = False                                   # estes testes medem o VENDEDOR; a capacidade automática (P-15) tem os dela
+
     def setUp(self):
         super().setUp()
+        if not self.automatic:
+            off = mock.patch.dict(params.AUTOMATIC_SALES_PER_STAR, dict.fromkeys(params.STARS, 0))
+            off.start()
+            self.addCleanup(off.stop)
         self.shop = self.found(self.boss, "retail", "Padaria Central", 0)
         self.seller = self.third
         self.assertTrue(services.fund_company(self.boss.pk, self.shop, 100_000).ok)
@@ -62,6 +69,37 @@ class PurchasePermissionTests(RetailBase):
         self.assertEqual((res.ok, res.code), (False, "NO_VALID_USE"))
         self.assertEqual(StockMovement.objects.count(), before)
         self.assertEqual(stock.quantity_of(self.firm, "hamburger"), 0)
+
+
+class AutomaticCapacityTests(RetailBase):
+    """P-15 (GD 2026-12-27): a loja vende um pouco sem Vendedor e sem o Dono por perto."""
+
+    automatic = True
+
+    def available(self):
+        return retail.capacity_status(self.shop, self.clk.now())["available"]
+
+    def test_a_shop_sells_a_little_alone_every_day_and_more_with_stars_or_sellers(self):
+        self.assertEqual((self.available(), retail.selling_now()[self.shop]), (5, 5))
+        self.assertTrue(self.sell(5, "a1").ok)
+        self.assertEqual(self.sell(1, "a2").code, "SALES_CAPACITY_EXCEEDED")
+        self.assertNotIn(self.shop, retail.selling_now())
+        self.work(self.seller)
+        self.assertEqual((self.available(), retail.selling_now()[self.shop]), (10, 10))       # o Vendedor soma
+        self.clk.advance(days=1)
+        self.assertEqual(self.available(), 5)                                                 # e não acumula
+        Company.objects.filter(pk=self.shop).update(stars=5)
+        self.assertEqual(self.available(), 25)
+        Company.objects.filter(pk=self.shop).update(stars=1)
+        self.assertEqual(self.codes(), set())
+
+    def test_it_consumes_real_stock_and_a_closed_shop_sells_nothing(self):
+        stock.debit_stock(self.shop, "bread", 298, destination="test", key="drain", reference_kind="test", reference_id="1")
+        self.assertEqual(self.sell(3, "a3").code, "INSUFFICIENT_STOCK")
+        self.assertTrue(self.sell(2, "a4").ok)
+        Company.objects.filter(pk=self.shop).update(status="liquidating")
+        self.assertNotIn(self.shop, retail.selling_now())
+        Company.objects.filter(pk=self.shop).update(status="operating")
 
 
 class CapacityTests(RetailBase):

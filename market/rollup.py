@@ -224,5 +224,11 @@ def _daily_tick(tick, ctx) -> None:
         close_day(through, at=tick.at, snapshot_supply=competence_day_of(game_clock.now()) == competence_day_of(tick.at))
 
 
+def _reference_tick(tick, ctx) -> None:
+    from . import pricing
+    pricing.close_day(competence_day_of(tick.at) - 1, tick.at)
+
+
 def register() -> None:
     ticks.register(ticks.WORLD, TickKind.DAILY, TICK_NAME, priority=90)(_daily_tick)
+    ticks.register(ticks.WORLD, TickKind.DAILY, "market_reference_price", priority=91)(_reference_tick)

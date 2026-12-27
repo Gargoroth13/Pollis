@@ -1,15 +1,16 @@
 """Melhoria de estrela (D-01), renúncia ao salário do Dono (D-11) e taxa de troca de produção (D-03)."""
 from unittest import mock
 
-from companies import params, payroll, production, upgrades
+from companies import params, payroll, upgrades
 from companies.audit import audit_companies
 from companies.models import Company, CompanyUpgrade, OwnerPayRenunciation, ProductionChange
 from companies.services import company_account, fund_company
-from core import experimental, ticks
+from core import ticks
 from ledger import services as ledger
-from ledger.constants import Nature
-from ledger.models import Entry, Obligation
+from ledger.constants import AccountKind, Nature
+from ledger.models import Entry, Obligation, RemunerationRequest
 from players import registry
+from politics.rules import residence_city
 
 from .test_finance import FinanceBase
 
@@ -102,24 +103,54 @@ class RenunciationTests(FinanceBase):
             self.assertRefused(registry.execute_action(self.boss.pk, "renounce_owner_pay", {"company": 10 ** 9}), "COMPANY_NOT_FOUND")
 
 
+    def back(self):
+        return registry.execute_action(self.boss.pk, "reactivate_owner_pay", {"company": self.firm})
+
+    def test_the_owner_may_come_back_after_seven_days_and_nothing_is_retroactive(self):
+        self.assertRefused(self.back(), "NOT_RENOUNCED")
+        self.assertTrue(self.renounce().ok)
+        for _ in range(6):
+            self.next_day()
+        self.assertRefused(self.back(), "COOLDOWN_ACTIVE")
+        self.next_day()
+        paid = RemunerationRequest.objects.filter(reference_kind="owner_payroll").count()
+        self.assertTrue(self.back().ok)
+        self.assertRefused(self.back(), "NOT_RENOUNCED")
+        self.assertEqual(RemunerationRequest.objects.filter(reference_kind="owner_payroll").count(), paid)
+        self.next_day()
+        self.assertEqual(RemunerationRequest.objects.filter(reference_kind="owner_payroll").count(), paid + 1)
+        self.assertTrue(self.renounce().ok)                                        # e pode renunciar outra vez
+        self.next_day()
+        self.assertEqual(RemunerationRequest.objects.filter(reference_kind="owner_payroll").count(), paid + 1)
+        self.assertTrue(audit_companies().ok, audit_companies().findings)
+
+    def test_a_company_in_default_does_not_bring_the_owner_pay_back(self):
+        self.assertTrue(self.renounce().ok)
+        self.clk.advance(seconds=params.OWNER_PAY_REACTIVATION_SECONDS)
+        with mock.patch("companies.finance.default_since", return_value=self.clk.now()):
+            self.assertRefused(self.back(), "COMPANY_IN_DEFAULT")
+
+
 class ProductionFeeTests(FinanceBase):
     def change(self, product):
         return registry.execute_action(self.boss.pk, "set_production", {"company": self.firm, "product": product})
 
-    def test_without_a_recipient_the_change_is_free_and_recorded_as_such(self):
-        self.assertTrue(self.change("cheese").ok)
-        self.assertEqual(ProductionChange.objects.order_by("-id").first().cost, 0)
-        self.assertFalse(Entry.objects.filter(nature=Nature.PRODUCTION_CHANGE_FEE.value).exists())
+    def city(self):
+        return ledger.balance_of(ledger.get_or_create_account(AccountKind.MUNICIPALITY, residence_city(self.boss.pk)).pk)
 
-    def test_with_a_recipient_an_effective_change_costs_one_percent_and_the_same_product_costs_nothing(self):
+    def test_an_effective_change_pays_one_percent_to_the_municipality_and_the_same_product_costs_nothing(self):
         fee = Company.objects.get(pk=self.firm).founding_cost // 100
-        with experimental.experiment({production.FEE_PARAM: "union"}):
-            self.assertRefused(self.change("flour"), "ALREADY_PRODUCING")
-            union = self.union()
-            self.assertTrue(self.change("cheese").ok)
-            self.assertEqual(self.union() - union, fee)
-            self.assertEqual(ProductionChange.objects.order_by("-id").first().cost, fee)
-            self.clk.advance(seconds=params.COOLDOWN_SECONDS)
-            self.drain()
-            self.assertRefused(self.change("flour"), "INSUFFICIENT_FUNDS", required=fee, available=0)
+        self.assertRefused(self.change("flour"), "ALREADY_PRODUCING")
+        city, union = self.city(), self.union()
+        self.assertTrue(self.change("cheese").ok)
+        self.assertEqual((self.city() - city, self.union() - union), (fee, 0))              # P-01: o Município onde a empresa opera
+        self.assertEqual(ProductionChange.objects.order_by("-id").first().cost, fee)
+        self.clk.advance(seconds=params.COOLDOWN_SECONDS)
+        self.drain()
+        self.assertRefused(self.change("flour"), "INSUFFICIENT_FUNDS", required=fee, available=0)
         self.assertEqual(Entry.objects.filter(nature=Nature.PRODUCTION_CHANGE_FEE.value).count(), 1)
+
+    def test_with_no_known_municipality_nothing_is_charged(self):
+        with mock.patch("companies.gates.city_of", return_value=None):
+            self.assertTrue(self.change("cheese").ok)
+        self.assertEqual(ProductionChange.objects.order_by("-id").first().cost, 0)

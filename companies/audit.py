@@ -48,7 +48,7 @@ from ledger.constants import AccountKind, Nature, ObligationStatus, RequestStatu
 from ledger.models import Account, Entry, Obligation, RemunerationRequest
 from ledger.money import competence_day_of
 
-from . import params, scenario
+from . import params, retail, scenario
 from .constants import (DAILY_EFFECT_KINDS, SUPPORT_POSITION_KINDS, ApplicationStatus, CompanyType, EventKind, PositionKind,
                         PositionStatus, ProjectStatus)
 from .models import (Application, CapitalContribution, Company, CompanyUpgrade, ConstructionJob, ConstructionWork, FinancialEpisode, OwnerPayRenunciation, OwnerPayrollSuspension,
@@ -211,9 +211,12 @@ def _audit_owner_payroll(report: AuditReport) -> None:
             suspended = set(OwnerPayrollSuspension.objects.filter(company=c).values_list("competence_day", flat=True))
             if suspended & set(days):
                 report.add(7, "PAYROLL_ON_SUSPENDED_DAY", company=c.pk, days=sorted(suspended & set(days))[:5])
-            renounced = OwnerPayRenunciation.objects.filter(company=c, player_id=owner.holder_id).first()
-            if renounced is not None:                              # D-11: nenhuma folha nova depois da renúncia, todas as anteriores
-                since = {competence_day_of(t.at) for t in ticks_between(renounced.at, world_until if c.operated_until is None else c.operated_until, [TickKind.DAILY]) if t.at > renounced.at}
+            until = world_until if c.operated_until is None else c.operated_until
+            for renounced in OwnerPayRenunciation.objects.filter(company=c, player_id=owner.holder_id).select_related("reactivation"):      # D-11: nenhuma folha entre a renúncia e a reativação (P-04)
+                back = getattr(renounced, "reactivation", None)
+                if back is not None and back.at < renounced.at + params.OWNER_PAY_REACTIVATION_SECONDS:
+                    report.add(7, "PAY_REACTIVATED_TOO_SOON", company=c.pk, reactivation=back.pk)
+                since = {competence_day_of(t.at) for t in ticks_between(renounced.at, until if back is None else min(until, back.at), [TickKind.DAILY]) if t.at > renounced.at}
                 expected = [d for d in expected if d not in since]
                 if since & set(days):
                     report.add(7, "PAYROLL_AFTER_RENUNCIATION", company=c.pk, days=sorted(since & set(days))[:5])
@@ -373,7 +376,8 @@ def _audit_retail(report: AuditReport) -> None:
     for (company_id, day), used in sorted(per_day.items()):
         produced = SupportWork.objects.filter(company_id=company_id, kind=PositionKind.SALESPERSON.value, competence_day=day) \
             .aggregate(t=Sum("contribution"))["t"] or Decimal(0)
-        if used > int(produced.to_integral_value(rounding=ROUND_FLOOR)):
+        automatic = retail.automatic_capacity(Company.objects.values_list("stars", flat=True).get(pk=company_id))      # as estrelas só sobem: é o teto do que valia no dia
+        if used > automatic + int(produced.to_integral_value(rounding=ROUND_FLOOR)):
             report.add(12, "SALES_CAPACITY_EXCEEDED", company=company_id, day=day, used=used, produced=str(produced))
 
 

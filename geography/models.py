@@ -16,6 +16,15 @@ class State(models.Model):
         return self.name
 
 
+class Nation(models.Model):
+    """O país (uma linha só): a capital nacional é campo explícito do cenário (P-06, GD 2026-12-27)."""
+
+    capital = models.ForeignKey("City", on_delete=models.CASCADE, related_name="+")
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="nation_singleton")]
+
+
 class City(models.Model):
     """Cidade (08 §3): coordenadas X/Y, conjunto de bairros."""
 

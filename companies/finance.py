@@ -47,7 +47,7 @@ from core.prepared import first, prepared
 
 from . import params
 from .constants import CompanyStatus, PositionKind, PositionStatus
-from .models import FinancialEpisode, OwnerPayRenunciation, Position
+from .models import FinancialEpisode, Position
 
 HOOK = "companies_finance"
 _settling: contextvars.ContextVar[bool] = contextvars.ContextVar("companies_auto_settling", default=False)
@@ -227,10 +227,11 @@ def potential_daily_pay(player_id: int, kind: str, salary: int) -> int:
 
 def potential_payroll(company_id: int, *, extra: Optional[Dict[str, Any]] = None, at: Optional[int] = None) -> Explained:
     """Folha potencial de UM dia da equipe inteira (com o Dono); `extra` = candidato a contratar {player, kind, salary}."""
+    from .payroll import has_renounced
     calc = Calc("payroll_base", 0)
     rows = Position.objects.filter(company_id=company_id, status=PositionStatus.FILLED.value).order_by("id")
     for p in rows:
-        if p.kind == PositionKind.OWNER.value and OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=p.holder_id).exists():
+        if p.kind == PositionKind.OWNER.value and has_renounced(company_id, p.holder_id):
             continue                                         # renunciou à remuneração futura (D-11)
         calc.add(f"position:{p.pk}:{p.kind}", potential_daily_pay(p.holder_id, p.kind, p.salary))
     if extra is not None:

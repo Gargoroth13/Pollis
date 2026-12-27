@@ -28,6 +28,7 @@ class CatalogTests(SimpleTestCase):
         table = {(s.key, p.name): (str(p.minimum), str(p.maximum), str(p.default)) for s in catalog.all_laws() for p in s.params}
         expected = {("sales_tax", "percent"): ("0", "50", "5"), ("income_tax", "percent"): ("0", "50", "5"), ("minimum_wage", "cents"): ("0", "100000", "5000"),
                     ("antitrust", "max_companies"): ("1", "100", "1"), ("deficit_ceiling", "percent"): ("0", "50", "10"),
+                    ("debt_limit", "percent"): ("0", "30", "20"), ("bond_interest", "percent"): ("0", "10", "5"), ("bond_term", "days"): ("7", "90", "60"),
                     ("budget_floor_education", "percent"): ("5", "30", "10"), ("budget_floor_health", "percent"): ("1", "30", "10"),
                     ("budget_floor_infrastructure", "percent"): ("1", "30", "10"), ("salary_multiplier_president", "multiplier"): ("1", "50", "10"),
                     ("salary_multiplier_governor", "multiplier"): ("1", "40", "8"), ("salary_multiplier_mayor", "multiplier"): ("1", "35", "7"),
@@ -37,6 +38,9 @@ class CatalogTests(SimpleTestCase):
                     ("president_experience", "terms"): ("1", "10", "1"), ("max_consecutive_terms", "terms"): ("1", "10", "2"),
                     ("term_months_mayor", "months"): ("2", "8", "4"), ("term_months_governor", "months"): ("2", "8", "6"),
                     ("term_months_president", "months"): ("2", "8", "6"), ("term_months_deputy", "months"): ("2", "8", "6")}
+        for name, high in (("food", "80"), ("material", "100"), ("equipment", "100"), ("durable", "150"), ("military", "100")):
+            expected[(f"price_margin_category:{name}", "lower_percent")] = ("10", "90", "50")
+            expected[(f"price_margin_category:{name}", "upper_percent")] = ("10", "300", high)
         for key, limits in expected.items():
             low, high, default = table.pop(key)
             self.assertEqual((low, high, str(int(Decimal(default)))), limits, key)

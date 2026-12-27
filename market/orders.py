@@ -30,6 +30,7 @@ from players.services import ActionResult
 
 from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, OrderStatus
 from .models import PurchaseOrder
+from . import pricing
 from .offers import _pos, _Undo, deliver, refuse
 
 REFERENCE_KIND = "purchase_order"
@@ -67,6 +68,9 @@ def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
         problem = finance.default_refusal(company.pk) or trade.purchase_refusal(company.pk, product.key)
         if problem is not None:
             return problem
+    problem = pricing.price_refusal(product, target["unit_price_cents"])
+    if problem is not None:
+        return problem
     total, available = target["quantity"] * target["unit_price_cents"], ledger.available_of(_account(buyer["kind"], buyer["id"]).pk)
     return None if available >= total else refuse("INSUFFICIENT_FUNDS", required=total, available=available)
 
@@ -157,7 +161,7 @@ def fill_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optio
     else:
         problem = None if catalog.has_channel(key, CatalogChannel.INTER_COMPANY) else refuse("PRODUCT_NOT_SOLD_HERE", product=key, channel=CatalogChannel.INTER_COMPANY.value)
         buyer = Company.objects.get(pk=order.buyer_id)
-        problem = problem or trade.purchase_refusal(buyer.pk, key)
+        problem = problem or trade.purchase_refusal(buyer.pk, key) or pricing.stripping_refusal(order.product, order.unit_price_cents, ("company", seller.pk), ("company", buyer.pk))
         if problem is None and stock.used_of(buyer.pk) + target["quantity"] > int(stock.capacity_of(buyer.stars).value):
             problem = refuse("STOCK_FULL")
     if problem is not None:

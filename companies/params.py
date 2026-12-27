@@ -63,7 +63,8 @@ QUALITY_CAP_PER_STAR = {n: Decimal(100 * n) for n in STARS}    # 02 §8, §18: t
 SETUP_SECONDS = 6 * 3600                         # 02 §5.3: setup "significativamente menor que o cooldown"
 COOLDOWN_SECONDS = 7 * 86_400                    # 02 §5.3: "aproximadamente uma semana"
 PRODUCTION_CHANGE_FEE_RATE = Decimal("0.01")     # D-03 (GD 2026-12-24) [PROV]: 1% do custo de fundação por troca efetiva de produto
-PRODUCTION_CHANGE_FEE_RECIPIENT = None           # P-01: o destino não foi definido; sem destino, a taxa NÃO é cobrada (NULL ≠ União)
+# Destino da taxa: o Município onde a empresa opera (P-01, GD 2026-12-27).
+OWNER_PAY_REACTIVATION_SECONDS = 7 * 86_400      # P-04 (GD 2026-12-27): prazo mínimo entre renunciar e reativar a remuneração do Dono
 
 
 # --- cargos de suporte (02 §9, §22) `[PROV]` ------------------------------------------------------------------------------------
@@ -83,6 +84,9 @@ LAWYER_SPECIALIZATION_KEY = "support:lawyer"         # 02 §13: o Advogado se es
 # venda do DIA da empresa (unidades). Uma venda consome 1 unidade de estoque E 1 de capacidade. O estoque (500 × ★) é maior que a
 # capacidade potencial de um vendedor num dia (5 trabalhos × 10 × fator de skill ≤ 3 = 150), como o §11.2 pede.
 SALES_CAPACITY_PER_WORK = Decimal(10)
+# Capacidade AUTOMÁTICA da loja (P-15, GD 2026-12-27): existe sem Vendedor e com o Dono fora do país; muito limitada; cresce com as estrelas. Referência da calibração: um Vendedor
+# iniciante faz 50 por dia (5 trabalhos × 10); a loja sozinha vende 10% disso por estrela.
+AUTOMATIC_SALES_PER_STAR = {n: 5 * n for n in STARS}
 SALES_SPECIALIZATION_KEY = "retail:sales"             # 02 §13: o vendedor se especializa na própria atividade
 
 
@@ -164,7 +168,8 @@ def provisional_table() -> List[ProvisionalRow]:
              "teto de qualidade por estrela (02 §8, §18)"),
             ("production.setup_seconds", str(SETUP_SECONDS), "setup ao trocar de produto (02 §5.3)"),
             ("production.cooldown_seconds", str(COOLDOWN_SECONDS), "cooldown entre trocas (02 §5.3)"),
-            ("production.change_fee_rate", str(PRODUCTION_CHANGE_FEE_RATE), "taxa por troca efetiva de produto, sobre o custo de fundação (D-03); não cobrada sem destino (P-01)")):
+            ("production.owner_pay_reactivation_seconds", str(OWNER_PAY_REACTIVATION_SECONDS), "prazo entre renunciar e reativar a remuneração do Dono (P-04, GD 2026-12-27)"),
+            ("production.change_fee_rate", str(PRODUCTION_CHANGE_FEE_RATE), "taxa por troca efetiva de produto, sobre o custo de fundação (D-03), ao Município onde a empresa opera (P-01)")):
         rows.append(ProvisionalRow("companies", name, value, rule, SOURCE))
     for name, value, rule in (
             ("support.engineer_bonus_per_work", str(ENGINEER_BONUS_PER_WORK), "bônus diário de produção por trabalho de Engenheiro (02 §9.1)"),
@@ -175,6 +180,8 @@ def provisional_table() -> List[ProvisionalRow]:
         rows.append(ProvisionalRow("companies", name, value, rule, SOURCE))
     rows.append(ProvisionalRow("companies", "retail.sales_capacity_per_work", str(SALES_CAPACITY_PER_WORK),
                                "capacidade de venda (unidades) por Trabalhar de vendedor, antes de skill e especialização (02 §11.2)", SOURCE))
+    rows.append(ProvisionalRow("companies", "retail.automatic_sales_per_star", ",".join(f"{n}:{v}" for n, v in AUTOMATIC_SALES_PER_STAR.items()),
+                               "unidades por dia que a loja vende sem Vendedor nenhum (P-15)", "GD 2026-12-27 [PROV]"))
     rows.append(ProvisionalRow("companies", "retail.sales_specialization_key", SALES_SPECIALIZATION_KEY,
                                "chave de especialização do vendedor (02 §13)", SOURCE))
     for project in CONSTRUCTION_PROJECTS.values():

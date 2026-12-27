@@ -66,6 +66,8 @@ class Scenario:
     # Capital de cada estado (08 §2 exige UMA capital, sem dizer qual): índice, dentro do estado, da cidade que é a capital.
     # 0 = a primeira. É configuração do CENÁRIO, não regra universal do jogo.
     capital_city_index: int = 0
+    # Capital do país: índice do estado cuja capital é a sede da União (P-06, GD 2026-12-27).
+    national_capital_state_index: int = 0
     # Tempo-base de viagem = distância × minutos_por_unidade (04 §21). 15 é só o valor INICIAL de calibração do Bot Test,
     # não balanceamento definitivo. Veículos e demais modificadores NÃO existem aqui: pertencem ao sistema de viagem.
     travel_minutes_per_unit: Decimal = D(15)
@@ -127,6 +129,8 @@ class Scenario:
                 e.append(f"{name} deve ser > 0")
         if not 0 <= self.capital_city_index < self.cities_per_state:
             e.append(f"capital_city_index deve estar em [0, cities_per_state) = [0, {self.cities_per_state})")
+        if not 0 <= self.national_capital_state_index < self.states:
+            e.append(f"national_capital_state_index deve estar em [0, states) = [0, {self.states})")
         if self.travel_minutes_per_unit <= 0:
             e.append("travel_minutes_per_unit deve ser > 0")
         if self.travel_cost_per_unit < 0:
@@ -170,7 +174,7 @@ def get_scenario(**overrides) -> Scenario:
             changes[key] = None if value is None else {_cat(c): tuple(_cat(x) for x in uses) for c, uses in value.items()}
         elif key in ("state_spacing", "city_spacing", "city_radius", "lot_spacing", "hotspot_sigma", "travel_minutes_per_unit", "travel_cost_per_unit"):
             changes[key] = D(str(value) if isinstance(value, float) else value)
-        elif key in ("seed", "states", "cities_per_state", "neighborhoods_per_city", "rural_lots_per_neighborhood", "hotspots_per_resource", "capital_city_index"):
+        elif key in ("seed", "states", "cities_per_state", "neighborhoods_per_city", "rural_lots_per_neighborhood", "hotspots_per_resource", "capital_city_index", "national_capital_state_index"):
             changes[key] = int(value)
         else:
             changes[key] = value

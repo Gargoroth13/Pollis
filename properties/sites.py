@@ -291,7 +291,19 @@ def location_view(company_id: int) -> Optional[Dict[str, Any]]:
             "terrain_defined": bool(terrain.products), "terrain": terrain.why}
 
 
+def company_city(company_id: int) -> Optional[int]:
+    """Município onde a empresa OPERA: o do lote em que está localizada. Sem lote, a cidade onde o Dono reside (é lá que ela existe para o jogo)."""
+    located = CompanyLocation.objects.filter(company_id=company_id).values_list("lot__neighborhood__city_id", flat=True).first()
+    if located is not None:
+        return located
+    from companies.services import owner_of
+    from politics.rules import residence_city
+    owner = owner_of(company_id)
+    return None if owner is None else residence_city(owner)
+
+
 def register() -> None:
+    gates.register_city_provider(PROVIDER_NAME, company_city)
     gates.register_stars_gate("properties", stars_allowed)               # 10 §16: a estrela pretendida pede o prédio dela
     gates.register_operation_gate(PROVIDER_NAME, operation_gate)
     production.register_site_provider(PROVIDER_NAME, terrain_categories)

@@ -86,6 +86,10 @@ register("milestone.first_company", [
     ("Nova Polis inaugura sua primeira empresa {type_phrase}", "A {company} é a primeira empresa {type_phrase} fundada em Nova Polis."),
     ("Primeira empresa {type_phrase} de Nova Polis", "A {company} abriu as portas e se tornou a primeira empresa {type_phrase} da cidade."),
 ])
+register("economy.government_default", [
+    ("{government} deixa de pagar suas contas", "{government} não pagou dívidas no prazo. Títulos novos e gastos adiáveis ficam bloqueados até a situação ser regularizada."),
+    ("Contas públicas: {government} está inadimplente", "Credores aguardam o pagamento de dívidas vencidas. O registro mostra quem contratou a dívida e quem governava quando ela venceu."),
+])
 register("company.bankruptcy", [
     ("Empresa {company} declara falência!", "A {company}, de {stars}★, encerrou suas operações após entrar em processo de falência."),
     ("{company} entra em falência", "A empresa {company}, de {stars}★, encerrou suas atividades ao falir."),

@@ -60,7 +60,8 @@ class ArmyTests(MilitaryBase):
         self.assertEqual(Barracks.objects.get(pk=base).vacancies, 2)
         poor = self.do(self.president, "set_army_vacancies", {"barracks": base, "quantity": 100_000})
         self.assertEqual(poor.code, "BUDGET_CAPACITY_EXCEEDED")
-        self.assertGreater(poor.detail["daily_payroll_cents"], poor.detail["union_cash_cents"])
+        self.assertEqual(poor.detail["required"], 7 * poor.detail["daily_payroll_cents"])           # D-18b
+        self.assertGreater(poor.detail["required"], poor.detail["union_cash_cents"])
 
     def test_owner_politician_and_employee_cannot_enlist_and_a_soldier_cannot_found_a_company(self):
         base, owner, soldier = self.base_in(self.home), self.person("dono"), self.person("sold")

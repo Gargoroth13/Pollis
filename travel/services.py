@@ -18,7 +18,7 @@ from core import clock as game_clock
 from core.breakdown import Explained
 from geography import services as geo
 from geography.balance import get_scenario
-from geography.models import Lot, State
+from geography.models import Lot
 from players import services as player_services
 from players.actions import Action
 from players.hooks import ActivityContext
@@ -59,15 +59,15 @@ def clear_initial_location_providers() -> None:  # para testes
 def default_initial_lot() -> Optional[Lot]:
     """
     Decisão do GD (2026-10-07): o jogador começa na CAPITAL. Primeiro lote territorial (determinístico) da cidade
-    capital do primeiro estado. Sem distribuição aleatória de spawn. A moradia inicial é garantida, básica, neutra em QoL e
+    capital do país (campo do cenário, P-06). Sem distribuição aleatória de spawn. A moradia inicial é garantida, básica, neutra em QoL e
     NÃO consome capacidade dos lotes nem da população: por isso nada é reservado nem contado aqui, e vários jogadores
     na capital não são problema de capacidade. Fallbacks (mundo sem capital definida / capital sem lotes): o primeiro lote
     do mundo, para sempre devolver um lote válido.
     """
     order = ("neighborhood__index", "index")
-    state = State.objects.exclude(capital=None).order_by("id").first()
-    if state is not None:
-        lot = Lot.objects.filter(neighborhood__city_id=state.capital_id).order_by(*order).first()
+    capital = geo.national_capital()
+    if capital is not None:
+        lot = Lot.objects.filter(neighborhood__city_id=capital).order_by(*order).first()
         if lot is not None:
             return lot
     return Lot.objects.order_by("neighborhood__city__state_id", "neighborhood__city__index", *order).first()

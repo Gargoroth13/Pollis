@@ -12,9 +12,10 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, List
 
-from budget import bonds, params as budget_params
+from budget import bonds, debt, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
+from budget.models import Bond
 from catalog import services as catalog
 from catalog.constants import Channel
 from catalog.models import Product
@@ -33,7 +34,7 @@ from ledger import services as ledger
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import orders, search
+from market import pricing, orders, search
 from market.models import Offer
 from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
 from players import registry
@@ -219,6 +220,7 @@ def _profit(v):
 
 @_for("upgrade_company")
 @_for("renounce_owner_pay")
+@_for("reactivate_owner_pay")
 def _own_company(v):
     return [{"company": c.pk} for c in v.companies]
 
@@ -306,7 +308,7 @@ def _bid_liquidation(v):
 
 @_for("create_offer")
 def _create_offer(v):
-    """Anuncia o que a empresa tem livre, a uma fração do preço-base público (referência, 17 §20): o Bot aprende que margem vende."""
+    """Anuncia o que a empresa tem livre, entre os limites públicos de preço (P-03): o Bot aprende que margem vende."""
     out = []
     for c in v.companies:
         inputs = business.inputs_of(c.pk)
@@ -314,9 +316,21 @@ def _create_offer(v):
             if item.product.key in inputs:
                 continue                                   # é o que a própria equipe vai usar
             free = item.quantity - stock.reserved_of(c.pk, item.product_id)
-            if free > 0 and item.product.base_price is not None:
-                out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": max(1, int(item.product.base_price * v.rng.choice((40, 60, 80, 100, 120, 150))))})
+            price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
+            if price is not None:
+                out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": price})
     return out
+
+
+def _price(v, product, positions) -> Optional[int]:
+    """Um preço dentro dos limites: 0 = a referência; −100 = o mínimo permitido; +100 = o máximo. Só usa o que a página do produto mostra a qualquer um."""
+    limits = pricing.limits_of(product)
+    if limits is None:
+        return None
+    where = v.rng.choice(positions)
+    edge = limits.highest if where > 0 else limits.lowest
+    ref = min(max(limits.reference, limits.lowest), limits.highest)
+    return min(limits.highest, max(limits.lowest, int(ref + (edge - ref) * abs(where) / 100)))
 
 
 @_for("cancel_offer")
@@ -348,7 +362,7 @@ def _create_order(v):
     already = {(o.buyer_kind, o.buyer_id, o.product.key) for o in (*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies]))}
     out = []
     for buyer, key, cash in v.pick(_wanted(v)):
-        price = max(1, int(catalog.base_price_of(key) * v.rng.choice((50, 70, 90, 110))))
+        price = _price(v, catalog.get_product(key), (-80, -40, -10, 10))
         units = min(8 if buyer["kind"] == "player" else 50, cash // (2 * price))
         if units > 0 and (buyer["kind"], buyer["id"], key) not in already:
             out.append({"buyer": buyer, "product": key, "quantity": units, "unit_price_cents": price})
@@ -417,9 +431,9 @@ def _propose_contract(v):
         recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
         for need in (recipe.inputs if recipe is not None else ()):
             makers = ProductionLine.objects.filter(product__key=need.key, company__status=CompanyStatus.OPERATING.value).exclude(company__in=v.companies)
-            base = catalog.get_product(need.key).base_price
+            item = catalog.get_product(need.key)
             for maker in v.pick(makers.values_list("company_id", flat=True), 2):
-                price = int(Decimal(base) * 100 * v.rng.choice((90, 100, 110)) / 100)
+                price = _price(v, item, (-20, 0, 10))
                 out.append({"type": "supply", "role": "buyer", "proposer": {"kind": "company", "id": c.pk}, "counterparty": {"kind": "company", "id": maker},
                             "terms": {"product": need.key, "quantity": v.rng.choice((5, 10, 20)), "unit_price_cents": price}, "frequency": "daily",
                             "starts_on": v.day + 1, "ends_on": v.day + 7})
@@ -438,7 +452,9 @@ def _public_purchases(v):
         for product in BUYS[_own_government(v)[0]]:
             makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
             for maker in v.pick(makers, 2):
+                limits = pricing.limits_of(catalog.get_product(product))
                 price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
+                price = price if limits is None else max(limits.lowest, min(limits.highest, price))
                 out.append({"type": "government", "role": "buyer", "proposer": party, "counterparty": {"kind": "company", "id": maker},
                             "terms": {"product": product, "quantity": v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
     return out
@@ -600,7 +616,8 @@ def _substitute(v):
 def _law_change(v) -> List[Dict[str, Any]]:
     """Muda UM parâmetro de uma lei em um passo de 1/10 da faixa, a partir dos valores vigentes (a proposta leva o conjunto completo)."""
     out = []
-    for spec in v.pick(laws_catalog.all_laws(), 3):
+    products = [laws_catalog.get(k) for f in laws_catalog.families() for k in v.pick(laws_catalog.family_keys(f), 1)]
+    for spec in (*v.pick(laws_catalog.all_laws(), 3), *(s for s in products if s is not None and laws.in_force(s.key))):
         current = {p.name: laws.value(spec.key, p.name) for p in spec.params}
         movable = [p for p in spec.params if current[p.name] is not None]
         if movable:
@@ -718,19 +735,25 @@ def _public_auction(v):
 
 @_for("issue_bond")
 def _issue_bond(v):
-    if v.mandate is None or budget_params.BOND_MAX_INTEREST_RATE is None or budget_params.BOND_MAX_TERM_DAYS is None:
+    if v.mandate is None:
         return []
     level = {Office.PRESIDENT.value: Level.UNION, Office.GOVERNOR.value: Level.STATE, Office.MAYOR.value: Level.MUNICIPALITY}.get(v.mandate.office)
     if level is None:
         return []
-    top, term = budget_params.BOND_MAX_INTEREST_RATE, budget_params.BOND_MAX_TERM_DAYS
-    return [{"government": {"level": level.value, "id": v.mandate.territory if level is not Level.UNION else 0}, "principal_cents": p,
-             "interest_rate": str((top * share / 100).quantize(Decimal("0.0001"))), "term_days": max(1, term * share // 100)} for p in (100_000, 1_000_000) for share in (20, 60)]
+    ident = v.mandate.territory if level is not Level.UNION else 0
+    room = int(debt.room(level, ident).value)
+    if room < 1_000 or Bond.objects.filter(level=level.value, territory_id=ident, status="offered").exists():         # oferta parada: ninguém quis; outra igual não ajuda
+        return []
+    out = []
+    for term, share in ((budget_params.BOND_MIN_TERM_DAYS, 60), (30, 40), (budget_params.bond_max_term(), 80)):
+        rate = (budget_params.bond_max_rate(term) * share / 100).quantize(Decimal("0.0001"))
+        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(room * share / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
+    return out
 
 
 @_for("buy_bond")
 def _buy_bond(v):
-    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money]
+    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money and b["buyable_at"] <= v.now and b["issuer"] != v.player_id]
 
 
 @_for("withdraw_bond")

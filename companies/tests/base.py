@@ -29,9 +29,15 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
         super().setUpTestData()
         sync_catalog()                  # produtos e receitas do 22 (a produção consulta o catálogo)
 
+    price_limits = False                # os limites de preço (P-03) têm os testes deles; os demais usam preços pequenos para a conta ser legível
+
     def setUp(self):
         super().setUp()
         self.ledger_setup()
+        if not self.price_limits:
+            free = mock.patch("market.pricing.price_refusal", return_value=None)
+            free.start()
+            self.addCleanup(free.stop)
         WorldClock.load()
         WorldClock.objects.filter(pk=1).update(anchor_game=T0, world_processed_until=T0)   # o mundo "começa" em T0
         if not self.antitrust_enforced:

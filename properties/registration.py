@@ -207,7 +207,7 @@ def register() -> None:
             check=check, execute=run, preview=preview)
     register_action(
         ActionDescriptor(id="open_public_auction", name="Leiloar terreno público (Prefeito)",
-                         requirements=("INVALID_PARAMS", "PUBLIC_SALE_RULES_PENDING", "LOT_NOT_FOUND", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER", "LOT_RESERVED", "LOT_NOT_GOVERNMENT_OWNED", "LOT_NOT_AUCTIONABLE",
+                         requirements=("INVALID_PARAMS", "LOT_NOT_FOUND", "NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER", "LOT_RESERVED", "LOT_NOT_GOVERNMENT_OWNED", "LOT_NOT_AUCTIONABLE",
                                        "LOT_OCCUPIED", "AUCTION_OPEN"),
                          cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("public_auction_opened",)),
         check=lambda player, now, bal, target: None if target is None else public_land.refusal(player.pk, target, now), execute=public_land.open_public_auction,

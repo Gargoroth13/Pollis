@@ -20,7 +20,7 @@ SECTIONS: List[Section] = [
     Section("trabalho", "Trabalho", ("work", "apply_position", "withdraw_application", "resign")),
     Section("educacao", "Educação", ("study", "enroll_course", "leave_course", "change_school", "apply_teacher", "resign_school", "open_teacher_position", "hire_teacher", "dismiss_school_staff",
                                       "set_school_allowance", "appoint_director", "supply_school")),
-    Section("empresas", "Empresas", ("found_company", "fund_company", "distribute_profit", "upgrade_company", "renounce_owner_pay", "set_production", "start_construction", "set_company_location", "open_position", "close_position",
+    Section("empresas", "Empresas", ("found_company", "fund_company", "distribute_profit", "upgrade_company", "renounce_owner_pay", "reactivate_owner_pay", "set_production", "start_construction", "set_company_location", "open_position", "close_position",
                                      "approve_application", "reject_application", "dismiss_employee", "bid_liquidation")),
     Section("mercado", "Mercado", ("buy_offer", "create_offer", "cancel_offer", "create_order", "fill_order", "cancel_order")),
     Section("imoveis", "Imóveis", ("bid_auction", "buy_property", "list_property", "unlist_property", "set_residence", "rent_unit", "list_rent", "unlist_rent", "change_lot_use")),

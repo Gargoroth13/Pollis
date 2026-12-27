@@ -25,7 +25,7 @@ REASONS.update({
     "ALREADY_LISTED_FOR_RENT": "Esta unidade já está anunciada para aluguel.",
     "ALREADY_LOCATED_HERE": "A empresa já está neste lote.",
     "ALREADY_PRODUCING": "A empresa já produz isso.",
-    "ALREADY_RENOUNCED": "Você já renunciou ao salário desta empresa.",
+    "ALREADY_RENOUNCED": "Você já renunciou ao salário desta empresa.", "NOT_RENOUNCED": "Você não renunciou ao salário desta empresa.",
     "ALREADY_REQUESTED": "Você já pediu para entrar nesta milícia.",
     "ALREADY_RESIDENT": "Você já mora aqui.",
     "ALREADY_SUBSTITUTE": "Esta pessoa já é o seu substituto.",
@@ -194,6 +194,7 @@ REASONS.update({
     "POSITION_NOT_FOUND": "Vaga não encontrada.",
     "POSITION_NOT_OPEN": "Esta vaga não está aberta.",
     "POST_TAKEN": "Este posto já tem titular.",
+    "PRICE_OUTSIDE_LIMITS": "Este produto só pode ser negociado dentro dos limites de preço.", "RELATED_SALE_BELOW_REFERENCE": "Empresa com contas vencidas não pode vender abaixo da referência a outra do mesmo dono.",
     "PRICE_ABOVE_CEILING": "O preço passa do máximo permitido em compra pública.",
     "PRIVATE_SCHOOL_RULES_PENDING": "As regras de escola particular ainda não estão definidas no jogo.",
     "PRODUCTION_NOT_READY": "Este produto ainda não tem receita completa no jogo.",
@@ -203,7 +204,8 @@ REASONS.update({
     "PRODUCT_OUTSIDE_TERRAIN_CATEGORY": "O terreno não serve para este produto.",
     "PROFIT_NOT_DISTRIBUTABLE": "Não há lucro livre para distribuir.",
     "PROPOSAL_NOT_FOUND": "Proposta não encontrada.",
-    "PUBLIC_SALE_RULES_PENDING": "As regras de venda de terreno público ainda não estão definidas no jogo.",
+    "DEBT_LIMIT": "O governo não pode dever mais do que isto.", "GOVERNMENT_IN_DEFAULT": "O governo tem dívidas vencidas: gastos adiáveis e títulos novos ficam bloqueados até ele pagar.",
+    "OWN_GOVERNMENT_BOND": "Quem governa não pode comprar títulos do próprio governo.", "BOND_OFFER_TOO_RECENT": "A oferta fica um dia aberta ao público antes de poder ser comprada.",
     "RECIPIENT_NOT_FOUND": "Destinatário não encontrado.",
     "REGISTRATION_CLOSED": "As inscrições não estão abertas.",
     "RENT_LISTING_NOT_FOUND": "Anúncio de aluguel não encontrado.",
@@ -299,12 +301,15 @@ NATURES: Dict[str, str] = {
 }
 # Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
 FACTORS: Dict[str, str] = {
+    "reference_price": "preço de referência", "upper_margin": "margem para cima", "lower_margin": "margem para baixo", "price_ceiling_law": "teto de preço da lei", "highest_allowed": "maior preço permitido",
+    "previous_reference": "referência do dia anterior", "move_to_market": "aproximação do preço das vendas", "demand_pressure": "procura contra oferta", "back_to_base": "volta ao preço-base",
+    "daily_drop_limit": "queda máxima por dia", "daily_rise_limit": "alta máxima por dia", "reference_floor": "menor referência possível", "reference_ceiling": "maior referência possível",
     "action_gain": "ganho da ação", "activity_base_gain": "ganho-base da atividade", "administrative_capacity": "pessoas que a empresa administra bem", "administrative_efficiency": "eficiência administrativa",
     "advogado_base_per_work": "base por Trabalhar do Advogado", "available_cash": "caixa disponível", "balance": "saldo", "base": "base", "base_per_work": "base por Trabalhar", "base_price": "preço-base",
     "base_recovery": "recuperação-base", "baseline": "ponto de partida", "building": "construção", "burnout": "Burnout", "burnout_risk_base": "risco-base de Burnout", "capacity_multiplier": "bônus de capacidade",
     "cash_shortfall": "caixa que falta para distribuir tudo", "catalog_yield": "rendimento do produto", "commitments_to_come": "compromissos já assumidos", "committed": "já comprometido", "cost_per_unit": "custo por unidade",
     "critical_health": "Saúde crítica", "cycles_per_day": "ciclos por dia", "daily_need": "necessidade por dia", "days": "dias", "decay_per_cycle": "perda por ciclo", "deficit_annualized": "déficit em um ano",
-    "deficit_ceiling": "teto de déficit", "deposits": "depósitos naturais", "diminishing_returns": "quanto maior, mais devagar cresce", "diminishing_returns_skill": "quanto maior a skill, mais devagar cresce",
+    "deficit_ceiling": "teto de déficit", "debt_law_limit": "limite da lei sobre a receita", "payment_capacity": "o que sobra da receita depois das despesas obrigatórias", "bonds_outstanding": "títulos em aberto", "pending_obligations": "contas vencidas", "no_room": "sem espaço para dívida nova", "deposits": "depósitos naturais", "diminishing_returns": "quanto maior, mais devagar cresce", "diminishing_returns_skill": "quanto maior a skill, mais devagar cresce",
     "distance": "distância", "distributable_base": "começa em zero", "due": "valor devido", "effect": "efeito", "employees_over_capacity": "funcionários além da capacidade", "engineer_works_today": "Engenheiros que trabalharam hoje",
     "engineering_bonus": "bônus de Engenheiro", "engineering_bonus_base": "sem Engenheiro", "food_nutrition": "Nutrição do alimento", "founding_cost": "custo de fundação", "gain_per_work": "ganho por Trabalhar",
     "gross_balance": "saldo total", "land_days": "terreno, em dias de salário", "lawyer_reduction_today": "Advogados que trabalharam hoje", "leisure_change": "Lazer", "limited_margin": "margem limitada",
@@ -318,7 +323,7 @@ FACTORS: Dict[str, str] = {
     "qol_delta": "diferença de QoL", "qol_modifier": "efeito da QoL", "quality_per_material": "qualidade por material", "rate_to": "taxa até a próxima estrela", "receivables": "a receber", "recovery_multiplier": "ritmo da recuperação",
     "reference_value": "valor de referência", "regen_base": "recuperação-base", "regen_floor": "recuperação mínima", "regional_recovery": "recuperação da região", "reserved": "reservado", "risk": "risco", "risk_floor": "risco mínimo",
     "room_T": "teto do dia", "round": "arredondamento", "round_up": "arredonda para cima", "round_up_to_whole_unit": "arredonda para a unidade inteira", "salary_multiplier": "multiplicador salarial",
-    "sales_capacity_produced_today": "atendimentos criados hoje", "sales_capacity_used_today": "atendimentos já usados hoje", "school_quality": "qualidade da escola", "sensitivity": "sensibilidade", "skill_effect": "efeito da skill",
+    "automatic_sales_capacity": "atendimento automático da loja", "sales_capacity_produced_today": "atendimentos criados hoje", "sales_capacity_used_today": "atendimentos já usados hoje", "school_quality": "qualidade da escola", "sensitivity": "sensibilidade", "skill_effect": "efeito da skill",
     "skill_level": "nível da skill", "skill_level_bonus": "bônus do nível da skill", "skill_production": "skill de quem trabalha", "sobra_S": "limite pela skill", "sobra_T": "teto da lei", "specialization": "especialização",
     "specialization_effect": "efeito da especialização", "specialization_production": "especialização de quem trabalha", "star_cap": "limite da estrela", "stars_materials_limit": "limite da estrela", "stock_capacity": "capacidade da estrela",
     "structural": "moradia e estrutura", "subsistence_level": "subsistência", "teacher_bonus": "bônus dos professores", "undistributed_profit": "lucro ainda não distribuído", "units_per_nutrition_point": "unidades por ponto de Nutrição",
@@ -335,14 +340,17 @@ STATUS = {"operating": "em operação", "liquidating": "falida, em liquidação"
           "discussion": "em discussão", "sanction": "aguardando sanção", "vetoed": "vetada", "override_voting": "votação do veto", "awaiting_force": "aprovada, aguardando vigor"}
 
 
-def law_value(kind: str, value: Any) -> str:
-    """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite", nunca zero."""
+PARAM_SIDE = {"lower_percent": ", para baixo", "upper_percent": ", para cima"}
+
+
+def law_value(kind: str, value: Any, law: str = "") -> str:
+    """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite" (na margem de um produto, "segue a categoria"), nunca zero."""
     if value is None:
-        return "sem limite"
+        return "segue a categoria" if law.startswith("price_margin_product:") else "sem limite"
     if kind == "cents":
         return "R$ " + f"{int(value) / 100:,.2f}".translate(str.maketrans(",.", ".,"))
     number = f"{value}".replace(".", ",")
-    return {"percent": f"{number}%", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
+    return {"percent": f"{number}%", "lower_percent": f"até {number}% abaixo", "upper_percent": f"até {number}% acima", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
 
 
 CARGOS = {"owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}
@@ -358,9 +366,9 @@ def factor(key: str) -> str:
 
 
 # Números que ajudam a entender a recusa: (chaves do detalhe, texto). Centavos viram reais.
-NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling",), "máximo"), (("min", "minimum", "min_bid_cents"), "mínimo"), (("allowance",), "permitido por dia"))
+NUMBERS = ((("required", "needed", "cost", "cost_cents", "price", "fee", "amount"), "precisa de"), (("available", "have"), "há"), (("ceiling", "highest"), "máximo"), (("min", "minimum", "min_bid_cents", "lowest"), "mínimo"), (("allowance",), "permitido por dia"))
 
-MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "ALLOWANCE_EXCEEDED", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
+MONEY_REASONS = frozenset({"INSUFFICIENT_FUNDS", "PRICE_OUTSIDE_LIMITS", "DEBT_LIMIT", "PRICE_ABOVE_CEILING", "BID_TOO_LOW", "ALLOWANCE_EXCEEDED", "AREA_BUDGET_EXCEEDED", "INSUFFICIENT_PUBLIC_STOCK"})
 
 
 def _numbers(detail: Any, money: bool) -> str:

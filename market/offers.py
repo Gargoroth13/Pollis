@@ -28,7 +28,7 @@ from players.models import Player
 from players.services import ActionResult
 from core.prepared import prepared
 
-from . import recording, rollup
+from . import pricing, recording, rollup
 from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, Channel, OfferStatus
 from .models import Offer
 
@@ -75,6 +75,9 @@ def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
     channel = CatalogChannel.RETAIL_SALE if company.type == CompanyType.RETAIL.value else CatalogChannel.INTER_COMPANY
     if not catalog.has_channel(product.key, channel):
         return refuse("PRODUCT_NOT_SOLD_HERE", product=product.key, channel=channel.value)
+    problem = pricing.price_refusal(product, target["unit_price_cents"])
+    if problem is not None:
+        return problem
     free = stock.quantity_of(company.pk, product.key) - stock.reserved_of(company.pk, product.pk)
     if target["quantity"] > free:
         return refuse("INSUFFICIENT_STOCK", available=free, required=target["quantity"])
@@ -146,7 +149,7 @@ def buy_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Option
             return refuse("BUYER_MUST_BE_OWN_COMPANY")
         if buyer["id"] == o.company_id:
             return refuse("SAME_PARTY")
-        problem = trade.purchase_refusal(buyer["id"], o.product.key)
+        problem = trade.purchase_refusal(buyer["id"], o.product.key) or pricing.stripping_refusal(o.product, o.unit_price_cents, ("company", o.company_id), ("company", buyer["id"]))
         account = companies.company_account(buyer["id"])
         buyer_company = Company.objects.get(pk=buyer["id"])
         if problem is None and stock.used_of(buyer["id"]) + target["quantity"] > int(stock.capacity_of(buyer_company.stars).value):

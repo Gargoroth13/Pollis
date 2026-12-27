@@ -33,6 +33,9 @@ def new_player(name):
 
 class OfferRaces(TransactionTestCase):
     def setUp(self):
+        free = mock.patch("market.pricing.price_refusal", return_value=None)      # aqui se testam as corridas, não os limites de preço
+        free.start()
+        self.addCleanup(free.stop)
         generate_world(get_scenario(**SMALL))
         sync_catalog()
         self.clk = ManualClock(T0)

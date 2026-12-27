@@ -31,7 +31,7 @@ from insolvency.models import Bankruptcy, LiquidationLot
 from ledger import services as ledger
 from ledger.models import Account, Entry, Obligation
 from ledger.money import competence_day_of
-from market import stats
+from market import pricing, stats
 from market.models import Offer
 from market.rollup import day_bounds
 from players.models import Player
@@ -198,6 +198,21 @@ def bankruptcies() -> Page:
 
 # --- produto -------------------------------------------------------------------------------------------------------------------------------------
 
+MARGIN_FROM = {"product": "lei deste produto", "category": "lei da categoria"}
+
+
+def _reference(price: Dict[str, Any]) -> Dict[str, Any]:
+    lim, last, money = price["limits"], price["last"], lambda v: reais(int(float(v)))
+    out = {"referência hoje": money(lim.reference), "menor preço permitido": explained(lim.lower, money), "maior preço permitido": explained(lim.upper, money), "margens definidas por": MARGIN_FROM[lim.margin_from],
+           "tendência em 7 dias": "sem histórico" if price["trend_percent"] is None else f"{float(price['trend_percent']):+.1f}%".replace(".", ",")}
+    if last is not None:
+        out["por que está neste valor"] = explained(last.explained, money)
+        out["vendas que contaram"] = f"{_units(last.units)} unidades, {last.buyers} compradores, {last.sellers} vendedores (7 dias)"
+        out["fora da conta"] = f"{_units(last.excluded_related)} unidades entre empresas do mesmo dono, {_units(last.excluded_circular)} em negócios circulares"
+        out["estoque nas empresas"], out["encomendado"] = _units(last.stock), _units(last.ordered)
+    return out
+
+
 def product(key: str) -> Optional[Page]:
     item, now = catalog.get_product(key), game_clock.now()
     if item is None:
@@ -207,12 +222,16 @@ def product(key: str) -> Optional[Page]:
     count = lambda i: _units(float(i.value)) if i.value is not None else "sem dados"
     makers = Company.objects.filter(status="operating", line__product__key=key).order_by("name")[:30]
     trend = s["trend"].value
-    return {"title": item.name, "subtitle": f"Preço-base {reais(int(item.base_price * 100))}", "blocks": {
+    price = pricing.view(item, DAYS, now)
+    return {"title": item.name, "subtitle": "Sem preço-base" if item.base_price is None else f"Preço-base {reais(int(item.base_price * 100))}", "blocks": {
+        **({} if price is None else {"Preço de referência": _reference(price)}),
         "Mercado, últimas 24 horas": {"preço médio": cents(s["avg_price"]), "menor": cents(s["min_price"]), "maior": cents(s["max_price"]), "à venda agora": count(s["available_stock"]),
                                       "produção": count(s["production"]), "consumo": count(s["consumption"]), "tendência": "sem dados" if trend is None else f"{float(trend):+.1f}%".replace(".", ",")},
         "Receita": [{"insumo": catalog.get_product(i.key).name, "quantidade": _units(float(i.quantity))} for i in recipe.inputs] if recipe is not None else "Não é produzido por receita",
         "Serve para fazer": [catalog.get_product(k).name for k in catalog.consumers_of(key)]},
-        "charts": [charts.chart("Preço médio de venda por dia", charts.line, [(day_label(r["day"]), None if r["avg_price_cents"] is None else r["avg_price_cents"] / 100) for r in series["price"]],
+        "charts": [*([] if price is None or not price["history"] else [charts.chart("Preço de referência por dia", charts.line, [(day_label(d), float(c) / 100) for d, c in price["history"]],
+                                                                                    lambda v: reais(int(round(v * 100))))]),
+                   charts.chart("Preço médio de venda por dia", charts.line, [(day_label(r["day"]), None if r["avg_price_cents"] is None else r["avg_price_cents"] / 100) for r in series["price"]],
                                 lambda v: reais(int(round(v * 100))), "Dia sem venda fica em branco."),
                    *[charts.chart(title, charts.bars, [(day_label(r["day"]), None if r[k] is None else float(r[k])) for r in series["supply_demand"]], _units)
                      for title, k in (("Oferta no fim do dia", "available_stock"), ("Produção por dia", "production"), ("Consumo por dia", "consumption"))]],
