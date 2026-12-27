@@ -135,7 +135,7 @@ def charge(player_id: int, school: School, day: int, at: int) -> bool:
     if ledger.available_of(payer) < price:
         return False
     key = f"tuition:{school.pk}:{player_id}:{day}"
-    paid = ledger.post_taxed_payment(payer, company_account(school.company_id).pk, price, nature=Nature.TUITION, tax_rate=legal.sales_tax_rate(), key=key, reference_kind="tuition", reference_id=f"{school.pk}:{day}",
+    paid = ledger.post_taxed_payment(payer, company_account(school.company_id).pk, price, nature=Nature.TUITION, tax_rate=legal.sales_tax_rate(), territory=legal.tax_city(school.company_id), key=key, reference_kind="tuition", reference_id=f"{school.pk}:{day}",
                                      at=at, operation="private_school")
     if not paid.ok:
         return False

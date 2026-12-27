@@ -176,3 +176,33 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Verificado:** sem ciclo (`simulations/materials.py`, com teste contra o catálogo em vigor).
 - **Consequência:** sem Matriz de Pedra, Areia e Madeira e Indústria de Cimento, nenhuma obra anda. A Construtora só pode comprar o que as obras da estrela dela usam.
 - **Onde muda:** `companies/params.py` → `CONSTRUCTION_MATERIALS_PER_10_WORKS`.
+
+## J. Militar (números de `design/19a`, uso provisório autorizado pelo GD)
+
+### PV-34 · Fórmulas de combate — PROVISÓRIA
+- **Origem:** D-08; mandato seção 4; `19a` §1. Poder Humano, coberturas, QoL, prontidão, sorte (desvio 0,35), Controle, baixas de 3% a 25% por dia, kits que evitam até metade, 6 a 24 horas de hospital.
+- **Escolha do Dev:** cobertura literal (sem arma ou sem armadura, poder zero), como a proposta recomendava. A semente de cada dia fica registrada e a auditoria refaz a conta. Na derrota por prazo, os milicianos presentes são internados até 6 horas, conforme o quanto faltou para o objetivo.
+- **Consequência:** quem tem Físico 0 não luta: um grupo de recém-chegados não toma nem uma cidade vazia pela violência.
+- **Onde muda:** `military/params.py`, `military/formulas.py`.
+
+### PV-35 · Ação, prazo e descanso — PROVISÓRIA
+- **Origem:** D-07; `19a` §2: 3 a 10 dias pela arrecadação de 30 dias; 50 pontos por dia de prazo; Sede do Governo × 1,5; Supressão começa em 50.
+- **Escolha do Dev:** uma ação por cidade de cada vez (o imposto retido precisa ter um dono só). Presença conta sozinha: não há botão "Suprimir" nem "Protestar". O descanso de 7 dias vale depois de **qualquer** ação, não só da reprimida. Sem ninguém comprometido na virada do dia, a ação acaba. O líder pode desistir.
+- **Alternativa:** descanso só depois de derrota ou repressão, como o 19 escreve para a pacífica.
+
+### PV-36 · Comando e alcance — PROVISÓRIA
+- **Origem:** 19.2, 19.3, 19.13. **Escolha do Dev:** Capitão mobiliza a própria cidade; General, o Estado, quando o Capitão pede reforço ou o posto está vago; Marechal, o país, quando o General pede ou o posto está vago. O oficial diz quantos; vão os de maior Físico. Saúde mínima 60. Transporte pago pela União. Militar mobilizado não pode deixar o Exército no meio da ação. Sem Marechal, General nem Capitão, ninguém responde.
+
+### PV-37 · Estrutura da milícia e custos — PROVISÓRIA
+- **Origem:** `19a` §3: fundar R$ 5.000; Sede, Arsenal e Logística de 1 a 5, com melhorias de R$ 2.500, R$ 10.000, R$ 40.000 e R$ 160.000. **Escolha do Dev:** fundação e melhorias saem da economia (sumidouro), como o 19.48 já previa. Milícia do cenário nasce com a Sede que comporta os membros.
+
+### PV-38 · Produção e Requisição Especial — PROVISÓRIA
+- **Origem:** 19.10, 19.11. **Escolha do Dev:** o membro produz com a mesma conta das empresas, usando Físico. A requisição expira em 3 dias; entrega em 1 dia; os limites de preço do Mercado valem; imposto de venda na entrega. O dinheiro fica reservado ao abrir e retido ao fechar.
+- **Parcial:** o 19.11 prevê conversa entre as partes na página da negociação; não existe chat no jogo ainda.
+
+### PV-39 · Treinamento, investimento e prontidão — PROVISÓRIA
+- **Origem:** 19.1.2, 19.4, 19.5; `19a` §1 e §3. **Escolha do Dev:** "investimento" é o que a União gastou com o Exército nos últimos 30 dias por militar, sem contar soldo (na prática, equipamento comprado). R$ 25 por militar e dia rende 1; a faixa é de 0,5 a 1,5. O mesmo número acelera a recuperação da prontidão (2 pontos por dia). Nenhum dinheiro é consumido por fora de uma compra real.
+- **Alternativa:** uma verba de treinamento própria, paga a alguém (hoje não há a quem).
+
+### PV-40 · Imposto por cidade — PROVISÓRIA
+- **Origem:** 09 §45.5; 19.16. O imposto de vendas e o de salário passaram a ser atribuídos à cidade onde a empresa opera (antes, a nenhuma). Só muda o destino durante uma ação de milícia; fora dela tudo continua indo à União.

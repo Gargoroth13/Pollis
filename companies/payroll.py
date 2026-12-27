@@ -137,7 +137,7 @@ def pay_work_wage(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     paid = remuneration.pay_remuneration_now(
         key=key, player_id=player_id, payer_id=company_account(job.company_id).pk, nature=Nature.WAGE, due=job.salary,
         earned_at=ctx.now, policy=Policy.PENDING, reference_kind="work_wage", reference_id=f"{player_id}:{sequence}",
-        tax_rate=legal.income_tax_rate())
+        tax_rate=legal.income_tax_rate(), tax_territory=ledger.territory_str(legal.tax_city(job.company_id)))
     if not paid.ok:
         raise RuntimeError(f"salário de trabalho recusado pelo registro monetário: {paid.code} {paid.detail}")
     WorkWage.objects.create(player_id=player_id, position=job, company_id=job.company_id, sequence=sequence, due=job.salary,
@@ -283,7 +283,7 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
             submitted = remuneration.submit_remuneration(
                 key=key, player_id=holder_id, payer_id=company_account(company_id).pk, nature=Nature.OWNER_SALARY, due=salary,
                 earned_at=at, policy=Policy.PENDING, reference_kind="owner_payroll", reference_id=f"{company_id}:{day}",
-                tax_rate=legal.income_tax_rate(), competence_day=day)
+                tax_rate=legal.income_tax_rate(), competence_day=day, tax_territory=ledger.territory_str(legal.tax_city(company_id)))
             if not submitted.ok:
                 raise RuntimeError(f"folha do Dono da empresa {company_id}: {submitted.code} {submitted.detail}")
             keys.append(key)

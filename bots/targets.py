@@ -37,7 +37,9 @@ from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
 from market import pricing, orders, search
 from market.models import Offer
-from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
+from military import operations, services as military, supply
+from military.constants import Facility
+from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
 from players import registry
 from players.models import Player
 from politics import provisional, rules as politics_rules, seats as politics_seats
@@ -976,3 +978,83 @@ def _anonymity(v):
 def _donate_militia(v):
     mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
     return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.money, 1, 5)]
+
+
+@_for("upgrade_militia")
+def _upgrade_militia(v):
+    return [{"facility": f.value} for f in Facility]
+
+
+@_for("militia_produce")
+def _militia_produce(v):
+    return [{"product": k} for k in supply.RECIPES]
+
+
+@_for("open_requisition")
+def _open_requisition(v):
+    """O que falta às receitas da própria milícia, perto do preço de referência."""
+    mine = Militia.objects.filter(leader_id=v.player_id).first()
+    if mine is None:
+        return []
+    space, cash = supply.free_space(mine), ledger.available_of(military.bank_of(mine.pk).pk)
+    out = []
+    for product in v.pick(supply.requisition_products(), 3):
+        price = _price(v, product, (0, 20, 50))
+        units = min(space, 20, cash // (2 * price)) if price else 0
+        if units > 0:
+            out.append({"product": product.key, "quantity": units, "unit_price_cents": price})
+    return out
+
+
+@_for("cancel_requisition")
+def _cancel_requisition(v):
+    return [{"requisition": r} for r in Requisition.objects.filter(militia__leader_id=v.player_id, status="open").values_list("pk", flat=True)]
+
+
+@_for("fill_requisition")
+def _fill_requisition(v):
+    """O anúncio é público e não diz quem compra (19 §19.11)."""
+    out = []
+    for c in v.companies:
+        if c.type in (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value):
+            free = {i.product.key: i.quantity - stock.reserved_of(c.pk, i.product_id) for i in StockItem.objects.filter(company=c).select_related("product")}
+            out += [{"requisition": r["requisition"], "company": c.pk} for r in supply.listing() if free.get(r["product"], 0) >= r["quantity"]]
+    return out
+
+
+@_for("declare_operation")
+def _declare_operation(v):
+    """A própria cidade e a capital do país; pacífica ou violenta. Quem é de fora não sabe a força do Exército: o Bot aprende pelo resultado."""
+    from geography.services import national_capital
+    from politics.rules import residence_city
+    capital = national_capital()
+    places = {c for c in (residence_city(v.player_id), capital) if c is not None}
+    return [{"city": c, "kind": k, "seat": seat} for c in sorted(places) for k in ("peaceful", "violent") for seat in ((False, True) if c == capital else (False,))]
+
+
+def _operations_of_my_militia(v):
+    mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
+    return list(Operation.objects.filter(militia_id=mine, status="active").values_list("pk", flat=True)) if mine else []
+
+
+@_for("join_operation")
+def _join_operation(v):
+    return [{"operation": o} for o in _operations_of_my_militia(v)]
+
+
+@_for("mobilize_soldiers")
+def _mobilize_soldiers(v):
+    """O oficial vê a própria tropa em prontidão e escolhe quanto dela mandar."""
+    me = military.soldier_of(v.player_id)
+    if me is None or me.rank == "soldier":
+        return []
+    out = []
+    for op in operations.active().values():
+        ready = len(operations.available(op, me, v.now))
+        out += [{"operation": op.pk, "quantity": q} for q in sorted({max(1, ready // 2), ready})] if ready else []
+    return out
+
+
+@_for("request_reinforcements")
+def _request_reinforcements(v):
+    return [{"operation": op.pk} for op in operations.active().values()]

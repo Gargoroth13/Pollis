@@ -153,6 +153,12 @@ REASONS.update({
     "NOT_DIRECTOR": "Só o Diretor desta escola pode fazer isto.",
     "NOT_ENROLLED": "Você não está matriculado.",
     "NOT_ENTITLED_TO_UNIT": "Você não é dono nem inquilino desta unidade.",
+    "MISSING_INPUTS": "Faltam insumos.", "MAX_LEVEL": "Já está no nível máximo.", "ARSENAL_FULL": "O Arsenal da milícia não tem espaço para isso.", "REQUISITION_NOT_OPEN": "Esta requisição não está mais aberta.",
+    "COMPANY_TYPE_CANNOT_SUPPLY": "Só Matriz ou Indústria em operação atende requisições.", "NOT_THE_CAPITAL": "A Sede do Governo fica na capital do país.",
+    "MILITIA_RESTING": "A milícia ainda está se recuperando da última ação.", "ALREADY_IN_OPERATION": "Já há uma ação em curso.", "CITY_UNDER_OPERATION": "Já há uma ação em curso nesta cidade.",
+    "NO_SEAT_IN_CITY": "Esta cidade não tem Prefeitura onde a ação possa acontecer.", "OPERATION_NOT_ACTIVE": "Esta ação já terminou.", "NOT_ENOUGH_SOLDIERS": "Não há tantos militares em prontidão ao seu alcance.",
+    "IN_OPERATION": "Você está participando de uma ação.", "NOT_IN_OPERATION": "Você não está em nenhuma ação.", "UNDER_ORDERS": "Um militar mobilizado não abandona a ação.",
+    "CONCURRENT_CHANGE": "A tropa mudou neste instante. Tente de novo.",
     "NOT_GENERAL": "Só um General pode fazer isto.",
     "NOT_IN_A_COURSE": "Você não está em nenhum curso.",
     "NOT_IN_DISCUSSION": "A proposta não está mais em discussão.",
@@ -323,6 +329,10 @@ FACTORS: Dict[str, str] = {
     "base_recovery": "recuperação-base", "baseline": "ponto de partida", "building": "construção", "burnout": "Burnout", "burnout_risk_base": "risco-base de Burnout", "capacity_multiplier": "bônus de capacidade",
     "cash_shortfall": "caixa que falta para distribuir tudo", "catalog_yield": "rendimento do produto", "commitments_to_come": "compromissos já assumidos", "committed": "já comprometido", "cost_per_unit": "custo por unidade",
     "critical_health": "Saúde crítica", "cycles_per_day": "ciclos por dia", "daily_need": "necessidade por dia", "days": "dias", "decay_per_cycle": "perda por ciclo", "deficit_annualized": "déficit em um ano",
+    "combatants": "combatentes presentes", "average_fitness": "aptidão média (Físico)", "military_specialization": "Especialização Militar", "weapon_coverage": "cobertura de armas", "armor_coverage": "cobertura de armaduras",
+    "army_readiness": "prontidão do Exército", "national_qol": "qualidade de vida do país", "national_qol_shortfall": "quanto falta para a qualidade de vida 1", "national_qol_unavailable": "qualidade de vida nacional indisponível", "neutral": "sem ajuste",
+    "points_per_day": "pontos por dia de prazo", "days": "dias de prazo", "government_seat": "Sede do Governo", "investment_per_soldier": "investimento por militar e dia", "reference": "investimento de referência",
+    "minimum_efficiency": "eficiência mínima", "maximum_efficiency": "eficiência máxima", "army_transport": "transporte do Exército", "militia_logistics": "Logística da milícia",
     "deficit_ceiling": "teto de déficit", "construction_materials_cost": "materiais da obra ao preço de referência", "debt_law_limit": "limite da lei sobre a receita", "payment_capacity": "o que sobra da receita depois das despesas obrigatórias", "bonds_outstanding": "títulos em aberto", "pending_obligations": "contas vencidas", "no_room": "sem espaço para dívida nova", "deposits": "depósitos naturais", "diminishing_returns": "quanto maior, mais devagar cresce", "diminishing_returns_skill": "quanto maior a skill, mais devagar cresce",
     "distance": "distância", "distributable_base": "começa em zero", "due": "valor devido", "effect": "efeito", "employees_over_capacity": "funcionários além da capacidade", "engineer_works_today": "Engenheiros que trabalharam hoje",
     "engineering_bonus": "bônus de Engenheiro", "engineering_bonus_base": "sem Engenheiro", "food_nutrition": "Nutrição do alimento", "founding_cost": "custo de fundação", "gain_per_work": "ganho por Trabalhar",
@@ -404,3 +414,8 @@ def reason(code: str, detail: Any = None) -> str:
     if text is not None and code in MONEY_REASONS:
         return f"{text[:-1]}{_numbers(detail, code != 'INSUFFICIENT_PUBLIC_STOCK')}."
     return text if text is not None else f"Não foi possível: {code.replace('_', ' ').lower()}."
+FACILITIES = {"hq": "Sede", "arsenal": "Arsenal", "logistics": "Logística"}
+OPERATION_KINDS = {"peaceful": "pacífica", "violent": "violenta"}
+OPERATION_STATUS = {"active": "em curso", "victory": "vitória da milícia", "decisive_victory": "vitória decisiva da milícia", "repressed": "reprimida", "defeat": "o prazo acabou: a milícia não alcançou o objetivo",
+                    "abandoned": "abandonada", "withdrawn": "a milícia desistiu", "settled": "encerrada pela renúncia do Presidente"}
+REQUISITION_STATUS = {"open": "aberta", "closed": "a caminho", "delivered": "entregue", "cancelled": "cancelada", "expired": "ninguém atendeu"}

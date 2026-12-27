@@ -26,8 +26,9 @@ from ledger import services as ledger
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal
 from market import stats
-from military import services as military
-from military.models import Militia
+from military import formulas, operations, params as military_params, services as military, supply
+from military.constants import Facility
+from military.models import Militia, Operation, Soldier
 from players import services as players
 from politics import activity, provisional, rules as politics, services as politics_services
 from politics.constants import Office
@@ -38,13 +39,13 @@ from procurement import services as procurement
 from players.models import Player
 from schools import expansion, learning, private, staff as school_staff, university
 from schools.services import current_enrollment
-from skills.services import get_levels, get_skill_snapshot, salary_cap_for
+from skills.services import get_levels, get_skill_snapshot, salary_cap_for, specialization_value
 from works import services as works
 
 from .details import contract_terms
 from .explain import explained, number as _n
 from .fields import my_companies, party_name, player_name, reais
-from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, FREQUENCIES, OFFICES, RANKS, STATUS, law_value
+from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, FREQUENCIES, OFFICES, OPERATION_KINDS, OPERATION_STATUS, RANKS, REQUISITION_STATUS, STATUS, law_value
 
 
 def _pct(x) -> str:
@@ -84,9 +85,25 @@ def _alerts(p: int, snap) -> List[str]:
                        + (": " + ", ".join(DUTIES[d] for d in state["neglected"]) if state["neglected"] else "") + ".")
         elif state["neglected"]:
             out.append("Seu mandato tem obrigação vencida: " + ", ".join(DUTIES[d] for d in state["neglected"]) + ".")
+    out += _calls_to_arms(p)
     waiting = _waiting(p)
     if waiting:
         out.append(f"{waiting} proposta{'s' if waiting > 1 else ''} de contrato à espera da sua resposta.")
+    return out
+
+
+def _calls_to_arms(p: int) -> List[str]:
+    """19.12-19.13: o membro sabe que a milícia declarou uma ação; o oficial, que há uma na área dele."""
+    out = []
+    for op in operations.active().values() if operations.active() else ():
+        m, s = military.membership_of(p), military.soldier_of(p)
+        place = operations.place_of(op)
+        if operations.participation_of(p) is not None:
+            out.append(f"Você está participando da ação em {place}: enquanto durar, não trabalha nem estuda.")
+        elif m is not None and m.militia_id == op.militia_id:
+            out.append(f"Sua milícia declarou uma ação em {place}. Você decide se participa (página Militar).")
+        if s is not None and operations._authority(s, op) is not None:
+            out.append(f"Há uma ação de milícia em {place} na sua área de comando.")
     return out
 
 
@@ -302,13 +319,47 @@ def _militia(pk: int, p: int) -> Dict[str, Any]:
             "líder": "secreto" if v["composition_hidden"] else player_name(v["leader"]) if v["leader"] else "nenhum"}
 
 
+CHECKS = {"service": "30 dias de serviço", "health": "Saúde de pelo menos 60", "not_hospitalized": "não estar internado", "not_in_operation": "não estar em outra ação"}
+
+
+def _operation_row(op) -> Dict[str, Any]:
+    v = operations.view(op)
+    goal = f"Controle {_n(v['control'])} de {_n(v['target'])}" if v["kind"] == "violent" else f"Supressão {_n(v['suppression'])} (0: a milícia vence; 100: reprimida)"
+    return {"ação": f"#{op.pk}", "milícia": v["militia"], "onde": v["city"] + (", na Sede do Governo" if v["seat"] else ""), "tipo": OPERATION_KINDS[v["kind"]], "situação": OPERATION_STATUS[v["status"]], "andamento": goal,
+            "presentes agora": f"{v['present']['militia']} da milícia, {v['present']['army']} do Exército", "declarada em": describe(v["declared_at"]), "prazo": f"{v['days']} dias"}
+
+
+def _organization(m, p: int) -> Dict[str, Any]:
+    row = Militia.objects.get(pk=m.militia_id)
+    goods = supply.inventory(row.pk)
+    names = dict(Product.objects.filter(key__in=goods).values_list("key", "name"))
+    return {**_militia(row.pk, p), "banco": reais(ledger.available_of(military.bank_of(row.pk).pk)), "membros": f"{military.member_count(row.pk)} de {military.member_cap(row)}",
+            "Arsenal": f"{sum(goods.values())} de {supply.capacity_of(row, Facility.ARSENAL)} unidades", "Logística": f"viagem até a ação {supply.capacity_of(row, Facility.LOGISTICS)}% mais curta",
+            "inventário": [{"produto": names[k], "quantidade": n} for k, n in sorted(goods.items())] or "vazio",
+            "requisições": [{"pedido": f"{r['quantity']} × {r['name']}", "preço": reais(r["unit_price_cents"]), "situação": REQUISITION_STATUS[r["status"]], "chega em": describe(r["delivers_at"]) if r["status"] == "closed" else "-"}
+                            for r in supply.own_requisitions(row.pk)] or "nenhuma",
+            "descanso": f"até {describe(row.resting_until)}" if row.resting_until and row.resting_until > game_clock.now() else "pode declarar uma ação"}
+
+
 def army(p: int) -> Dict[str, Any]:
     from military.models import Barracks
     s, m = military.soldier_of(p), military.membership_of(p)
-    return {"Meu serviço": {"patente": RANKS[s.rank], "quartel": s.barracks.city.name, "pode ser mobilizado": "sim" if military.operationally_eligible(s)["eligible"] else "não: precisa de 30 dias de serviço e não estar internado"} if s else "Não alistado",
+    ready = military.operationally_eligible(s) if s else None
+    running = list(operations.active().values())
+    past = Operation.objects.select_related("militia", "city", "retention").exclude(status="active").order_by("-pk")[:10]
+    wanted = [{"pedido": f"{r['quantity']} × {r['name']}", "preço": reais(r["unit_price_cents"]), "até": describe(r["expires_at"])} for r in supply.listing(20)]
+    return {"Ações em curso": [_operation_row(o) for o in running] or "Nenhuma", "Ações encerradas": [_operation_row(o) for o in past] or "Nenhuma",
+            "Meu serviço": {"patente": RANKS[s.rank], "quartel": s.barracks.city.name, "pode ser mobilizado": "sim" if ready["eligible"] else "não: falta " + ", ".join(CHECKS[k] for k, ok in ready["checks"].items() if not ok),
+                            "rendimento do treino": explained(formulas.training_efficiency(supply.investment_per_soldier())), "Especialização Militar": _n(specialization_value(p, military_params.SPECIALIZATION_KEY))} if s else "Não alistado",
+            "Exército": {"prontidão": explained_share(operations.army_state().readiness), "militares": Soldier.objects.filter(ended_at__isnull=True).count(),
+                         "equipamento": [{"produto": h["product"], "quantidade": h["quantity"]} for h in procurement.holdings() if h["level"] == "union"] or "nenhum"},
             "Quartéis": [{"cidade": b.city.name, "vagas": b.vacancies} for b in Barracks.objects.select_related("city")],
-            "Minha milícia": {**_militia(m.militia_id, p), "banco": reais(ledger.available_of(military.bank_of(m.militia_id).pk))} if m else "Nenhuma",
+            "Minha milícia": _organization(m, p) if m else "Nenhuma", "Requisições Especiais (comprador anônimo)": wanted or "Nenhuma aberta",
             "Milícias": [{"nome": v["name"], "membros": v["members"], "dormente": "sim" if v["dormant"] else "não"} for v in (military.public_view(x) for x in Militia.objects.values_list("pk", flat=True)[:100])]}
+
+
+def explained_share(value) -> str:
+    return f"{float(value) * 100:.0f}%"
 
 
 def _contracts(p: int) -> List[Dict[str, Any]]:

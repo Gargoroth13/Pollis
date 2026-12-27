@@ -85,6 +85,14 @@ def on_access(player: Player, now: int) -> None:
         "feeding": WAITING if hungry else NOT_NEEDED})
 
 
+def admit(player_id: int, admitted_at: int, until: int) -> None:
+    """Internação vinda de outro sistema (04 §14; 19 §19.32), com a duração que ele deu. O jogador já está travado e com `hospitalized_until` gravado."""
+    player, bal = Player.objects.get(pk=player_id), get_balance()
+    hungry = _undernourished(player.nutrition, bal)
+    HospitalStay.objects.get_or_create(player=player, until=until, defaults={"city_id": _city_of(player_id), "admitted_at": admitted_at, "malnutrition": hungry, "nutrition_at_admission": player.nutrition,
+                                                                            "feeding": WAITING if hungry else NOT_NEEDED})
+
+
 # --- ronda alimentar --------------------------------------------------------------------------------------------------------------------
 
 def _payers(stay: HospitalStay) -> List[Any]:

@@ -29,6 +29,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from core.readscope import nested_scope
 from core import clock as game_clock
 
 from django.db import transaction
@@ -207,7 +208,7 @@ def check_action(player_id: int, action_id: str, target: Any = None) -> ActionAv
 
 def available_actions(player_id: int) -> List[ActionAvailability]:
     """Disponibilidade GERAL de todas as ações registradas (sem alvos; não enumera lotes), numa única sessão sincronizada."""
-    with services.locked_player(player_id) as (player, now, bal):
+    with services.locked_player(player_id) as (player, now, bal), nested_scope():                 # só leitura daqui em diante: a mesma pergunta não vai duas vezes ao banco
         return [_availability(_actions[a], player, now, bal, None) for a in sorted(_actions)]
 
 

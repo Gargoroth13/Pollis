@@ -7,8 +7,8 @@ garante é a forma: governos ocupados por contas reais de Bots, com residência 
     {"name": "...", "grants": {"player": c, "union": c, "state": c, "municipality": c},        # centavos; 0 explícito vale
      "governments": true, "service_credit": {"governor": n, "mayor": n} | {},                     # crédito excepcional de serviço (registrado e auditável)
      "auctions": [{"category": "...", "per_city": n, "min_bid_cents": c}],                         # quem abre leilões no jogo ainda é decisão aberta (D-06)
-     "army": {"soldiers_per_state_capital": n, "vacancies": n},                                     # quartéis nas capitais estaduais com contas reais (19 §19.46)
-     "militias": [{"name": "...", "members": n}],                                                  # com `grants.militia_bank` explícito
+     "army": {"soldiers_per_state_capital": n, "vacancies": n, "equipment": {"produto": n}},         # quartéis nas capitais estaduais com contas reais (19 §19.46); o primeiro de cada um é o Capitão
+     "militias": [{"name": "...", "members": n, "stock": {"produto": n}}],                          # com `grants.militia_bank` explícito; `equipment` e `stock` são opcionais
      "food_economy": {...},                                                                         # fazendas, indústrias e lojas já operando (D-20): ver `economy.py`
      "citizens": {"established_percent": n, "max_account_days": n},                                 # quem já vivia no país antes do dia zero (P-16): ver `citizens.py`
      "world": {"seed": n, "states": n, "cities_per_state": n}}                                    # só se o mundo ainda não existe
@@ -30,9 +30,13 @@ from geography.generator import generate_world
 from geography.models import City, Lot, State
 from ledger import services as ledger
 from military import services as military
+from military.models import Soldier
+from military.params import ARMY_KIT, MILITIA_KIT
 from politics import rules, seats as government_seats, services as politics
 from politics.constants import Office
 from politics.models import Mandate
+from procurement import services as procurement
+from procurement.constants import PublicStockOperation
 from properties import services as properties
 from properties.scenario import grant_residence
 
@@ -58,6 +62,10 @@ def _whole(value: Any, minimum: int = 0) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and value >= minimum
 
 
+def _goods(value: Any, kit: Dict[str, str]) -> bool:
+    return isinstance(value, dict) and set(value) <= set(kit.values()) and all(_whole(n, 1) for n in value.values())
+
+
 def validate(config: Any) -> Dict[str, Any]:
     if not isinstance(config, dict):
         raise ScenarioError(["a configuração deve ser um objeto"])
@@ -81,9 +89,9 @@ def validate(config: Any) -> Dict[str, Any]:
         if not isinstance(a, dict) or set(a) != AUCTION_KEYS or a["category"] not in CATEGORY_NAMES or not _whole(a["per_city"], 1) or not _whole(a["min_bid_cents"], 1):
             problems.append(f"leilão {i} inválido (precisa de {sorted(AUCTION_KEYS)})")
     army, militias = config.get("army"), config.get("militias", [])
-    if army is not None and (not isinstance(army, dict) or set(army) != {"soldiers_per_state_capital", "vacancies"} or not all(_whole(v) for v in army.values())):
-        problems.append("`army` deve ter `soldiers_per_state_capital` e `vacancies`")
-    if not isinstance(militias, list) or not all(isinstance(m, dict) and set(m) == {"name", "members"} and _whole(m["members"], 1) for m in militias):
+    if army is not None and (not isinstance(army, dict) or set(army) - {"equipment"} != {"soldiers_per_state_capital", "vacancies"} or not all(_whole(v) for k, v in army.items() if k != "equipment") or not _goods(army.get("equipment", {}), ARMY_KIT)):
+        problems.append("`army` deve ter `soldiers_per_state_capital` e `vacancies` (e `equipment` com produtos do Exército)")
+    if not isinstance(militias, list) or not all(isinstance(m, dict) and set(m) - {"stock"} == {"name", "members"} and _whole(m["members"], 1) and _goods(m.get("stock", {}), MILITIA_KIT) for m in militias):
         problems.append("`militias` deve ser uma lista de {name, members}")
     elif militias and not _whole(grants.get("militia_bank")):
         problems.append("dotação de `militia_bank` não especificada (há milícias iniciais)")
@@ -149,7 +157,7 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
             raise ScenarioError([f"a população-alvo ({run.target_population}) não cobre a economia alimentar (cargos e forças: {run.bots_created}; empresas: {economy.people(food)})"])
         forces.update({} if food is None else economy.establish(run, name, food, _must))
         if config.get("citizens") is not None:
-            forces.update(citizens.populate(run, config["citizens"], name, game_clock.now(), set(Mandate.objects.filter(ended_at__isnull=True).values_list("holder_id", flat=True))))
+            forces.update(citizens.populate(run, config["citizens"], name, game_clock.now(), set(Mandate.objects.filter(ended_at__isnull=True).values_list("holder_id", flat=True)) | set(Soldier.objects.filter(ended_at__isnull=True).values_list("player_id", flat=True))))
         auctions = _open_auctions(config["auctions"])
         run.refresh_from_db()
         run.config = {**run.config, "scenario": config}
@@ -171,10 +179,15 @@ def _forces(run: BotRun, name: str, config: Dict[str, Any]) -> Dict[str, int]:
         for state in State.objects.order_by("pk"):
             soldiers = [population.create_bot(run, {"archetype": "specialist", "goal": "military"}).player_id for _ in range(army["soldiers_per_state_capital"])]
             _must(military.seed_barracks(state.capital_id, scenario=name, soldiers=soldiers, vacancies=army["vacancies"]), "quartel")
+        for product, n in army.get("equipment", {}).items():
+            _must(procurement.grant_stock(Level.UNION, 0, product, n, scenario=name), "equipamento do Exército")
     for m in militias:
         members = [population.create_bot(run, {"archetype": "social"}).player_id for _ in range(m["members"])]
         row = _must(military.seed_militia(members[0], m["name"], scenario=name, members=members[1:]), "milícia")
-        _must(ledger.grant_for_role(military.bank_of(row.detail["militia"]).pk, "militia_bank"), "dotação da milícia")
+        bank = military.bank_of(row.detail["militia"]).pk
+        _must(ledger.grant_for_role(bank, "militia_bank"), "dotação da milícia")
+        for product, n in m.get("stock", {}).items():
+            _must(procurement.move_stock(bank, product, n, PublicStockOperation.SCENARIO, key=f"scenario:{name}:{bank}:{product}", reference_kind="scenario", reference_id=name), "inventário da milícia")
     return {"soldiers": army["soldiers_per_state_capital"] * State.objects.count() if army else 0, "militias": len(militias)}
 
 

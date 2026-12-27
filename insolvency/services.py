@@ -268,7 +268,7 @@ def _sell(lot: LiquidationLot, company_id: int, now: int) -> str:
             raise _SaleFailed(paid.code)
         properties.transfer_liquidated(lot.land_id, (kind, buyer), price, key, lot.pk, now)
         return key
-    paid = ledger.post_taxed_payment(payer, seller, price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), **common)
+    paid = ledger.post_taxed_payment(payer, seller, price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), territory=legal.tax_city(company_id), **common)
     if not paid.ok:
         raise _SaleFailed(paid.code)
     item = StockItem.objects.get(company_id=company_id, product=lot.product)

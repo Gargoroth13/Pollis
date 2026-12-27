@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from military.models import Soldier
 from players.models import Player
 from politics.models import ServiceCredit
 from schools.models import Diploma
@@ -26,6 +27,9 @@ def audit_bots() -> Dict[str, Any]:
             findings.append({"code": "SCENARIO_DIPLOMA_WITHOUT_RECORD", "player": d.player_id, "course": d.course})
     for player_id, h in rows.items():
         for office, terms in h.served.items():
-            if not ServiceCredit.objects.filter(player_id=player_id, office=office, terms=terms, scenario=h.scenario).exists():
+            if office == "army_days":
+                if not Soldier.objects.filter(player_id=player_id, enlisted_at=h.at - terms * DAY).exists():
+                    findings.append({"code": "ARMY_SERVICE_WITHOUT_RECORD", "player": player_id})
+            elif not ServiceCredit.objects.filter(player_id=player_id, office=office, terms=terms, scenario=h.scenario).exists():
                 findings.append({"code": "SERVICE_WITHOUT_CREDIT", "player": player_id, "office": office})
     return {"ok": not findings, "findings": findings}

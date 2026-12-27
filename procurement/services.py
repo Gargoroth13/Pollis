@@ -235,9 +235,9 @@ def supply_school(actor_id: Any, target: Any) -> ActionResult:
 
 
 def holdings() -> List[Dict[str, Any]]:
-    """Estoque público, visível a todos (09 §33)."""
+    """Estoque público, visível a todos (09 §33). O inventário das milícias usa a mesma trilha e é privado: não entra."""
     out = []
-    for r in PublicStock.objects.select_related("product", "account").filter(quantity__gt=0).order_by("account_id", "product__key"):
+    for r in PublicStock.objects.select_related("product", "account").filter(quantity__gt=0).exclude(account__kind="militia_bank").order_by("account_id", "product__key"):
         level, territory = gov_of(r.account_id)
         out.append({"level": level.value, "territory": territory, "product": r.product.name, "quantity": r.quantity})
     return out

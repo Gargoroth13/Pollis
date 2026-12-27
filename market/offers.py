@@ -236,7 +236,7 @@ def deliver(seller_id: int, product, quantity: int, unit_price: int, buyer: Dict
     payer = buyer["id"] if to_government else (ledger.player_account(buyer["id"]) if to_player else companies.company_account(buyer["id"])).pk
     quality = StockItem.objects.get(company_id=seller_id, product_id=product.pk).quality
     kind, ref = reference
-    paid = _step(ledger.post_taxed_payment(payer, companies.company_account(seller_id).pk, quantity * unit_price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
+    paid = _step(ledger.post_taxed_payment(payer, companies.company_account(seller_id).pk, quantity * unit_price, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), territory=legal.tax_city(seller_id), key=key,
                                            reference_kind=kind, reference_id=ref, at=now, operation="market_sale", uses=uses, **({"category": buyer["category"]} if to_government else {})))
     common = dict(key=f"{key}:out", reference_kind=kind, reference_id=ref, at=now)
     from_shop = to_player or (to_government and Company.objects.values_list("type", flat=True).get(pk=seller_id) == CompanyType.RETAIL.value)

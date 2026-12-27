@@ -123,7 +123,7 @@ class ArmyTests(MilitaryBase):
         self.assertFalse(s.operationally_eligible(row)["eligible"])
         view = s.operationally_eligible(row, self.clk.now() + 30 * 86_400)
         self.assertTrue(view["eligible"])
-        self.assertEqual(view["unspecified"], ["min_health", "max_distance"])          # nada inventado
+        self.assertEqual(set(view["checks"]), {"service", "health", "not_hospitalized", "not_in_operation"})
 
 
 class MilitiaTests(MilitaryBase):
@@ -132,14 +132,15 @@ class MilitiaTests(MilitaryBase):
         self.leader, self.m1, self.m2, self.out = (self.person(n) for n in ("lider", "m1", "m2", "fora"))
         self.militia = s.seed_militia(self.leader.pk, "Os Livres", scenario="teste", members=[self.m1.pk]).detail["militia"]
 
-    def test_founding_is_refused_while_the_design_gives_no_cost(self):
-        self.assertEqual(self.do(self.out, "found_militia", {"name": "Nova"}).code, "PARAM_UNSPECIFIED")
-        self.assertEqual(Militia.objects.count(), 1)
-        with mock.patch.object(params, "MILITIA_FOUNDING_COST_CENTS", 1_000):              # com valor aprovado, a fundação funciona e o custo sai para o sumidouro
-            before = ledger.available_of(ledger.player_account(self.out.pk).pk)
-            self.assertTrue(self.do(self.out, "found_militia", {"name": "Nova"}).ok)
-            self.assertEqual(before - ledger.available_of(ledger.player_account(self.out.pk).pk), 1_000)
-            self.assertEqual(self.do(self.out, "found_militia", {"name": "Outra"}).code, "ALREADY_IN_A_MILITIA")
+    def test_founding_costs_money_that_leaves_the_economy(self):
+        have = ledger.available_of(ledger.player_account(self.out.pk).pk)
+        with mock.patch.object(params, "MILITIA_FOUNDING_COST_CENTS", have + 1):
+            self.assertEqual(self.do(self.out, "found_militia", {"name": "Nova"}).code, "INSUFFICIENT_FUNDS")
+        self.fund(self.out, params.MILITIA_FOUNDING_COST_CENTS)
+        before = ledger.available_of(ledger.player_account(self.out.pk).pk)
+        self.assertTrue(self.do(self.out, "found_militia", {"name": "Nova"}).ok)
+        self.assertEqual(before - ledger.available_of(ledger.player_account(self.out.pk).pk), params.MILITIA_FOUNDING_COST_CENTS)
+        self.assertEqual(self.do(self.out, "found_militia", {"name": "Outra"}).code, "ALREADY_IN_A_MILITIA")
 
     def test_joining_needs_the_leader(self):
         r = self.do(self.out, "request_militia", {"militia": self.militia})

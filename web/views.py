@@ -169,6 +169,12 @@ def bankruptcies(request, player_id):
 
 @require_GET
 @with_player
+def operation(request, player_id, pk):
+    return _detail(request, player_id, details.operation(player_id, pk))
+
+
+@require_GET
+@with_player
 def statement(request, player_id):
     return _detail(request, player_id, details.my_statement(player_id, _page_number(request)))
 

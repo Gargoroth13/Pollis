@@ -17,6 +17,8 @@ from companies.params import ProvisionalRow
 from django.db.models import F
 from skills.constants import Skill
 from players.models import Player
+from military import params as military_params
+from military.models import Soldier
 from politics import params as politics_params, rules, services as politics
 from politics.constants import Office
 from schools import learning, university
@@ -51,7 +53,7 @@ def problems(config: Any) -> List[str]:
 
 
 def establish(bot: Bot, config: Dict[str, int], scenario: str, now: int, *, always: bool = False) -> CitizenHistory | None:
-    """Dá ao Bot, uma única vez e no dia zero, a idade e a história sorteadas. `always`: quem ocupa cargo tem idade para ele."""
+    """Dá ao Bot, uma única vez e no dia zero, a idade e a história sorteadas. `always`: quem ocupa cargo ou já é militar tem idade para isso."""
     rng, law = rng_for(derive_seed(bot.seed, "citizen")), rules.rules_in_force(Office.MAYOR)
     if not always and rng.randrange(100) >= config["established_percent"]:
         return None
@@ -68,6 +70,10 @@ def establish(bot: Bot, config: Dict[str, int], scenario: str, now: int, *, alwa
     served = {}
     if bot.archetype == Archetype.POLITICIAN.value and days >= law["account_days"] + 30 * law["term_months"] and rng.randrange(100) < SERVED_PERCENT:
         served = {Office.MAYOR.value: 1}
+    service = Soldier.objects.filter(player_id=bot.player_id, ended_at__isnull=True).first()
+    if service is not None:                                                                  # quem já era militar serve desde que pôde: sem isto ninguém seria mobilizável no primeiro mês (19 §19.1.3)
+        served = {**served, "army_days": rng.randint(min(days, military_params.MIN_SERVICE_SECONDS // politics_params.DAY), days)}
+        Soldier.objects.filter(pk=service.pk).update(enlisted_at=now - served["army_days"] * politics_params.DAY)
     row = CitizenHistory.objects.create(bot=bot, scenario=scenario, account_days=days, skills=skills, course=course, served=served, at=now)
     Player.objects.filter(pk=bot.player_id).update(created_at_game=born)
     ensure_skill_rows(bot.player)
@@ -76,14 +82,16 @@ def establish(bot: Bot, config: Dict[str, int], scenario: str, now: int, *, alwa
     if course:
         university.grant_diploma(bot.player_id, course, scenario=scenario, at=now)
     for office, terms in served.items():
+        if office == "army_days":
+            continue
         res = politics.grant_service_credit(bot.player_id, Office(office), terms, scenario=scenario)
         if not res.ok:
             raise ValueError(f"mandato anterior: {res.code}")
     return row
 
 
-def populate(run, config: Dict[str, int], scenario: str, now: int, officeholders: set) -> Dict[str, int]:
+def populate(run, config: Dict[str, int], scenario: str, now: int, always: set) -> Dict[str, int]:
     """Aplica a todos os Bots do dia zero e encerra a fase escolar de quem já passou dela."""
-    made = [h for b in Bot.objects.filter(run=run).select_related("player").order_by("index") if (h := establish(b, config, scenario, now, always=b.player_id in officeholders)) is not None]
+    made = [h for b in Bot.objects.filter(run=run).select_related("player").order_by("index") if (h := establish(b, config, scenario, now, always=b.player_id in always)) is not None]
     learning.finish_phase(now)
     return {"established": len(made), "graduates": sum(1 for h in made if h.course), "eldest_days": max((h.account_days for h in made), default=0)}

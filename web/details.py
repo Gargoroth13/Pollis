@@ -34,6 +34,8 @@ from ledger.money import competence_day_of
 from market import pricing, stats
 from market.models import Offer
 from market.rollup import day_bounds
+from military import operations
+from military.models import Operation
 from players.models import Player
 from politics.models import Mandate
 from procurement import services as procurement
@@ -42,8 +44,8 @@ from schools.models import School
 
 from core import charts
 from .fields import party_name, player_name, reais
-from .explain import explained, money as show_money
-from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, NATURES, OFFICES, STATUS
+from .explain import explained, money as show_money, number
+from .texts import CARGOS, COMPANY_TYPES, CONTRACT_TYPES, NATURES, OFFICES, OPERATION_KINDS, OPERATION_STATUS, STATUS
 
 PAGE, DAYS = 50, 30
 Page = Dict[str, Any]
@@ -349,6 +351,31 @@ def player(pk: int) -> Optional[Page]:
         "Empresas": [{"empresa": c.name, "tipo": COMPANY_TYPES.get(c.type, c.type), "estrelas": c.stars} for c in owned]}, "charts": [], "links": [company_link(c.pk) for c in owned]}
 
 
+def operation(p: int, pk: int) -> Optional[Page]:
+    """A ação dia a dia, com a conta de cada confronto (19.44; 20)."""
+    op = Operation.objects.select_related("militia", "city", "retention").filter(pk=pk).first()
+    if op is None:
+        return None
+    v = operations.view(op)
+    violent = v["kind"] == "violent"
+    rows = []
+    for h in v["history"]:
+        d = h["detail"]
+        row = {"dia": h["day"], "milícia": h["militia"], "Exército": h["army"], ("Controle" if violent else "Supressão"): f"{number(h['before'])} → {number(h['after'])}"}
+        if violent:
+            row.update({"poder da milícia": explained(d["militia_power"]), "poder do Exército": explained(d["army_power"]), "vantagem da milícia": number(h["advantage"]), "sorte": number(d["luck"]),
+                        **{f"feridos ({label})": f"{w['wounded']}, {w['treated']} tratados com kit, {w['hospitalized']} internados por {w['hours']} h" for side, label in (("militia", "milícia"), ("army", "Exército")) if (w := d["wounded"].get(side))}})
+        rows.append(row)
+    goal = f"{number(v['target'])} pontos de Controle em {v['days']} dias" if violent else f"levar a Supressão a 0 em {v['days']} dias"
+    return {"title": f"Ação #{op.pk}: {v['militia']} em {v['city']}", "subtitle": f"{OPERATION_KINDS[v['kind']]}, {OPERATION_STATUS[v['status']]}", "blocks": {
+        "Resumo": {"alvo": "a Sede do Governo" if v["seat"] else v["city"], "objetivo": goal, "declarada em": describe(v["declared_at"]), "terminou em": describe(v["ended_at"]) if v["ended_at"] else "em curso",
+                   "arrecadação de 30 dias da cidade": reais(v["revenue_cents"]), "imposto retido durante a ação": reais(v["retained_cents"]),
+                   "comprometidos": f"{v['committed']['militia']} da milícia, {v['committed']['army']} do Exército", "presentes agora": f"{v['present']['militia']} da milícia, {v['present']['army']} do Exército"},
+        "Dia a dia": rows or "O primeiro resultado sai na virada do dia"},
+        "charts": [charts.chart("Controle" if violent else "Supressão", charts.bars, [(str(h["day"]), float(h["after"])) for h in v["history"]], number)] if len(v["history"]) > 1 else [],
+        "links": [_link("Militar", "section", "militar"), _link(f"Município de {v['city']}", "government", "municipality", op.city_id)]}
+
+
 def search(text: str) -> Page:
     text = text.strip()[:80]
     found: List[Tuple[str, List[Dict[str, str]]]] = []
@@ -374,6 +401,8 @@ def section_links(p: int, slug: str) -> List[Dict[str, str]]:
     if slug in ("governo", "politica"):
         return [_link("União", "government", "union", 0)] + [_link(f"Estado de {s.name}", "government", "state", s.pk) for s in State.objects.order_by("name")[:20]] \
             + [_link(f"Município de {c.name}", "government", "municipality", c.pk) for c in City.objects.order_by("name")[:40]]
+    if slug == "militar":
+        return [_link(f"Ação #{o.pk}: {o.militia.name} em {o.city.name}", "operation", o.pk) for o in Operation.objects.select_related("militia", "city").order_by("-pk")[:20]]
     if slug == "contratos":
         mine = [c.pk for c in my_companies(p)]
         rows = Contract.objects.filter(Q(party_a_kind="player", party_a_id=p) | Q(party_b_kind="player", party_b_id=p) | Q(party_a_kind="company", party_a_id__in=mine) | Q(party_b_kind="company", party_b_id__in=mine))
