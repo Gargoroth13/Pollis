@@ -907,7 +907,7 @@ def _issue_bond(v):
     out = []
     for term, share in ((budget_params.BOND_MIN_TERM_DAYS, 60), (30, 40), (budget_params.bond_max_term(), 80)):
         rate = (budget_params.bond_max_rate(term) * share / 100).quantize(Decimal("0.0001"))
-        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(room * share / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
+        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(Decimal(room * share) / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
     return out
 
 
