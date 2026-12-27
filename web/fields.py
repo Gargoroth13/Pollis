@@ -37,6 +37,7 @@ from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
+from politics import provisional
 from procurement.params import BUYS
 from schools import expansion, staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
@@ -430,6 +431,10 @@ def _bonds(p):
     return [(b["bond"], f"{b['government']['level']} · {reais(b['principal_cents'])} → {reais(b['total_due_cents'])} em {b['term_days']} dias") for b in bonds.offers()]
 
 
+def _provisional_candidates(p):
+    return [(pk, player_name(pk)) for pk in provisional.view().get("electable", ())]
+
+
 def _food_offers(p):
     rows = Offer.objects.filter(status="open", company__type="retail", product__food__nutrition_amount__gt=0).select_related("product", "company").order_by("unit_price_cents", "pk")[:MAX_OPTIONS]
     return [(o.pk, f"{o.company.name} · {o.product.name} · {reais(o.unit_price_cents)} · {o.remaining} un.") for o in rows]
@@ -564,6 +569,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "sanction_proposal": (C("proposal", "Proposta", _proposals("sanction")),),
     "veto_proposal": (C("proposal", "Proposta", _proposals("sanction")), Field("justification", "Justificativa", "text", required=False)),
     "adopt_suggestion": (C("suggestion", "Sugestão", _suggestions),), "dismiss_suggestion": (C("suggestion", "Sugestão", _suggestions),),
+    "choose_provisional_president": (C("deputy", "Deputado", _provisional_candidates),),
     "set_hospital_policy": (C("city", "Cidade", _cities), Field("copay_percent", "Parte do paciente (%)", help="De 0 a 50% do custo da comida; ele paga só o que tiver"),
                             Field("reserve_days", "Dias de reserva desejados", help="A página do Governo mostra quantos dias o estoque cobre")),
     "buy_hospital_food": (C("city", "Cidade", _cities), C("offer", "Oferta", _food_offers), Field("quantity", "Quantidade")),

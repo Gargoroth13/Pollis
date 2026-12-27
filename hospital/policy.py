@@ -150,7 +150,7 @@ def purchase_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> O
         return refuse("INVALID_PARAMS", expected=sorted(BUY_KEYS))
     if not City.objects.filter(pk=target["city"]).exists():
         return refuse("CITY_NOT_FOUND", city=target["city"])
-    refusal = authority_refusal(actor_id, Level.MUNICIPALITY, target["city"])
+    refusal = authority_refusal(actor_id, Level.MUNICIPALITY, target["city"], essential=True)
     if refusal is not None:
         return refusal
     offer = Offer.objects.select_related("product__food").filter(pk=target["offer"], status="open", company__type="retail").first()

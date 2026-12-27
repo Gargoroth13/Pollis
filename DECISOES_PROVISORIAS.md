@@ -141,3 +141,28 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 ### PV-27 · Ampliação da escola — PROVISÓRIA
 - **Origem:** mandato 4.9. **Escolha do Dev:** média de 7 dias de pelo menos 60% da qualidade que a estrela atual permite; obra de 100, 200, 400 e 800 trabalhos, por Construtora de 1★ a 4★; pública paga até o preço-teto das obras, particular paga o que quiser. Só o Dono abre a da particular. Concluir uma obra pública de escola abre uma escola pública nova no bairro.
 - **Onde muda:** `schools/params.py` → `QUALITY_SHARE`; `companies/params.py` → `school_expansion_*`.
+
+## H. Política
+
+### PV-28 · O que é essencial para o administrador provisório — PROVISÓRIA
+- **Regra do GD:** mandato 5.2: Governador responde pelo Município vago, Presidente pelo Estado; último orçamento continua; poderes limitados.
+- **Escolha do Dev:** essencial é comprar comida para o hospital, levar material às escolas e assinar compra pública de alimento ou material escolar. Fica de fora: obra, ampliação, orçamento novo, preço, política, repasse, título. Município vago em Estado também vago: o Presidente.
+- **Onde muda:** quem chama `authority_refusal(..., essential=True)`; `politics/provisional.py`.
+
+### PV-29 · Presidência provisória — PROVISÓRIA
+- **Regra do GD:** mandato 5.3 e 5.4. **Escolha do Dev:** cada Deputado vota uma vez; decide a maioria absoluta dos que estão no cargo ou, passado 1 dia, o mais votado; empate ou silêncio vão a sorteio com semente registrada. O escolhido continua Deputado, não ganha salário de Presidente nem experiência, e tem só poderes essenciais. A eleição extraordinária corre ao mesmo tempo.
+- **Alternativa:** dar a ele também a sanção de leis (hoje ninguém sanciona até haver Presidente).
+
+### PV-30 · Perda do cargo por inatividade — PROVISÓRIA (prazo e avisos dados pelo GD)
+- **Regra do GD:** mandato 5.5: 7 dias, avisos no 3º e no 5º, quem joga e não deve nada permanece.
+- **Escolha do Dev:** conta como ato o que mudou alguma coisa no governo; a mesma decisão repetida em 7 dias conta uma vez. Obrigações: Prefeito confirma o orçamento até 7 dias depois do início do ciclo; Deputado vota as propostas em votação; Presidente sanciona ou veta. Governador não tem obrigação com prazo.
+- **Onde muda:** `politics/activity.py`, `politics/params.py`.
+
+### PV-31 · Ganho diário de skill por cargo — PROVISÓRIA
+- **Origem:** P-05 (D-13a); mandato 5.6; `design/06a`. **Escolha do Dev:** Inteligência e Carisma, por dia: Presidente 3,0; Governador 2,0; Prefeito 1,5; Deputado 1,0. Não depende de QoL, escola nem número de atos.
+- **Onde muda:** `politics/params.py` → `DAILY_SKILL_GAIN`.
+
+### PV-32 · Cidadãos anteriores ao dia zero — PROVISÓRIA
+- **Origem:** P-16; mandato 5.1. **Escolha do Dev:** 60% dos Bots do dia zero já viviam no país, com contas de 1 a 360 dias (quem ocupa cargo tem sempre a idade exigida). Skills: de 1 a 5 pontos por dia de fase escolar e de 0 a 2 depois. 30% dos adultos têm um diploma; 10% dos políticos com idade para isso já foram Prefeitos. Não ganham dinheiro, imóvel, empresa nem especialização. Quem entra depois da partida é jogador novo.
+- **Auditoria:** registro único em `CitizenHistory`; `bots/audit.py` acusa idade, diploma ou mandato sem registro.
+- **Onde muda:** `bots/citizens.py`; por ensaio, `established_percent` e `max_account_days`.

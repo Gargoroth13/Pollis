@@ -24,7 +24,7 @@ from ledger.money import competence_day_of
 from players.services import ActionResult
 
 from . import fiscal, params, periods
-from .authority import authority_refusal
+from .authority import authority_refusal, holder_of
 from .constants import FLOOR_AREAS, MUNICIPAL_AREAS, Area, DecisionKind, Level, PlanStatus
 from .govs import account_of, is_int, refuse
 from .models import BudgetPlan, BudgetPlanLine, GovernmentDecision
@@ -202,9 +202,23 @@ def plan_view(city_id: int, period: Optional[int] = None, at: Optional[int] = No
             "confirmed_at": plan.confirmed_at, "confirmed_by": plan.confirmed_by_id}
 
 
+def last_plan_in_force(city_id: int, at: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """As linhas do último plano confirmado, contra o que foi gasto no ciclo de AGORA."""
+    now = game_clock.now() if at is None else at
+    period = periods.period_of(competence_day_of(now))
+    last = BudgetPlan.objects.filter(city_id=city_id, period__lt=period, status=PlanStatus.CONFIRMED.value).order_by("-period").values_list("period", flat=True).first()
+    if last is None:
+        return None
+    old, (first, end) = plan_view(city_id, last, at), periods.bounds_of(period)
+    spent = fiscal.flows(account_of(Level.MUNICIPALITY, city_id).pk, first, min(end, competence_day_of(now))).expense_by_category
+    return {**old, "carried_to": period, "headroom_by_area": {a: v - spent.get(a, 0) for a, v in old["lines"].items()}}
+
+
 def area_headroom(city_id: int, area: Area, at: Optional[int] = None) -> Optional[int]:
     """Dotação restante da área no período atual (linha do plano CONFIRMADO − gasto categorizado). None = sem plano confirmado (≠ 0)."""
     view = plan_view(city_id, None, at)
+    if (view is None or view["status"] != PlanStatus.CONFIRMED.value) and holder_of(Level.MUNICIPALITY, city_id) is None:
+        view = last_plan_in_force(city_id, at)                                                  # cargo vago: o último orçamento segue valendo (mandato de 2026-12-27, 5.2)
     if view is None or view["status"] != PlanStatus.CONFIRMED.value:
         return None
     return view["headroom_by_area"].get(area.value, 0)

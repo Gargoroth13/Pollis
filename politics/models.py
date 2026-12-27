@@ -50,6 +50,7 @@ class Mandate(models.Model):
     consecutive = models.PositiveIntegerField()                # nº deste mandato na série consecutiva do jogador no cargo e território
     credited = models.BooleanField(default=False)
     election = models.ForeignKey("Election", null=True, blank=True, on_delete=models.PROTECT, related_name="mandates")
+    last_played_at = models.BigIntegerField(null=True, blank=True)        # última ação de jogo (de qualquer tipo) desde a posse; precisão de uma hora (06.27)
     detail = models.JSONField(default=dict, blank=True)
 
     class Meta:
@@ -61,6 +62,70 @@ class Mandate(models.Model):
             models.CheckConstraint(condition=Q(term_ends_at__gt=models.F("started_at")), name="mandate_term_positive"),
         ]
         indexes = [models.Index(fields=["office", "territory", "ended_at"], name="mandate_office_open")]
+
+
+class PoliticalAct(_Immutable):
+    """Um ato relevante do cargo (06.27; `activity`). `fingerprint`: a decisão tomada; repetida na janela, não vira outro ato."""
+
+    mandate = models.ForeignKey(Mandate, on_delete=models.PROTECT, related_name="acts")
+    action = models.CharField(max_length=40)
+    fingerprint = models.CharField(max_length=40)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["mandate", "fingerprint", "at"], name="politicalact_by_decision"), models.Index(fields=["mandate", "at"], name="politicalact_by_time")]
+
+
+class MandateWarning(_Immutable):
+    """Aviso de inatividade ao titular (3º e 5º dia sem ato relevante)."""
+
+    mandate = models.ForeignKey(Mandate, on_delete=models.PROTECT, related_name="warnings")
+    days = models.PositiveSmallIntegerField()
+    neglected = models.JSONField(default=list, blank=True)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+
+
+class MandateSkillGain(_Immutable):
+    """O ganho diário de Inteligência e Carisma de quem governa (06.13): um por jogador e dia."""
+
+    mandate = models.ForeignKey(Mandate, on_delete=models.PROTECT, related_name="skill_gains")
+    player = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    competence_day = models.IntegerField()
+    points = models.DecimalField(max_digits=6, decimal_places=2)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["player", "competence_day"], name="mandateskillgain_once_a_day")]
+
+
+class ProvisionalPresidency(models.Model):
+    """Presidência vaga sem sucessor: a escolha da Câmara e o Deputado que responde pelo essencial até um Presidente tomar posse (`provisional`)."""
+
+    player = models.ForeignKey("players.Player", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    opened_at = models.BigIntegerField()
+    chosen_at = models.BigIntegerField(null=True, blank=True)
+    ended_at = models.BigIntegerField(null=True, blank=True)
+    how = models.CharField(max_length=80, blank=True, default="")          # majority | most_votes | draw:<semente>
+    votes_cast = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
+class ProvisionalVote(_Immutable):
+    presidency = models.ForeignKey(ProvisionalPresidency, on_delete=models.PROTECT, related_name="votes")
+    deputy = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    choice = models.ForeignKey("players.Player", on_delete=models.PROTECT, related_name="+")
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [models.UniqueConstraint(fields=["presidency", "deputy"], name="provisionalvote_once")]
 
 
 class SubstituteNomination(_Immutable):

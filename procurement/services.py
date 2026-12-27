@@ -205,7 +205,7 @@ def supply_school_refusal(actor_id: Any, target: Any, now: Optional[int] = None)
     if school is None:
         return refuse("SCHOOL_NOT_FOUND", school=target["school"])
     city = school.neighborhood.city_id
-    refusal = authority_refusal(actor_id, Level.MUNICIPALITY, city)
+    refusal = authority_refusal(actor_id, Level.MUNICIPALITY, city, essential=True)
     if refusal is not None and staff.director_of(school.pk) != actor_id:
         return refusal
     have = stock_of(account_of(Level.MUNICIPALITY, city).pk, MATERIALS_PRODUCT)
