@@ -77,7 +77,7 @@ class AuditTests(CompanyTestCase):
                      "retail.sales_capacity_per_work", "retail.automatic_sales_per_star", "support.administrator_capacity_per_work", "support.economist_capacity_per_work", "support.owner_diploma_capacity", "construction.architect_projects", "production.owner_pay_reactivation_seconds", "retail.sales_specialization_key"}
         expected |= {f"upgrade_cost_rate.{n}" for n in params.UPGRADE_COST_RATE}
         expected |= {f"construction.{k}" for k in params.CONSTRUCTION_PROJECTS}
-        expected |= {"construction.consumes_materials", "construction.materials_per_work"}
+        expected |= {"construction.consumes_materials"} | {f"construction.materials.{k}" for k in params.CONSTRUCTION_MATERIALS_PER_10_WORKS}
         expected |= {"administration.capacity_per_star", "finance.insolvency_after_seconds", "finance.recovery_after_seconds",
                      "finance.bankruptcy_after_seconds", "finance.profit_payroll_reserve_days",
                      "finance.hiring_payroll_days"}

@@ -133,12 +133,17 @@ CONSTRUCTION_PROJECTS = {p.key: p for p in (
     *(ConstructionProject(f"school_expansion_{n}", f"Ampliação de escola para {n}★", max(1, n - 1), 100 * 2 ** (n - 2)) for n in range(2, 6)),
 )}
 
-# Materiais da obra (G5, GD 2026-10-29): o consumo é CONFIGURÁVEL nesta etapa; o custo real e a integração com preços ficam para a P1.05b. O design não define
-# quantidades (02 §10, `GAP_FINISHINGS_UNDEFINED`), então a tabela nasce VAZIA e o consumo DESLIGADO: nenhum número é inventado. Com o consumo ligado, cada Trabalhar
-# que faz a obra andar retira do estoque da Construtora as unidades configuradas do projeto (`{produto: unidades por Trabalhar}`), pela trilha imutável de estoque
-# (`INPUT_CONSUMPTION`); sem estoque a obra para (`CONSTRUCTION_NO_MATERIALS`) antes de gastar Energia. Projeto sem linha na tabela não consome.
-CONSTRUCTION_CONSUMES_MATERIALS = False
-CONSTRUCTION_MATERIALS_PER_WORK: Dict[str, Dict[str, int]] = {}
+# Materiais da obra (D-04; design/10b, aprovado provisoriamente pelo GD em 2026-12-27). A obra guarda ao começar a conta de materiais (`ConstructionJob.materials`: unidades por 10 Trabalhos ×
+# trabalhos ÷ 10) e retira do estoque da Construtora, a cada Trabalho, a parte proporcional ao progresso: o total retirado é sempre ⌈total × progresso⌉, então a soma fecha exata. Faltando material, a
+# obra avança só até onde o estoque cobre e depois para (`CONSTRUCTION_NO_MATERIALS`) antes de gastar Energia. Sem ciclo: Cimento e Madeira saem de empresas de 1★, o Aço (2★) só entra em prédio que a
+# Indústria 2★ não exige, e Materiais de Construção (3★) só nos de luxo e comerciais 4 e 5 (`simulations/materials.py` confere contra o catálogo em vigor).
+CONSTRUCTION_CONSUMES_MATERIALS = True
+_BASE, _STRUCTURAL, _FINISHED = {"cement": 1, "wood": 1}, {"cement": 1, "steel": 1, "wood": 1}, {"construction_materials": 1}
+CONSTRUCTION_MATERIALS_PER_10_WORKS: Dict[str, Dict[str, int]] = {
+    "low_density_simple": _BASE, "commercial_1": _BASE, "public_office": _BASE, "public_school": _BASE, "commercial_2": _BASE, "industrial": _BASE, "school_expansion_2": _BASE,
+    "high_density_simple": _STRUCTURAL, "public_hospital": _STRUCTURAL, "commercial_3": _STRUCTURAL, "school_expansion_3": _STRUCTURAL,
+    "low_density_luxury": _FINISHED, "high_density_luxury": _FINISHED, "commercial_4": _FINISHED, "commercial_5": _FINISHED, "school_expansion_4": _FINISHED, "school_expansion_5": _FINISHED,
+}
 
 
 # --- capacidade administrativa e situação financeira (design/25; GD 2026-11-27) `[PROV]` ---------------------------------------
@@ -209,10 +214,9 @@ def provisional_table() -> List[ProvisionalRow]:
                                    "GD 2026-11-27: estrela da Construtora ≥ max(1, nível − 1); G5 (GD 2026-10-29): trabalhos 50·2^(n-1); industrial 2★/200" if gd else
                                    "estrela mínima: 10 §6 (inicial para Bot Test); trabalhos para concluir: [PROV] (02 §12)", "GD 2026-10-29; 10a §11" if gd else SOURCE,
                                    status="GD" if gd else "PROV"))
-    rows.append(ProvisionalRow("companies", "construction.consumes_materials", str(CONSTRUCTION_CONSUMES_MATERIALS),
-                               "consumo de materiais da obra: configurável (G5); custo real e preços: P1.05b", "GD 2026-10-29", status="GD"))
-    rows.append(ProvisionalRow("companies", "construction.materials_per_work", repr(CONSTRUCTION_MATERIALS_PER_WORK),
-                               "unidades por Trabalhar e projeto: o design não define quantidades (02 §10); tabela vazia até o GD/balanceamento", "02 §10", status="PROV"))
+    rows.append(ProvisionalRow("companies", "construction.consumes_materials", str(CONSTRUCTION_CONSUMES_MATERIALS), "obra consome materiais, na proporção do progresso", "GD 2026-12-27", status="GD"))
+    for key, bill in CONSTRUCTION_MATERIALS_PER_10_WORKS.items():
+        rows.append(ProvisionalRow("companies", f"construction.materials.{key}", ",".join(f"{m}:{q}" for m, q in bill.items()), "unidades por 10 trabalhos da obra", "design/10b; GD 2026-12-27 [PROV]"))
     for name, value, rule in (
             ("administration.capacity_per_star", ",".join(f"{n}:{v}" for n, v in ADMIN_CAPACITY_PER_STAR.items()),
              "capacidade administrativa C; eficiência min(1, √(C/N)) (25 §25.1)"),

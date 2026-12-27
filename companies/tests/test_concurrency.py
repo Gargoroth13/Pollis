@@ -325,6 +325,9 @@ class JobsConcurrencyTests(TransactionTestCase):
             self.assertTrue(jobs.approve_application(self.boss2.pk, self.applied(w, position)).ok)
             ensure_skill_rows(w)
             PlayerSkill.objects.filter(player=w, skill="physical").update(level=100)
+        dry = mock.patch("companies.params.CONSTRUCTION_CONSUMES_MATERIALS", False)               # os materiais têm os testes deles
+        dry.start()
+        self.addCleanup(dry.stop)
         self.assertTrue(construction.start_construction(self.boss2.pk, build, "low_density_simple").ok)
         for _ in range(7):
             out = run_together(lambda: self._work(self.w1), lambda: self._work(self.w2), lambda: self._work(self.w3),

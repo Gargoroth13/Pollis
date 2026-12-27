@@ -29,11 +29,16 @@ class CompanyTestCase(LedgerHelpers, PlayerTestCase):
         super().setUpTestData()
         sync_catalog()                  # produtos e receitas do 22 (a produção consulta o catálogo)
 
+    construction_materials = False      # idem para os materiais das obras (10b)
     price_limits = False                # os limites de preço (P-03) têm os testes deles; os demais usam preços pequenos para a conta ser legível
 
     def setUp(self):
         super().setUp()
         self.ledger_setup()
+        if not self.construction_materials:
+            dry = mock.patch("companies.params.CONSTRUCTION_CONSUMES_MATERIALS", False)
+            dry.start()
+            self.addCleanup(dry.stop)
         if not self.price_limits:
             free = mock.patch("market.pricing.price_refusal", return_value=None)
             free.start()

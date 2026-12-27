@@ -1,117 +1,116 @@
-"""Materiais da obra (G5, GD 2026-10-29): consumo CONFIGURÁVEL; tabela vazia e consumo desligado por padrão; trilha de estoque; bloqueio antes de gastar Energia."""
+"""Materiais da obra (D-04, design/10b; GD 2026-12-27): na proporção do progresso, com soma exata, sem ciclo e com trilha de estoque."""
 from decimal import Decimal
 from unittest import mock
 
-from companies import construction, params, stock
+from companies import construction, params, stock, trade
+from companies.audit import audit_companies
 from companies.constants import StockOperation
-from companies.models import ConstructionWork, StockItem, StockMovement, WorkWage
+from companies.models import ConstructionJob, ConstructionWork, StockItem, StockMovement, WorkWage
+from players import registry
 
 from .test_construction import ConstructionBase
 
 D = Decimal
-TABLE = {"low_density_simple": {"cement": 2, "wood": 1}}
 
 
 class MaterialsTests(ConstructionBase):
-    def configure(self, consumes=True, table=None):
-        for target, value in (("CONSTRUCTION_CONSUMES_MATERIALS", consumes), ("CONSTRUCTION_MATERIALS_PER_WORK", TABLE if table is None else table)):
-            patcher = mock.patch.object(params, target, value)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+    construction_materials = True
+    _given = 0
 
-    def give(self, product, quantity, n=[0]):
-        n[0] += 1
-        res = stock.credit_stock(self.build, product, quantity, origin="test", key=f"mat{n[0]}", reference_kind="test", reference_id=str(n[0]))
-        self.assertTrue(res.ok, res)
+    def give(self, **products):
+        for product, quantity in products.items():
+            type(self)._given += 1
+            res = stock.credit_stock(self.build, product, quantity, origin="test", key=f"mat{self._given}", reference_kind="test", reference_id=str(self._given))
+            self.assertTrue(res.ok, res)
 
     def have(self, product):
-        item = StockItem.objects.filter(company_id=self.build, product__key=product).first()
-        return 0 if item is None else item.quantity
+        return StockItem.objects.filter(company_id=self.build, product__key=product).values_list("quantity", flat=True).first() or 0
 
-    def test_by_default_nothing_is_consumed_and_the_table_is_empty_no_number_invented(self):
-        self.assertEqual((params.CONSTRUCTION_CONSUMES_MATERIALS, params.CONSTRUCTION_MATERIALS_PER_WORK), (False, {}))
+    def used(self, product):
+        return -sum(StockMovement.objects.filter(reference_kind="construction_work", product__key=product).values_list("delta", flat=True))
+
+    def finish(self, limit=400):
+        for _ in range(limit):
+            self.set_state(self.mason, energy=D(100), nutrition=D(100), health=D(100), burnout=D(0))
+            self.assertTrue((res := self.builder_work()).ok, res)
+            if ConstructionJob.objects.latest("pk").status == "completed":
+                return
+        self.fail("a obra não terminou")
+
+    def test_the_bill_is_one_unit_per_ten_works_and_is_frozen_when_the_work_starts(self):
+        self.assertEqual(construction.bill_of("low_density_simple"), {"cement": 5, "wood": 5})
+        self.assertEqual(construction.bill_of("commercial_5"), {"construction_materials": 80})
+        self.assertEqual(set(params.CONSTRUCTION_MATERIALS_PER_10_WORKS), set(params.CONSTRUCTION_PROJECTS))             # nenhuma obra esquecida
         self.start()
-        self.assertTrue(self.builder_work().ok)
-        self.assertEqual(StockMovement.objects.filter(reference_kind="construction_work").count(), 0)
+        with mock.patch.object(params, "CONSTRUCTION_MATERIALS_PER_10_WORKS", {}):
+            self.assertEqual(construction.active_job(self.build).materials, {"cement": 5, "wood": 5})
 
     def test_without_stock_the_work_is_blocked_before_spending_energy_and_pays_nothing(self):
-        self.configure()
         self.start()
         self.set_state(self.mason, energy=D(100))
+        self.assertIn("CONSTRUCTION_NO_MATERIALS", registry.check_action(self.mason.pk, "work", None).blocked_by)
+        self.give(cement=2)                                                                                             # falta a madeira
         res = self.builder_work()
         self.assertEqual((res.ok, res.code), (False, "CONSTRUCTION_NO_MATERIALS"))
-        self.assertEqual(WorkWage.objects.filter(player=self.mason).count(), 0)
-        self.assertEqual(ConstructionWork.objects.count(), 0)
+        self.assertEqual((WorkWage.objects.filter(player=self.mason).count(), ConstructionWork.objects.count(), self.have("cement")), (0, 0, 2))
         self.assertEqual(self.state(self.mason).energy, D(100))
 
-    def test_partial_stock_still_blocks_and_nothing_is_consumed(self):
-        self.configure()
-        self.give("cement", 2)                                         # falta a madeira
-        self.start()
-        self.assertEqual(self.builder_work().code, "CONSTRUCTION_NO_MATERIALS")
-        self.assertEqual(self.have("cement"), 2)
+    def test_the_whole_work_takes_exactly_its_bill_whatever_the_pace(self):
+        for pace in (1, D("0.37"), D("7.3")):
+            with self.subTest(pace=pace), mock.patch.object(construction, "progress_per_work", self._pace(pace)):
+                before = self.used("cement"), self.used("wood")
+                self.give(cement=7, wood=5)
+                self.start()
+                self.finish()
+                self.assertEqual((self.used("cement") - before[0], self.used("wood") - before[1]), (5, 5))
+                self.assertEqual(self.codes(), set())
+        self.assertEqual((self.have("cement"), self.have("wood")), (6, 0))                                                # o que sobra continua na empresa
 
-    def test_each_work_consumes_the_configured_units_through_the_immutable_stock_trail(self):
-        self.configure()
-        self.give("cement", 5)
-        self.give("wood", 3)
-        self.start()
-        res = self.builder_work()
-        self.assertTrue(res.ok, res)
-        self.assertEqual((self.have("cement"), self.have("wood")), (3, 2))
-        moves = StockMovement.objects.filter(reference_kind="construction_work").order_by("product__key")
-        self.assertEqual([(m.product.key, m.delta, m.operation, m.destination) for m in moves],
-                         [("cement", -2, StockOperation.INPUT_CONSUMPTION.value, "construction"), ("wood", -1, StockOperation.INPUT_CONSUMPTION.value, "construction")])
-        self.assertEqual(ConstructionWork.objects.get().explained["materials_consumed"], {"cement": 2, "wood": 1})
-        self.assertEqual(self.codes(), set())                          # a auditoria confere trabalho × movimentos de estoque
+    @staticmethod
+    def _pace(pace):
+        from core.breakdown import Calc
+        return lambda *a, **k: Calc("progress_base_per_work", D(2) * pace).result()
 
-    def test_the_stock_runs_out_and_the_construction_stops_exactly_there(self):
-        self.configure()
-        self.give("cement", 4)
-        self.give("wood", 2)
+    def test_the_work_goes_only_as_far_as_the_stock_covers_and_resumes_after_restocking(self):
+        self.give(cement=1, wood=9)
         self.start()
-        self.assertTrue(self.builder_work().ok)
-        self.assertTrue(self.builder_work().ok)
-        self.assertEqual(self.builder_work().code, "CONSTRUCTION_NO_MATERIALS")
-        self.assertEqual((self.have("cement"), self.have("wood")), (0, 0))
-        self.assertEqual(ConstructionWork.objects.count(), 2)
+        with mock.patch.object(construction, "progress_per_work", self._pace(D(8))):                                    # 16 pontos por trabalho; 1 de cimento cobre 20
+            first, second = self.builder_work(), self.builder_work()
+            self.assertEqual(first.detail["hooks"][construction.ACTION_HOOK]["progress"], D(16))
+            self.assertEqual((second.detail["hooks"][construction.ACTION_HOOK]["progress"], second.detail["hooks"][construction.ACTION_HOOK]["limited_by"]), (D(20), ["CONSTRUCTION_NO_MATERIALS"]))
+            self.assertEqual(self.builder_work().code, "CONSTRUCTION_NO_MATERIALS")
+            self.assertEqual(construction.status_of(self.build)["active"]["materials"]["cement"], {"total": 5, "used": 1, "stock": 0, "missing": 4})
+            self.give(cement=4)
+            self.assertEqual(self.builder_work().detail["hooks"][construction.ACTION_HOOK]["progress"], D(36))
+        self.assertEqual((self.used("cement"), self.used("wood")), (2, 2))
+        self.assertEqual({m.operation for m in StockMovement.objects.filter(reference_kind="construction_work")}, {StockOperation.INPUT_CONSUMPTION.value})
+
+    def test_a_cancelled_work_does_not_give_materials_back(self):
+        self.give(cement=5, wood=5)
+        self.start()
+        self.builder_work()
+        construction.cancel_job(construction.active_job(self.build).pk)
+        self.assertEqual((self.have("cement"), self.have("wood")), (4, 4))
         self.assertEqual(self.codes(), set())
 
-    def test_a_project_without_a_table_line_consumes_nothing_even_with_the_switch_on(self):
-        self.configure(table={"high_density_simple": {"cement": 9}})
-        self.start()
-        self.assertTrue(self.builder_work().ok)
-        self.assertEqual(StockMovement.objects.filter(reference_kind="construction_work").count(), 0)
-
-    def test_the_check_action_shows_the_block(self):
-        from players import registry
-        self.configure()
-        self.start()
-        self.assertIn("CONSTRUCTION_NO_MATERIALS", registry.check_action(self.mason.pk, "work", None).blocked_by)
-
-    def test_the_construction_company_may_buy_only_the_configured_materials(self):
-        from companies import trade
-        self.assertEqual(trade.purchase_refusal(self.build, "cement").code, "NO_VALID_USE")           # padrão: consumo desligado
-        self.configure()
+    def test_the_company_buys_only_what_its_stars_can_use(self):
         self.assertIsNone(trade.purchase_refusal(self.build, "cement"))
-        self.assertEqual(trade.purchase_refusal(self.build, "steel").code, "NO_VALID_USE")           # fora da tabela
+        self.assertEqual(trade.purchase_refusal(self.build, "construction_materials").code, "NO_VALID_USE")
+        self.assertEqual(trade.purchase_refusal(self.build, "wheat").code, "NO_VALID_USE")
 
     def test_the_audit_flags_tampered_materials(self):
         from django.db import connection
-        self.configure()
-        self.give("cement", 5)
-        self.give("wood", 3)
+        self.give(cement=5, wood=5)
         self.start()
         self.builder_work()
         self.assertEqual(self.codes(), set())
-        with connection.cursor() as cur:                              # adulteração direta no banco: o trabalho diz 1 de madeira, o estoque diz 2
-            cur.execute("UPDATE companies_stockmovement SET delta = -2 WHERE reference_kind = %s AND delta = -1", ["construction_work"])
-        report = {f["code"] for f in __import__("companies.audit", fromlist=["x"]).audit_companies().findings}
-        self.assertIn("CONSTRUCTION_MATERIALS_MISMATCH", report)
+        with connection.cursor() as cur:
+            cur.execute("UPDATE companies_stockmovement SET delta = -2 WHERE reference_kind = %s", ["construction_work"])
+        self.assertLessEqual({"CONSTRUCTION_MATERIALS_MISMATCH", "CONSTRUCTION_MATERIALS_TOTAL"}, {f["code"] for f in audit_companies().findings})
         self.audit_companies_at_end = False
 
-    def test_the_provisional_table_lists_the_switch_and_the_empty_table(self):
-        rows = {r.parameter: r for r in params.provisional_table()}
-        self.assertEqual(rows["construction.consumes_materials"].value, "False")
-        self.assertEqual(rows["construction.materials_per_work"].value, "{}")
-        self.assertEqual(rows["construction.commercial_3"].status, "GD")
+    def test_turned_off_nothing_is_consumed(self):
+        with mock.patch.object(params, "CONSTRUCTION_CONSUMES_MATERIALS", False):
+            self.start()
+        self.assertTrue(self.builder_work().ok)
+        self.assertEqual(self.used("cement"), 0)

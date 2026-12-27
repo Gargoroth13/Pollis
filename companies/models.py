@@ -221,6 +221,7 @@ class ConstructionJob(models.Model):
     started_at = models.BigIntegerField()
     completed_at = models.BigIntegerField(null=True, blank=True)
     actor = models.BigIntegerField()
+    materials = models.JSONField(default=dict, blank=True)         # {produto: unidades} da obra inteira, congelado ao começar (10b); vazio = não consome
 
     class Meta:
         ordering = ["id"]

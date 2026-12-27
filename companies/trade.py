@@ -11,7 +11,7 @@ A venda entre empresas depende do comprador ter uso válido: `purchase_refusal(c
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, FrozenSet, Optional
 
 from catalog import services as catalog
 from catalog.constants import Channel
@@ -27,6 +27,13 @@ SCHOOL_PRODUCT = "school_supplies"          # o mesmo de `schools.constants.MATE
 
 def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
+
+
+def construction_materials(company: Company) -> FrozenSet[str]:
+    """O que a Construtora pode comprar (10b): os materiais das obras que a estrela dela permite e os da obra em andamento."""
+    from . import construction
+    job = construction.active_job(company.pk)
+    return frozenset(k for p in params.CONSTRUCTION_PROJECTS.values() if p.min_stars <= company.stars for k in construction.bill_of(p.key)) | frozenset(job.materials if job is not None else ())
 
 
 def purchase_refusal(company_id: Any, product_key: Any) -> Optional[ActionResult]:
@@ -51,7 +58,6 @@ def purchase_refusal(company_id: Any, product_key: Any) -> Optional[ActionResult
                 return None
         return _refuse("NO_VALID_USE", product=product_key, company_type=company.type,
                        why="não é insumo de nenhuma receita que esta empresa possa produzir (tipo, estrela, receita pronta)")
-    if ctype is CompanyType.CONSTRUCTION and params.CONSTRUCTION_CONSUMES_MATERIALS and any(
-            product_key in table for table in params.CONSTRUCTION_MATERIALS_PER_WORK.values()):
-        return None                                      # G5: a Construtora compra os materiais que a obra consome (consumo configurado)
+    if ctype is CompanyType.CONSTRUCTION and product_key in construction_materials(company):
+        return None
     return _refuse("NO_VALID_USE", product=product_key, company_type=company.type, why="o tipo ainda não tem operação que consuma produtos")

@@ -11,7 +11,7 @@ from django.db.models import Sum
 
 from catalog import services as catalog
 from catalog.models import Product
-from companies import production, stock
+from companies import construction, production, stock
 from companies.constants import ApplicationStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, StockItem, StockMovement
 from core.readscope import memo
@@ -24,7 +24,10 @@ IDLE_SECONDS = 2 * 86_400   # sem produzir há dois dias, a empresa está parada
 
 
 def inputs_of(company_id: int) -> Set[str]:
-    """Insumos da receita do produto atual (vazio: Matriz, Varejo ou empresa sem produto)."""
+    """O que a empresa consome: insumos da receita do produto atual ou materiais que ainda faltam na obra (vazio: Matriz, Varejo ou empresa parada)."""
+    obra = construction.active_job(company_id)
+    if obra is not None:
+        return {k for k, m in construction.materials_status(obra).items() if m["used"] < m["total"]}
     line = production.line_of(company_id)
     recipe = catalog.recipe_of(line.product.key) if line is not None and line.product_id else None
     return {i.key for i in recipe.inputs} if recipe is not None else set()

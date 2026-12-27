@@ -1,7 +1,8 @@
 """Obra com lote (10 §5-6, §28): a Construtora constrói no lote que é dela; a conclusão gera o imóvel; auditoria detecta adulteração."""
 from decimal import Decimal
+from unittest import mock
 
-from companies import construction, params as company_params
+from companies import architects, construction, params as company_params
 from companies.models import ConstructionJob
 from companies.tests.stocking import put_stars
 from geography import zoning
@@ -157,13 +158,17 @@ class CompletionTests(SiteBase):
                          {**{f"commercial_{n}": ("commercial", n) for n in range(1, 6)}, "industrial": ("industrial", None)})
         self.assertEqual({k: p.work_units for k, p in company_params.CONSTRUCTION_PROJECTS.items() if k.startswith("commercial_") or k == "industrial"},
                          {"commercial_1": 50, "commercial_2": 100, "commercial_3": 200, "commercial_4": 400, "commercial_5": 800, "industrial": 200})
-        self.assertEqual({k: p.min_stars for k, p in company_params.CONSTRUCTION_PROJECTS.items()},
+        self.assertEqual({k: p.min_stars for k, p in company_params.CONSTRUCTION_PROJECTS.items() if not k.startswith("school_expansion_")},       # a ampliação não gera imóvel
                          {k: b.min_stars for k, b in params.BUILDING_TYPES.items()})
 
     def test_each_project_creates_the_building_of_its_type(self):
         from companies.models import Company
         self.audit_companies_at_end = False                  # `finish(shortcut=True)` adianta o progresso direto no banco (de propósito)
         put_stars(self.build, 5)
+        for name in ("requirement_refusal", "use"):                       # o arquiteto das obras de luxo tem os testes dele (`companies.tests`)
+            p = mock.patch.object(architects, name, return_value=None)
+            p.start()
+            self.addCleanup(p.stop)
         used = {}
         for key, kind in params.BUILDING_TYPES.items():
             if key in ("commercial_2", "commercial_4") or key.startswith("public_"):
