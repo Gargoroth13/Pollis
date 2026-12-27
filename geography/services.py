@@ -6,8 +6,14 @@ from typing import Dict, Optional
 
 from .balance import get_scenario
 from .constants import Category
-from .models import Lot, Neighborhood
+from .models import Lot, Nation, Neighborhood, State
 from .spatial import Located, distance
+
+
+def national_capital() -> Optional[int]:
+    """A cidade capital do país. Mundo gerado antes do campo existir (ou montado à mão): a capital do primeiro estado, como sempre foi."""
+    row = Nation.objects.values_list("capital_id", flat=True).first()
+    return row if row is not None else State.objects.exclude(capital=None).order_by("pk").values_list("capital_id", flat=True).first()
 
 
 def distance_between(a: Located, b: Located, metric: Optional[str] = None) -> Decimal:

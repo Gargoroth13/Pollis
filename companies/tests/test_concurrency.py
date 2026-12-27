@@ -222,7 +222,7 @@ class JobsConcurrencyTests(TransactionTestCase):
             for j in out:
                 self.assertIsNone(getattr(j, "error", None), getattr(j, "error", None))
                 self.assertIn(j.result.code, ("OK", "INSUFFICIENT_STOCK", "COOLDOWN_ACTIVE", "ALREADY_PRODUCING", "COMPANY_IN_SETUP",
-                                              "MISSING_INPUTS", "STOCK_FULL"))
+                                              "MISSING_INPUTS", "STOCK_FULL", "INSUFFICIENT_FUNDS"))      # a troca custa 1% (P-01)
         capacity = int(stock.capacity_of(Company.objects.get(pk=self.firm).stars).value)
         self.assertLessEqual(stock.used_of(self.firm), capacity)
         for item in StockItem.objects.filter(company_id=self.firm):

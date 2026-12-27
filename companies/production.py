@@ -17,7 +17,7 @@ Produção empresarial (design/02 §5-8, §13, §18-20; 22 como fonte de produto
     produto fora dos recursos do lote: `PRODUCT_NOT_IN_TERRAIN`. O Trabalho da Matriz também confere o terreno (`COMPANY_SITE_INVALID`).
     Nada é inventado.
   - **Troca com custo** (§5.3; D-03 do GD, 2026-12-24): 1% do custo de fundação `[PROV]`, natureza `PRODUCTION_CHANGE_FEE`, só na troca EFETIVA e na mesma transação dela. O destino
-    do dinheiro não foi definido (P-01): enquanto `PRODUCTION_CHANGE_FEE_RECIPIENT` for None, nada é cobrado.
+    é o Município onde a empresa opera (P-01, GD 2026-12-27; `gates.city_of`).
 
 PROTOCOLO: jogador → empresa (trava a linha, o estoque e a produção da empresa) → registro monetário.
 """
@@ -33,10 +33,9 @@ from catalog import services as catalog
 from catalog.constants import RAW_SECTORS, Sector
 from catalog.models import Product
 from core import clock as game_clock
-from core import experimental
 from core.breakdown import Calc, Explained
 from ledger import services as ledger
-from ledger.constants import Nature
+from ledger.constants import AccountKind, Nature
 from players.actions import Action
 from players.hooks import ActionHookContext, ActionHookRefusal, register_action_hook, register_block_provider
 from players.models import Player
@@ -52,8 +51,6 @@ from .jobs import current_job, relevant_skill
 from .models import Company, Position, ProductionChange, ProductionLine, StockItem, WorkWage
 from .services import company_account, owner_of
 
-FEE_PARAM = "companies.production_change_fee_recipient"
-experimental.declare(FEE_PARAM, str, "destino da taxa de troca de produção (só `union` tem conta)", "02 §5.3, D-03; pendência P-01")
 
 BLOCK_PROVIDER = "companies_production"
 ACTION_HOOK = "companies_production"
@@ -267,21 +264,10 @@ def selection_refusal(player_id: int, company_id: Any, product_key: Any, now: Op
 
 
 def change_fee(company: Company) -> Optional[Explained]:
-    """Taxa da troca efetiva (D-03): 1% do custo de fundação. None enquanto o destino do dinheiro não estiver definido (P-01): sem destino não há cobrança."""
-    if fee_recipient() is None:
+    """Taxa da troca efetiva (D-03): 1% do custo de fundação, ao Município onde a empresa opera (P-01). None se ninguém sabe dizer qual é ele: sem destino não há cobrança."""
+    if gates.city_of(company.pk) is None:
         return None
     return Calc("founding_cost", FOUNDING_COST_CENTS[CompanyType(company.type)]).mul("production_change_fee_rate", params.PRODUCTION_CHANGE_FEE_RATE).result()
-
-
-def fee_recipient() -> Optional[str]:
-    return params.PRODUCTION_CHANGE_FEE_RECIPIENT or experimental.value(FEE_PARAM)
-
-
-def _fee_account():
-    recipient = fee_recipient()
-    if recipient != "union":
-        raise ValueError(f"destino da taxa de troca sem conta conhecida: {recipient!r}")
-    return ledger.union_account()
 
 
 def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionResult:
@@ -316,7 +302,7 @@ def set_production(player_id: int, company_id: Any, product_key: Any) -> ActionR
         line.save()
         cost = 0 if fee is None else int(fee.value)
         if cost:                                                        # mesma transação da troca: recusada a cobrança, nada muda
-            paid = ledger.transfer(company_account(company_id).pk, _fee_account().pk, cost, Nature.PRODUCTION_CHANGE_FEE, key=f"production_change:{company_id}:{line.changes}",
+            paid = ledger.transfer(company_account(company_id).pk, ledger.get_or_create_account(AccountKind.MUNICIPALITY, gates.city_of(company_id)).pk, cost, Nature.PRODUCTION_CHANGE_FEE, key=f"production_change:{company_id}:{line.changes}",
                                    reference_kind="production_change", reference_id=f"{company_id}:{line.changes}", at=now, actor=f"player:{player_id}", operation="set_production")
             if not paid.ok:
                 raise RuntimeError(f"taxa da troca de produção da empresa {company_id}: {paid.code} {paid.detail}")      # o caixa foi conferido sob a trava: desfaz tudo

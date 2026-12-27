@@ -3,7 +3,8 @@ Varejo (design/02 §11): estoque ≠ capacidade de venda.
 
   - **Estoque** (`stock.py`): máximo pela estrela.
   - **Capacidade de venda**: o Trabalhar do Vendedor (`support.record_support_work`) soma capacidade ao DIA da empresa
-    (`base × skill (Carisma) × especialização`, `[PROV]`). A capacidade do dia é `floor(soma das contribuições)`; cada venda consome
+    (`base × skill (Carisma) × especialização`, `[PROV]`). A loja também tem uma capacidade AUTOMÁTICA por estrela, sem funcionário e sem
+    o Dono (P-15, GD 2026-12-27). A do dia é `automática + floor(soma das contribuições)`; cada venda consome
     1 unidade de estoque E 1 de capacidade; o que sobrar não passa para o dia seguinte ("naquele ciclo", §11.2).
   - `fulfill_sale` é o serviço que o mercado (P1.05) chama quando um jogador compra do Varejo: vende o que o catálogo declara com o
     canal `retail_sale` (02 §4; Varejo vende o bem final aos jogadores). NÃO move dinheiro: quem vende liga o pagamento (registro
@@ -26,8 +27,8 @@ from core.breakdown import Calc, Explained
 from ledger.money import competence_day_of
 from players.services import ActionResult
 
-from . import gates, stock, support
-from .constants import CompanyType, PositionKind, StockOperation
+from . import gates, params, stock, support
+from .constants import CompanyStatus, CompanyType, PositionKind, StockOperation
 from .models import Company, SalesCapacityUse, SupportWork
 
 
@@ -35,15 +36,22 @@ def _refuse(code: str, **detail) -> ActionResult:
     return ActionResult(False, code, detail)
 
 
+def automatic_capacity(stars: Optional[int]) -> int:
+    """O que a loja vende por dia sozinha, sem Vendedor e sem o Dono presente (P-15, GD 2026-12-27)."""
+    return params.AUTOMATIC_SALES_PER_STAR.get(stars, 0)
+
+
 def capacity_status(company_id: int, now: Optional[int] = None) -> Dict[str, Any]:
     """Capacidade de venda do dia com o detalhamento (20): produzida (soma), inteira, usada, disponível."""
     now = game_clock.now() if now is None else now
     day = competence_day_of(now)
     produced = support.daily_total(company_id, PositionKind.SALESPERSON.value, day)
-    whole = int(produced["total"].to_integral_value(rounding=ROUND_FLOOR))
+    automatic = automatic_capacity(Company.objects.filter(pk=company_id).values_list("stars", flat=True).first())
+    sellers = int(produced["total"].to_integral_value(rounding=ROUND_FLOOR))
+    whole = automatic + sellers
     used = SalesCapacityUse.objects.filter(company_id=company_id, competence_day=day).aggregate(n=Sum("quantity"))["n"] or 0
-    available: Explained = (Calc("sales_capacity_produced_today", whole).add("sales_capacity_used_today", -used).result(now))
-    return {"day": day, "works": produced["works"], "produced": produced["total"], "whole": whole, "used": used,
+    available: Explained = (Calc("automatic_sales_capacity", automatic).add("sales_capacity_produced_today", sellers).add("sales_capacity_used_today", -used).result(now))
+    return {"day": day, "works": produced["works"], "produced": produced["total"], "automatic": automatic, "whole": whole, "used": used,
             "available": max(0, int(available.value)), "explained": available}
 
 
@@ -52,7 +60,11 @@ def selling_now(now: Optional[int] = None) -> Dict[int, int]:
     day = competence_day_of(game_clock.now() if now is None else now)
     made = SupportWork.objects.filter(kind=PositionKind.SALESPERSON.value, competence_day=day).order_by().values("company_id").annotate(t=Sum("contribution"))
     used = dict(SalesCapacityUse.objects.filter(competence_day=day).order_by().values_list("company_id").annotate(n=Sum("quantity")))
-    left = {r["company_id"]: int(r["t"].to_integral_value(rounding=ROUND_FLOOR)) - used.get(r["company_id"], 0) for r in made}
+    left = {c: automatic_capacity(stars) - used.get(c, 0)
+            for c, stars in Company.objects.filter(type=CompanyType.RETAIL.value, status=CompanyStatus.OPERATING.value).values_list("pk", "stars")}
+    for r in made:
+        if r["company_id"] in left:
+            left[r["company_id"]] += int(r["t"].to_integral_value(rounding=ROUND_FLOOR))
     return {c: n for c, n in left.items() if n > 0}
 
 

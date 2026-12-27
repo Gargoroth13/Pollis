@@ -15,7 +15,7 @@ from django.db import transaction
 from . import resources, spatial
 from .balance import Scenario, get_scenario
 from .constants import CATEGORIES, RESOURCES, Category, Occupation
-from .models import City, Lot, Neighborhood, ResourceDeposit, State
+from .models import City, Lot, Nation, Neighborhood, ResourceDeposit, State
 
 
 class WorldAlreadyExists(Exception):
@@ -71,6 +71,8 @@ def generate_world(scenario: Optional[Scenario] = None) -> WorldSummary:
             Lot.objects.bulk_create(lots)
         state.capital = capital  # o 08 §2 exige uma capital por estado, sem dizer qual: vem do cenário (capital_city_index)
         state.save(update_fields=["capital"])
+        if si == sc.national_capital_state_index:
+            Nation.objects.create(pk=1, capital=capital)
 
     deposits = _generate_resources(sc)
     by_cat = {c.value: Lot.objects.filter(category=c.value).count() for c in CATEGORIES}

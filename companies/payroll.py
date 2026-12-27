@@ -37,10 +37,10 @@ from players.models import Player
 from players.services import ActionResult
 from skills.constants import Skill
 
-from . import finance, legal
+from . import finance, legal, params
 from .constants import CompanyStatus, CompanyType, PositionKind, PositionStatus
 from .jobs import current_job, relevant_skill
-from .models import Company, OwnerPayRenunciation, OwnerPayrollSuspension, Position, WorkWage
+from .models import Company, OwnerPayReactivation, OwnerPayRenunciation, OwnerPayrollSuspension, Position, WorkWage
 from .services import company_account
 
 WAGE_HOOK = "companies_work_wage"
@@ -175,7 +175,7 @@ def renunciation_refusal(player_id: int, company_id: Any) -> Optional[ActionResu
         return ActionResult(False, "NOT_OWNER", {"company": company_id})
     if position.salary == 0:
         return ActionResult(False, "NO_OWNER_SALARY", {"company": company_id})
-    if OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=player_id).exists():
+    if has_renounced(company_id, player_id):
         return ActionResult(False, "ALREADY_RENOUNCED", {"company": company_id})
     return None
 
@@ -185,7 +185,44 @@ def _company_id_ok(value: Any) -> bool:
 
 
 def has_renounced(company_id: int, player_id: int) -> bool:
-    return OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=player_id).exists()
+    """Há renúncia em vigor (sem reativação posterior)?"""
+    return running_renunciation(company_id, player_id) is not None
+
+
+def running_renunciation(company_id: int, player_id: int) -> Optional[OwnerPayRenunciation]:
+    return OwnerPayRenunciation.objects.filter(company_id=company_id, player_id=player_id, reactivation=None).first()
+
+
+def reactivation_refusal(player_id: int, company_id: Any) -> Optional[ActionResult]:
+    """P-04 (GD 2026-12-27): só depois de 7 dias de jogo da renúncia e com a empresa financeiramente REGULAR."""
+    if not _company_id_ok(company_id):
+        return ActionResult(False, "INVALID_PARAMS", {"company": repr(company_id)[:40]})
+    if not Company.objects.filter(pk=company_id).exists():
+        return ActionResult(False, "COMPANY_NOT_FOUND", {"company": company_id})
+    if not Position.objects.filter(company_id=company_id, kind=PositionKind.OWNER.value, holder_id=player_id, company__status=CompanyStatus.OPERATING.value).exists():
+        return ActionResult(False, "NOT_OWNER", {"company": company_id})
+    row = running_renunciation(company_id, player_id)
+    if row is None:
+        return ActionResult(False, "NOT_RENOUNCED", {"company": company_id})
+    now, free_at = game_clock.now(), row.at + params.OWNER_PAY_REACTIVATION_SECONDS
+    if now < free_at:
+        return ActionResult(False, "COOLDOWN_ACTIVE", {"company": company_id, "until": free_at, "remaining": free_at - now})
+    return finance.default_refusal(company_id, now)
+
+
+def reactivate_owner_pay(player_id: int, company_id: Any) -> ActionResult:
+    """O Dono volta a ter remuneração, a partir da PRÓXIMA folha. Nada do período de renúncia nasce depois. Recusas: as de `reactivation_refusal`."""
+    with transaction.atomic():
+        if not list(Player.objects.select_for_update().filter(pk=player_id)):
+            return ActionResult(False, "PLAYER_NOT_FOUND", {"player": player_id})
+        if _company_id_ok(company_id):
+            list(Company.objects.select_for_update().filter(pk=company_id))
+        refusal = reactivation_refusal(player_id, company_id)
+        if refusal is not None:
+            return refusal
+        position = Position.objects.get(company_id=company_id, kind=PositionKind.OWNER.value)
+        OwnerPayReactivation.objects.create(renunciation=running_renunciation(company_id, player_id), salary=position.salary, at=game_clock.now())
+        return ActionResult(True, "OK", {"company": company_id, "salary_per_day": position.salary})
 
 
 def renounce_owner_pay(player_id: int, company_id: Any) -> ActionResult:
@@ -234,7 +271,7 @@ def run_daily_payroll(at: int) -> Dict[str, Any]:
             if result is not None and result["paid"]:
                 settled.append({"company": company_id, "total_gross": result["total_gross"]})
         keys = []
-        renounced = set(OwnerPayRenunciation.objects.filter(at__lt=at).values_list("company_id", "player_id"))
+        renounced = set(OwnerPayRenunciation.objects.filter(at__lt=at).exclude(reactivation__at__lt=at).values_list("company_id", "player_id"))
         for company_id, holder_id, salary in owners:
             if (company_id, holder_id) in renounced:         # D-11: a renúncia impede obrigações NOVAS; as que já nasceram seguem devidas
                 continue

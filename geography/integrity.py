@@ -16,7 +16,7 @@ from . import resources
 from .balance import Scenario, get_scenario
 from .constants import RESOURCES, Category
 from .generator import neighborhood_types
-from .models import City, Lot, Neighborhood, ResourceDeposit, State
+from .models import City, Lot, Nation, Neighborhood, ResourceDeposit, State
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,11 @@ def check_integrity(scenario: Optional[Scenario] = None) -> IntegrityReport:
             r.add("STATE_WITHOUT_CAPITAL", s.name)
         elif city_state.get(s.capital_id) != s.id:
             r.add("CAPITAL_NOT_IN_STATE", s.name)
+
+    # --- País: a capital nacional é a capital de um estado (P-06) ---------------------------------------------------
+    nation = Nation.objects.first()
+    if nation is not None and all(city_state.get(s.capital_id) == s.id for s in states) and nation.capital_id not in {s.capital_id for s in states}:
+        r.add("NATIONAL_CAPITAL_NOT_A_STATE_CAPITAL", str(nation.capital_id))
 
     # --- Cidade: nº de bairros e plano de tipos (08 §3.1) ---------------------------------------------------------
     expected_plan = Counter({t.value: n for t, n in Counter(neighborhood_types(sc)).items()})

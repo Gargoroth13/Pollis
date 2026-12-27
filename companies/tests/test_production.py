@@ -109,9 +109,8 @@ class SelectionTests(ProductionBase):
                          [(1, None, "flour"), (2, "flour", "cheese"), (3, "cheese", "flour")])
 
     def test_the_first_choice_is_never_a_change_even_when_changes_are_charged(self):
-        with experimental.experiment({production.FEE_PARAM: "union"}):
-            fresh = self.found(self.boss, "industrial", "Nova", 0)
-            self.assertTrue(production.set_production(self.boss.pk, fresh, "flour").ok)
+        fresh = self.found(self.boss, "industrial", "Nova", 0)
+        self.assertTrue(production.set_production(self.boss.pk, fresh, "flour").ok)
         self.assertEqual(ProductionChange.objects.get(company_id=fresh).cost, 0)
 
     def test_the_owner_sees_what_each_product_would_need(self):

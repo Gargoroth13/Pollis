@@ -219,6 +219,7 @@ def _profit(v):
 
 @_for("upgrade_company")
 @_for("renounce_owner_pay")
+@_for("reactivate_owner_pay")
 def _own_company(v):
     return [{"company": c.pk} for c in v.companies]
 

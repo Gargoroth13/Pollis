@@ -5,7 +5,7 @@ reais usam o mesmo caminho (CLAUDE.md §5.4).
 
   found_company  Fundar empresa   alvo = {"type": tipo, "name": texto, "owner_salary_cents": n}
   fund_company   Aportar capital  alvo = {"company": id, "amount_cents": n}
-  upgrade_company, renounce_owner_pay   alvo = {"company": id}   (D-01 e D-11, GD 2026-12-24)
+  upgrade_company, renounce_owner_pay, reactivate_owner_pay   alvo = {"company": id}   (D-01 e D-11, GD 2026-12-24)
   distribute_profit  Distribuir lucro  alvo = {"company": id, "amount_cents": n}   (02 complemento D)
 
 Cargos e mural (P1.04b; `jobs`): só o Dono abre/fecha vaga, aprova, rejeita e demite (GD 2026-10-19).
@@ -147,6 +147,8 @@ def _register_owner_decisions() -> None:
                     ("star_gained", "upgrade_paid_by_the_company"), cost=("company_money",), preview=_upgrade_preview)
     _company_action("renounce_owner_pay", "Renunciar ao próprio salário futuro de Dono", payroll.renunciation_refusal, payroll.renounce_owner_pay,
                     ("NO_OWNER_SALARY", "ALREADY_RENOUNCED"), ("future_owner_pay_stops",))
+    _company_action("reactivate_owner_pay", "Voltar a receber o salário de Dono", payroll.reactivation_refusal, payroll.reactivate_owner_pay,
+                    ("NOT_RENOUNCED", "COOLDOWN_ACTIVE", "COMPANY_IN_DEFAULT"), ("future_owner_pay_resumes",))
 
 
 OPEN_ID, CLOSE_ID, APPLY_ID = "open_position", "close_position", "apply_position"

@@ -435,6 +435,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "fund_company": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "upgrade_company": (C("company", "Empresa", _companies),),
     "renounce_owner_pay": (C("company", "Empresa", _companies),),
+    "reactivate_owner_pay": (C("company", "Empresa", _companies),),
     "distribute_profit": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "open_position": (C("company", "Empresa", _companies), C("kind", "Cargo", KINDS), M("salary_cents", "Salário por Trabalhar (R$)"),
                       Field("requirements", "Requisitos", "json", required=False, help='Ex.: {"physical": 10}. Vazio = sem requisitos')),

@@ -49,3 +49,18 @@ def operation_refusal(company: Company) -> Optional[ActionResult]:
         if refusal is not None:
             return refusal
     return None
+
+
+CityProvider = Callable[[int], Optional[int]]
+_city_provider: Dict[str, CityProvider] = {}
+
+
+def register_city_provider(name: str, fn: CityProvider) -> None:
+    """`fn(empresa)` → cidade onde ela opera (Imóveis sabe; Empresas não pode importar Imóveis)."""
+    _city_provider.clear()
+    _city_provider[name] = fn
+
+
+def city_of(company_id: int) -> Optional[int]:
+    """Município onde a empresa opera; None se ninguém sabe responder (e então nada é cobrado em nome dele)."""
+    return next((fn(company_id) for fn in _city_provider.values()), None)

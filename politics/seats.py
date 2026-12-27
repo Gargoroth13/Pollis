@@ -4,7 +4,7 @@ Sedes dos governos e presença física (D-15 do GD, 2026-12-24; `10` §"Locais i
   Presidente e Deputado → Sede do Governo, na capital do país     Governador → sede do Estado, na capital dele     Prefeito → Prefeitura da cidade
 
 Uma sede é um lote institucional do Governo, escolhido uma vez (o primeiro livre da cidade; se não houver, um que o governo já usa ali) e guardado. Quem se candidata precisa estar NELE: em viagem ainda não chegou.
-A capital do país não está definida no design: aqui é a capital do primeiro Estado, a mesma onde o cenário já dá residência ao Presidente (P-06).
+A capital do país é campo explícito do cenário (`geography.Nation`; P-06, GD 2026-12-27).
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from budget.constants import Level
 from core import clock as game_clock
 from geography.constants import Category
 from geography.models import City, Lot, State
+from geography.services import national_capital
 from players.models import Player
 from travel import services as travel
 
@@ -23,10 +24,6 @@ from .constants import Office
 from .models import GovernmentSeat
 
 LEVEL_OF = {Office.PRESIDENT: Level.UNION, Office.DEPUTY: Level.UNION, Office.GOVERNOR: Level.STATE, Office.MAYOR: Level.MUNICIPALITY}
-
-
-def national_capital() -> Optional[int]:
-    return State.objects.order_by("pk").values_list("capital_id", flat=True).first()
 
 
 def _city(level: Level, territory: int) -> Optional[int]:

@@ -411,8 +411,8 @@ class CompanyUpgrade(_Immutable):
 
 class OwnerPayRenunciation(_Immutable):
     """
-    Renúncia do Dono à PRÓPRIA remuneração futura (D-11, GD 2026-12-24). Vale para as folhas que nascem depois de `at`; o que já nasceu continua devido. Nada desfaz a renúncia nesta
-    versão: reativar é regra ainda não definida (P-04).
+    Renúncia do Dono à PRÓPRIA remuneração futura (D-11, GD 2026-12-24). Vale para as folhas que nascem depois de `at`, até a reativação (P-04) se
+    houver; o que já nasceu continua devido.
     """
 
     company = models.ForeignKey(Company, on_delete=models.PROTECT, related_name="owner_pay_renunciations")
@@ -422,7 +422,17 @@ class OwnerPayRenunciation(_Immutable):
 
     class Meta:
         ordering = ["id"]
-        constraints = [models.UniqueConstraint(fields=["company", "player"], name="owner_pay_renunciation_once")]
+
+
+class OwnerPayReactivation(_Immutable):
+    """O Dono voltou a receber (P-04, GD 2026-12-27): só as folhas que nascem DEPOIS de `at`; nada retroativo. Encerra uma renúncia, que continua no histórico."""
+
+    renunciation = models.OneToOneField(OwnerPayRenunciation, on_delete=models.PROTECT, related_name="reactivation")
+    salary = models.BigIntegerField()                       # o salário diário que volta a valer (centavos)
+    at = models.BigIntegerField()
+
+    class Meta:
+        ordering = ["id"]
 
 
 class ProfitDistribution(_Immutable):
