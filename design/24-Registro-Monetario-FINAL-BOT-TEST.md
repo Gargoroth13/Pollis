@@ -561,3 +561,10 @@ FINAL — BOT TEST (aprovado pelo Game Director em 2026-10-15). Libera a P0.07b.
 - Naturezas novas: `COMPANY_UPGRADE` (empresa → União, D-01) e `PRODUCTION_CHANGE_FEE` (empresa → destino não definido, D-03; P-01). Papéis de dotação de cenário novos: `matrix_company`, `industrial_company`, `retail_company` (D-20).
 - `Obligation.overdue_since`, `replaced_by` e o tipo do cancelamento (correção, perdão, substituição, falência) sustentam o relógio de D-10.
 - O imposto retido de um pagamento público leva a mesma área do pagamento.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Natureza nova: `professional_fee` (honorário do arquiteto autônomo, com imposto de renda). Em uso agora: `SUBSIDY` (União → comprador), `REIMBURSEMENT` (Município → governo que adiantou a comida do hospital), `MILITIA_FOUNDING` e `MILITIA_UPGRADE` (sumidouro).
+- §24.10: a retenção de arrecadação por território está ligada pelo resolvedor do sistema militar.

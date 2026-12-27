@@ -1007,3 +1007,10 @@ As decisões de política deste documento foram aprovadas pelo Game Director. Fi
 - **§06.12:** as ações administrativas dos exemplos daquela seção custam 5 de Energia `[PROV]`, cobrados só quando a ação dá certo. Votar em lei e comandar tropas não estão na lista e não cobram.
 - **§06.23:** vale para obras públicas e contratos de fornecimento. Contrato assinado antes da posse continua.
 - **§06.13 e §06.27:** números propostos em `06a`; desligados até aprovação.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Governo vago sem sucessor: Governador responde pelo Município e Presidente pelo Estado, só no essencial; o último orçamento continua (PV-28). Presidência vaga: a Câmara escolhe um Deputado (PV-29). Inatividade: avisos no 3º e no 5º dia, perda no 7º (PV-30). Ganho diário por cargo (PV-31).
+- Cidadãos anteriores ao dia zero, com registro auditável (PV-32). Histórico fiscal por mandato nas páginas de jogador e de governo.

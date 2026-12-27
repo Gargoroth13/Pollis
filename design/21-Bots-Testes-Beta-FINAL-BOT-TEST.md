@@ -1970,3 +1970,10 @@ Nada disso cria transações fictícias: toda dotação tem origem e destino no 
 
 - **Cenário inicial com economia alimentar estabelecida:** empresas agrícolas, indústrias de alimento e comércio, com Dono e funcionários da própria população, capital, estoques e insumos dotados de forma explícita e auditável. Depois da partida valem as mesmas regras de todos: sem NPC, sem fornecedor infinito, sem imunidade à falência. Quantidades são parâmetros experimentais.
 - **Dotação por jogador:** comparar R$ 25.000, 50.000 e 100.000; a escolha é do GD.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Leitura dos ensaios em `bots/assessment.py`: dias pelo relógio, tipos de crise, sustentabilidade com condições medidas, custos públicos brutos e líquidos, integridade do ensaio.
+- Reward de skill relativo ao que já se sabe; heurísticas auxiliares de reserva para comida, resgate da própria empresa e resposta a contratos; medida de convergência entre arquétipos.

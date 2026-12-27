@@ -15,8 +15,9 @@ class TravelTestCase(PlayerTestCase):
 
     def setUp(self):
         super().setUp()
-        self._reset_travel_extensions()      # o app `ledger` registra o handler em `ready()`; estes testes partem sem ele
-        self.addCleanup(self._reset_travel_extensions)
+        saved = dict(services._modifier_providers), (services._payment_handler, services._payment_active, services._payment_check)
+        self._reset_travel_extensions()      # os apps `ledger` e `military` registram os seus em `ready()`; estes testes partem sem eles...
+        self.addCleanup(self._restore_travel_extensions, *saved)          # ...e os devolvem, para não mudar o resultado de quem roda depois
 
     @staticmethod
     def _reset_travel_extensions():
@@ -24,6 +25,12 @@ class TravelTestCase(PlayerTestCase):
             services.unregister_travel_modifier(name)
         if services._payment_handler is not None:
             services.unregister_payment_handler(services._payment_handler[0])
+
+    @classmethod
+    def _restore_travel_extensions(cls, modifiers, payment):
+        cls._reset_travel_extensions()
+        services._modifier_providers.update(modifiers)
+        services._payment_handler, services._payment_active, services._payment_check = payment
 
     def location(self, player=None):
         return PlayerLocation.objects.select_related("lot").get(player=player or self.player).lot

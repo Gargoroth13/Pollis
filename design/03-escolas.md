@@ -635,3 +635,9 @@ Este documento define apenas como o sistema de educação se conecta a eles.
 - Diretor nomeado pelo Prefeito e professores contratados pelo Diretor (`06` §06.16-06.17), pagos pelo Município. **Desligado** até o "modelo detalhado de orçamento das escolas públicas" (§28) ser definido: P-10.
 - Fórmula do professor (§11) com números `[PROV]` em `schools/params.py`.
 - Sem definição: custo dos cursos (P-08), escola particular (P-09), efeito da qualidade no aprendizado (P-11), outros cursos e estrelas da escola (P-12).
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Orçamento de 30 dias por escola, preço dos cursos por lei e por cidade, sete graduações, escola particular, ampliação por Construtora, fim da fase escolar aos 60 dias. **Provisório:** PV-18 a PV-27.

@@ -226,7 +226,9 @@ Criar registro compartilhado das ações de jogo, com requisitos, custos, alvos 
 
 > **Pendências para blocos futuros:** Empresas (P1.04) e Escolas devem plugar bloqueios/contexto de atividade pelos mecanismos existentes (provedores de bloqueio, `ActivityContext`, hooks), sem caminho de execução separado; Máscara de Ações (`21 §21`) é o **P1.19**; categoria/visibilidade/cooldown dependem de decisão do GD.
 
-## [~] P1.04 — Empresas  *(dividida em fatias de execução; P1.04a implementada em 2026-10-19; o restante segue no Bot Test)*
+## [x] P1.04 — Empresas  *(dividida em fatias de execução; P1.04a implementada em 2026-10-19; o restante segue no Bot Test)*
+
+> **Situação (2026-12-27, terceiro mandato):** concluída: progressão paga, materiais de obra, administrador, arquiteto, venda automática. Fica fora só o consumo de materiais operacionais (limitação aprovada, Q10).
 
 **Depende de P0.07.** Decisões aprovadas (2026-10-14): o Dono recebe salário associado ao cargo, pago pela conta da empresa e sujeito a `S` e `T`; sem retirada de lucro, dividendos ou distribuição passiva; propriedade não equivale a receber dinheiro; sem exceção às regras de `06.23`. Materiais operacionais ficam fora desta primeira implementação (limitação conhecida; nenhum insumo oculto é cobrado).
 
@@ -249,7 +251,9 @@ Implementar `02` utilizando `22` como fonte de produtos/receitas. **Fatias** (or
 **Decisões do GD (2026-10-19):** estrelas começam em 1★ `[PROV]` e sobem por melhorias pagas pelo caixa (proposta em `design/02a`); salários sem caixa usam `PENDING`; só o Dono aprova candidatos. **Dependência registrada:** a lei antitruste de `11` §11.1 (máximo de empresas do mesmo tipo por proprietário, padrão 1) precisa de um ponto de recusa em `found_company` quando P1.12 existir.
 
 
-## [~] P1.05 — Mercado e transparência
+## [x] P1.05 — Mercado e transparência
+
+> **Situação (2026-12-27, terceiro mandato):** concluída: ofertas, ordens, pesquisa, preços dinâmicos e limites por lei, subsídio setorial.
 
 **Depende de P0.07.**
 
@@ -271,7 +275,9 @@ Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na
 
 1★ opera em lote sem prédio; prédio de nível k exige Construtora ≥ max(1, k−1)★; 2★–5★ exigem prédio de nível ≥ estrela. Implementar junto da localização das empresas (P1.07c) e com teste de catálogo da cadeia de materiais.
 
-## [~] P1.06 — Escolas e universidades
+## [x] P1.06 — Escolas e universidades
+
+> **Situação (2026-12-27, terceiro mandato):** concluída com escolhas provisórias (PV-18 a PV-27).
 
 > **Situação (2026-12-24, segundo mandato):** universidade e diplomas ativos; Diretor e professores prontos e desligados (P-10); materiais por contrato público. **Falta:** decisões P-08 a P-12.
 
@@ -283,6 +289,8 @@ Entra no primeiro Bot Test: natureza `PROFIT_DISTRIBUTION`, IR vigente retido na
 - **[ ] P1.06d — Ligações**: capacidade ← Imóveis (P1.07), financiamento público ← Orçamento (P1.09), compra de materiais ← Mercado (P1.05b), construção de escolas.
 
 ## [~] P1.07 — Imóveis e zonas
+
+> **Situação (2026-12-27, terceiro mandato):** leilão público ligado e aluguel residencial prontos. **Falta:** aluguel comercial (R-08).
 
 > **Herdado do P0.06/P0.06.1:** a localização do jogador (lote atual) e a viagem já existem (`travel`). Este bloco precisa do vínculo de **residência/moradia** (`05` "Residência ativa"), distinto da localização, de que dependem moradia/QoL estrutural. Ver `CHANGELOG_DEV.md` (2026-10-06).
 
@@ -296,6 +304,8 @@ Implementar `10`, em etapas (lacunas em `design/10a`):
 - **[x] P1.07d — Prédios comerciais/industrial, estrela → nível, mudança de uso** (branch `dev/p1.07d-predios-uso`, PR empilhado sobre o #27; `design/10a` §13): G5 e G6 decididos pelo GD (2026-10-29). **Resta (específico):** mapeamento de conversão de prédio construído; confirmar `BOT_TEST_ZONING` como zoneamento do cenário; ligar `REQUIRE_LOCATION_TO_OPERATE` quando o cenário tiver lotes e Construtoras; aluguel comercial/empresa inquilina (H3).
 
 ## [~] P1.08 — Contratos
+
+> **Situação (2026-12-27, terceiro mandato):** contratos governamentais e fluxos militares A e B prontos. **Falta:** aluguel comercial (R-08).
 
 **Depende de P0.07.** Adendo de partes militares (milícia anônima; governo federal comprador): `18` 18.14.
 
@@ -312,13 +322,17 @@ Implementar `18`.
 
 ## [~] P1.09 — Orçamento público
 
+> **Situação (2026-12-27, terceiro mandato):** títulos, subsídio e materiais ligados. **Falta:** campanhas (R-06) e IPTU (R-04).
+
 **P1.09a feita** (branch `dev/p1.09a-orcamento-nucleo`, PR empilhado sobre o #26; `design/09a`): visão fiscal, teto de déficit, repasses, plano municipal com pisos, auditoria, ações. **P1.09c feita em 2026-12-24** (títulos; emissão espera D-19). **P1.09b feita em 2026-12-24** (apps `works` e `procurement`). **Restam:** materiais das obras (D-04a/b), P1.09d (subsídios, campanhas; D-14). **K1** (quem ocupa os cargos) vem da P1.11/cenário: obrigatório antes de ligar o Bot Test.
 
 **Depende de P0.07.** Não pode criar dinheiro por emissão de dívida; deve declarar a origem dos recursos. Pisos setoriais só no orçamento municipal, base de 30 dias para os três pisos (`11` 11.2.1); teto de déficit sem proposta até o P0.07a. Atribuição territorial da arrecadação e retenção: `09` §45.
 
 Implementar `09`.
 
-## [~] P1.10 — Processo legislativo
+## [x] P1.10 — Processo legislativo
+
+> **Situação (2026-12-27, terceiro mandato):** concluído.
 
 - **[x] P1.10a — Motor** (branch `dev/p1.10a-leis-motor`, PR empilhado sobre o #28; `design/07a`; `CHANGELOG_DEV.md`, 2026-10-30): propostas, Câmara, sanção/veto, vigor, interregno, sugestões, auditoria. **Resta:** ligar provedores de cargo (P1.11), registrar as leis do catálogo `11` e os consumidores (P1.12), pisos constitucionais com valores (GD), UI do preview.
 
@@ -334,6 +348,8 @@ Ações, validações e telas pendentes registradas pela consolidação P0.01 (s
 
 ## [~] P1.12 — Leis paramétricas  *(P1.12a implementada em 2026-12-24)*
 
+> **Situação (2026-12-27, terceiro mandato):** faltam IPTU, controle de aluguel e campanhas (R-04 a R-06).
+
 > **Situação (2026-12-24):** faltam as leis de sistemas inexistentes (D-14).
 
 Depois de `11` FINAL, implementar o motor de parâmetros legais.
@@ -346,7 +362,9 @@ Depois de `11` FINAL, implementar o motor de parâmetros legais.
 
 Implementar o padrão arquitetural de `20` para fórmulas compostas.
 
-## [~] P1.14 — Histórico do Mundo
+## [x] P1.14 — Histórico do Mundo
+
+> **Situação (2026-12-27, terceiro mandato):** falência, eleições, mudança de governo, conflitos e inadimplência pública geram notícia.
 
 Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empilhado sobre a P1.18a; `design/12a`; `CHANGELOG_DEV.md`, 2026-11-01). **Resta:** ligar falência (quando existir), eleições e mudança de governo (P1.11) e conflitos (`19`) às funções de `history.news`; resolvedores de referência com a UI (P1.16).
 
@@ -356,7 +374,9 @@ Implementar `12`. **P1.14a feita** (branch `dev/p1.14a-historico-mundo`, PR empi
 
 Implementar `14`. Fatia 1 (P1.15a) implementada e **integrada na `main`** (PR #32, 2026-11-27); as fatias 2–5 continuam pendentes. Restam: fatia 2 (empresa/empregador/produção/recorde de empresa, após #15–#17), 3 (escola, #21), 4 (organização, P1.17), 5 (recorde presidencial, P1.11) A sequência de atividade usa outbox durável (implementada e integrada, PR #32; eventos processados mantidos sem poda durante o Bot Test — decisão do GD; reavaliar após as medições, preservando a auditoria `ACTIVITY_PROCESSED_NOT_REFLECTED`). QoL: implementada por snapshots (PR #32, integrada).
 
-## [~] P1.16 — Sitemap / UI shell  *(navegação, ações, páginas de detalhe, gráficos, extrato e busca implementados em 2026-12-24)*
+## [x] P1.16 — Sitemap / UI shell  *(navegação, ações, páginas de detalhe, gráficos, extrato e busca implementados em 2026-12-24)*
+
+> **Situação (2026-12-27, terceiro mandato):** navegação, detalhes, gráficos, extrato, busca, primeiros passos e avisos prontos; nenhum formulário pede código. Refinamento visual fica para depois.
 
 Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear ajustes de UX posteriores.
 
@@ -364,7 +384,9 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 
 # P1 — Militar
 
-## [~] P1.17 — Militar  *(P1.17a implementada em 2026-12-24: pessoal, hierarquia, soldo, milícias)*
+## [x] P1.17 — Militar  *(P1.17a implementada em 2026-12-24: pessoal, hierarquia, soldo, milícias)*
+
+> **Situação (2026-12-27, terceiro mandato):** concluído com os números provisórios de `19a` (PV-34 a PV-40). **Falta:** conversa na Requisição Especial (R-07).
 
 > **Situação (2026-12-24):** fornecimento ao Exército feito. **P1.17b (treinamento, melhorias, produção, requisições, mobilização, ações, combate)** espera D-07 e D-08; proposta com simulação em `design/19a`.
 
@@ -375,6 +397,8 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 # P1 — Bot Test
 
 ## [~] P1.18 — Bot Test: infraestrutura  *(infraestrutura e cenário implementados)*
+
+> **Situação (2026-12-27, terceiro mandato):** capacidade medida em 2 núcleos: 108 decisões/s, cerca de 20% de folga para 1.000 Bots. **Falta:** cenário oficial (D-05).
 
 > **Situação (2026-12-24):** ferramenta de cenário e ensaio prontos. **Falta:** valores do cenário oficial (D-05) e medir a capacidade na máquina do teste (em 2 núcleos: 85 decisões/s, no limite para 1.000 Bots).
 

@@ -4,7 +4,7 @@
 >
 > **What this is not:** it is **subordinate to `CLAUDE.md` and to the `design/` documents**. It is **not a source of gameplay rules**, not a task queue (`TASK.md` / `TASK_QUEUE.md`), and not a decision log (`CHANGELOG_DEV.md`). Whenever this guide mentions a mechanic, it only *points* to where the rule lives; the rule itself is whatever `CLAUDE.md`, the design document or an explicit GD decision says. If this guide ever disagrees with any of them, **they win and this guide must be corrected**.
 >
-> **Last reconciled:** 2026-12-24 (after the GD's extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
+> **Last reconciled:** 2026-12-27 (third extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
 
 ## 1. Order of authority and how to use this guide
 
@@ -58,7 +58,8 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 - Full SQLite **and** PostgreSQL suites at every integration milestone. PostgreSQL catches what SQLite hides (row locks, outer joins, real concurrency).
 - No rebase, no force push, and published commits are not altered. Bring a base branch in with a merge commit.
 - No destructive operation on persistent data, no external release, and **no official Bot Test start** without specific authorization. `manage.py bot_rehearsal` is allowed: it uses a throwaway database.
-- Pending GD decisions live in `DECISOES_PENDENTES.md`. An unspecified value stays `None` and the action is refused with `PARAM_UNSPECIFIED`; never invent a temporary number to unblock code.
+- **Provisional decisions (GD, 2026-12-27).** A gap may be closed with a justified, configurable, reversible choice, recorded in `DECISOES_PROVISORIAS.md` (`PV-nn`). Provisional is **not** approved: never present it as final, and update its status only when the GD answers. A structural or irreversible gap still goes to `DECISOES_PENDENTES.md`.
+- Pending GD decisions live in `DECISOES_PENDENTES.md`. Outside a mandate that allows provisional choices, an unspecified value stays `None` and the action is refused with `PARAM_UNSPECIFIED`; never invent a temporary number to unblock code.
 
 ## 3. Execution notes (technical; no gameplay rules)
 
@@ -70,25 +71,28 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 - **Design 25 is binding where the GD approved it.** `design/25-Insolvencia-Recuperacao-Falencia-REVIEW.md` (PR #34) stays in `REVIEW` for integration details, but its explicitly approved decisions (administrative capacity, financial states, wage protection, creditor priority, bankruptcy, liquidation, ownership transfer, cumulative cooldown; F1–F10) are binding and are not reopened. Its open points are listed in its §25.8 and must be proposed to the GD before the affected parts are implemented. Do not build temporary mechanisms that conflict with it (audit findings A-01 and A-06 wait for it).
 - **Locking protocol.** Lock order is player → company → (stock / work) → ledger; PostgreSQL guarantees (`SELECT … FOR UPDATE`) are tested on PostgreSQL, because SQLite serializes writes differently and some tests are PostgreSQL-only.
 
-## 4. Repository snapshot (2026-12-24, end of the second autonomous mandate)
+## 4. Repository snapshot (2026-12-27, third autonomous mandate)
 
 This is a **dated snapshot**, not a substitute for checking GitHub live.
 
-`main` holds every system with an approved rule: time, player state, skills, geography, catalog, ledger, inventory (with the one-time food basket), companies (design 25, paid stars, purchase orders), market offers and search, schools (university and diplomas; director and teachers behind a gate), hospital (feeding behind a gate), contracts (including government supply), public works, properties, budget and public debt (issuing refused), legislation, politics with government seats, rankings, world history, military (people, organization, supply), bots, and the player UI with detail pages.
+Every system planned for the first Bot Test is implemented: economy (companies, dynamic prices, orders, subsidy, public debt), health, education (public and private), politics (including provisional government and inactivity), legislation, public works with materials, military (actions, combat, command, supply), properties, contracts, rankings, world history, bots and the player UI. Many numbers and some rules are **provisional**: `DECISOES_PROVISORIAS.md` explains each, `manage.py provisional_values` lists the numbers.
 
-**Gates.** A mechanic whose number or rule the GD has not approved is off through `core/experimental.py` (declared key, always `None` in the normal game) or through a parameter that is `None`. `bot_rehearsal --experiment` turns it on only inside a throwaway database. Never activate one in `main` without a GD decision.
+**Still absent, on purpose:** property tax, rent control, public campaigns, player messages, commercial rent (R-04 to R-08 in `DECISOES_PENDENTES.md`).
 
-**Proposals.** `simulations/` holds pure functions with fixed seeds for the proposals in `design/*-PROPOSTA.md`. No game app may import it (tested).
+**Experimental keys** (`core/experimental.py`) are only for rehearsals: `schools.phase_days`, `schools.learning_model`.
 
-**Evidence.** `docs/relatorios/` (session report), `docs/simulacoes/` (rehearsals and benchmarks, with commands and seeds), `docs/auditoria/` (conformity matrix).
+**Reading a rehearsal.** `bots/assessment.py` decides days, crisis type, sustainability, public costs and run integrity. "No technical error" is never "sustainable". Reports from before 2026-12-27 counted the collapse day one too high.
+
+**Performance traps.** `core.readscope.steady` memoises only reads no action changes midway; do not mark anything a Work, Study or Leisure can change. `core.prepared` uses server-side `PREPARE` on PostgreSQL, so a transaction-level pooler does not work.
+
+**Evidence.** `docs/relatorios/` (session reports), `docs/simulacoes/` (rehearsals, benchmarks), `docs/auditoria/` (conformity matrix), `docs/mandatos/` (the GD's mandates, verbatim).
 
 ## 5. Execution direction (strategy, not a second queue)
 
-1. Apply the GD's answers to `DECISOES_PENDENTES.md`, section A first: they block the Bot Test.
-2. When a gate is approved: move the value from the experimental key to the owner system's `params`, delete the key, record it in the design document and the changelog.
-3. Military P1.17b after D-07 and D-08, starting from `design/19a`.
-4. Repeat the rehearsals in `docs/simulacoes/` after each integration, with the same seeds, and compare. The audits at the end are the cheapest integration test available. `rehearsal_compare` puts several reports in one table; `bots/shocks.py` lists the stress events; `bot_benchmark` measures capacity on PostgreSQL. Before blaming the game for a collapse, check the agent: `design/21a` §4 lists what went wrong before.
-5. Official scenario values (D-05), and only then ask for authorization to start the Bot Test.
+1. Apply the GD's answers to `DECISOES_PROVISORIAS.md`: approve (move the text into the design document), change (one parameter, named in "Onde muda") or reject.
+2. Then `DECISOES_PENDENTES.md`, section A.
+3. Only after that, the definitive economic balancing, with several seeds per configuration.
+4. Repeat the capacity benchmark on the chosen machine, and ask for authorization to start the Bot Test.
 
 ## 6. Standard loop for a task
 

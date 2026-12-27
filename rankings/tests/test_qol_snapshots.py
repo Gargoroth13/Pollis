@@ -450,10 +450,10 @@ class QolAuditTests(QolSnapshotBase):
 class CheckpointCostTests(QolSnapshotBase):
     """O custo do checkpoint de QoL no catch-up (medido aqui; o teste de custo do registro o isola de propósito)."""
 
-    def _sync_queries(self, hours, with_checkpoint=True):
+    def _sync_queries(self, hours, with_checkpoint=True, tag=""):
         from core.instrument import QueryCounter
         from players.services import sync_player
-        p = self.new_player(f"cost-{hours}-{with_checkpoint}")
+        p = self.new_player(f"cost-{hours}-{with_checkpoint}{tag}")
         base = snaps.reference_for(self.clk.now())
         for h in range(1, 14):                                      # linhas abertas de antemão: custo simétrico entre jogadores
             snaps._open(base + h * HOUR, self.clk.now())
@@ -474,6 +474,7 @@ class CheckpointCostTests(QolSnapshotBase):
             return self._sync_queries(hours, True) - self._sync_queries(hours, False)
         # 10 min: nenhuma referência atravessada (T0 já é uma): o checkpoint não consulta o banco
         self.clk.advance(seconds=600)
+        self._sync_queries(0, True, "-0")                            # aquecimento: no PostgreSQL, a primeira vez no processo também prepara a consulta no servidor
         e0 = extra(0)
         self.assertEqual(e0, 0)
         e1, e2, e8 = extra(1), extra(2), extra(8)

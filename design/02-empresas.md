@@ -893,3 +893,13 @@ O detalhamento retornado (`Explained`) mostra LO, distribuições anteriores, LD
 - **Progressão de estrelas [PROV]:** 1→2★ 50%, 2→3★ 100%, 3→4★ 200%, 4→5★ 400% do custo de fundação; natureza `COMPANY_UPGRADE`; destino União. Preserva os requisitos de imóvel (`10` §16) e o bloqueio por inadimplência; uma melhoria por vez.
 - **Troca de produção [PROV]:** 1% do custo de fundação em troca efetiva; natureza `PRODUCTION_CHANGE_FEE`; escolher de novo o mesmo produto não cobra; operação recusada não cobra; cobrança e troca são um só ato. O destinatário não estava definido em decisão anterior (ver `DECISOES_PENDENTES.md`, P-01).
 - **Renúncia do Dono à remuneração futura:** voluntária, só para a frente, registrada; não cancela salário já reconhecido, não muda dívidas com terceiros nem as regras de lucro.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Loja vende um mínimo por dia sem Vendedor, crescente com a estrela (P-15). **Provisório:** PV-01.
+- A taxa de troca de produção vai para o Município onde a empresa opera (P-01): PV-02. O Dono que renunciou pode voltar a receber depois de 30 dias (P-04).
+- Administrador com permissões separadas, limite diário, histórico e revogação: altera a regra anterior de que só o Dono decide. **Provisório:** PV-21, PV-23.
+- Obra consome materiais na proporção do progresso: PV-33. Obra de luxo exige arquiteto: PV-22.
+- Tipo novo: Escola particular (PV-24).

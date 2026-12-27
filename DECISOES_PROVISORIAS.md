@@ -2,7 +2,7 @@
 
 Tudo o que foi implementado e integrado sob a autorização provisória do Game Director de 2026-12-27 (`docs/mandatos/2026-12-27-terceiro-mandato.md`) e que **ainda não é decisão definitiva**. Cada item pode ser aprovado, modificado ou rejeitado sozinho: a resposta pode ser só o código e a escolha (ex.: "PV-08: aprovar; PV-11: margem de alimentos 60%").
 
-Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão aqui); **escolha do Dev** é o que falta confirmar. "Onde muda" diz o arquivo do número. Os números também saem em `manage.py list_provisional`.
+Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão aqui); **escolha do Dev** é o que falta confirmar. "Onde muda" diz o arquivo do número. Todos os números, de todos os sistemas, saem em `manage.py provisional_values` (ou só de um: `provisional_values military`).
 
 | Situação | Significado |
 |---|---|

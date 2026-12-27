@@ -457,3 +457,9 @@ Em especial:
 09 — Orçamento Público → orçamento e financiamento público
 10 — Imóveis e Zonas → regras detalhadas de propriedades e zonas
 22 — Receitas-Produção → produtos, recursos, receitas e regras de produção
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- A capital do país é um campo explícito do mundo (`Nation`), escolhido no cenário (P-06).

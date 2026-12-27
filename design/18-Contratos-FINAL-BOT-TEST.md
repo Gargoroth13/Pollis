@@ -215,3 +215,9 @@ O motor de contratos é reutilizado por 19 — Militar em dois fluxos distintos,
 - **Fluxo B — Fornecimento ao Exército:** comprador é o governo federal, pago com o caixa federal conforme o orçamento militar e os compromissos; entrega ao estoque militar institucional.
 
 As proteções contra pagamento duplo e entrega duplicada valem nos dois fluxos. O registro monetário (P0.07) deve garantir que o valor retido nunca esteja disponível ao mesmo tempo para comprador e vendedor.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- §18.14: Fluxo A (Requisição Especial, anônima) implementado no app `military`, com dinheiro retido até a entrega. **Provisório:** PV-38.
