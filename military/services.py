@@ -1,8 +1,7 @@
 """
 Exército e Milícias, primeira fatia (P1.17a; design/19 §19.1–19.4, §19.7, §19.9, §19.37–19.38): pessoal, hierarquia, soldo, organização, banco e sucessão.
 
-Ações, mobilização, combate, treinamento, produção e melhorias dependem de números e fórmulas que o 19 §19.48 deixou para o Game Director (D-07, D-08) e não estão
-aqui. Travas: jogador(es) em ordem → quartel/milícia → contas (o protocolo do projeto).
+Melhorias, produção, Requisição Especial e treinamento: `supply`. Ações, mobilização e resolução: `operations`. Travas: jogador(es) em ordem → quartel/milícia → contas (o protocolo do projeto).
 """
 from __future__ import annotations
 
@@ -32,8 +31,8 @@ from budget import debt
 from budget.constants import Level
 
 from . import params
-from .constants import DischargeReason, LeaderChange, MembershipEnd, Rank, RequestStatus
-from .models import Barracks, JoinRequest, LeadershipEvent, Membership, Militia, RankChange, Soldier
+from .constants import DischargeReason, Facility, LeaderChange, MembershipEnd, ParticipantStatus, Rank, RequestStatus, SideName
+from .models import Barracks, JoinRequest, LeadershipEvent, Membership, Militia, Participant, RankChange, Soldier
 
 PROVIDER, PAY_TICK = "military", "military_pay"
 
@@ -91,12 +90,23 @@ def daily_payroll_cents() -> int:
     return sum(pay_of(Rank(r)) * n for r, n in counts.items())
 
 
+def committed(player_id: int) -> bool:
+    """O jogador está comprometido com uma ação em curso (19.33)?"""
+    from . import operations
+    return bool(operations.active()) and operations.participation_of(player_id) is not None
+
+
+def member_cap(m: Militia) -> int:
+    return params.FACILITY[Facility.HQ][m.hq]
+
+
 def operationally_eligible(soldier: Soldier, now: Optional[int] = None) -> Dict[str, Any]:
-    """Condições de prontidão que já têm regra (19.4, 19.14): 30 dias de serviço e não hospitalizado. Saúde mínima e distância aguardam valor (D-07)."""
+    """Condições de prontidão (19.4, 19.14): 30 dias de serviço, Saúde mínima, não hospitalizado e fora de outra ação. O alcance depende de quem comanda (`operations`)."""
     now = game_clock.now() if now is None else now
     checks = {"service": now - soldier.enlisted_at >= params.MIN_SERVICE_SECONDS,
-              "not_hospitalized": not Player.objects.filter(pk=soldier.player_id, hospitalized_until__gt=now).exists()}
-    return {"eligible": all(checks.values()), "checks": checks, "unspecified": ["min_health", "max_distance"]}
+              "health": Player.objects.filter(pk=soldier.player_id, health__gte=params.MIN_HEALTH).exists(),
+              "not_hospitalized": not Player.objects.filter(pk=soldier.player_id, hospitalized_until__gt=now).exists(), "not_in_operation": not committed(soldier.player_id)}
+    return {"eligible": all(checks.values()), "checks": checks}
 
 
 # --- Exército: vagas, entrada e saída ---------------------------------------------------------------------------------------------------------------
@@ -171,7 +181,9 @@ def enlist(player_id: Any, target: Any) -> ActionResult:
 
 
 def leave_refusal(player_id: Any) -> Optional[ActionResult]:
-    return None if soldier_of(player_id) is not None else refuse("NOT_A_SOLDIER")
+    if soldier_of(player_id) is None:
+        return refuse("NOT_A_SOLDIER")
+    return refuse("IN_OPERATION") if committed(player_id) else None                  # mobilizado, não abandona o posto no meio da ação
 
 
 def leave_army(player_id: Any) -> ActionResult:
@@ -186,7 +198,12 @@ def leave_army(player_id: Any) -> ActionResult:
 
 def discharge(player_id: int, reason: DischargeReason, at: int) -> bool:
     """Encerra o serviço; o posto de comando fica vago. A Especialização Militar é do jogador e permanece (19.38). O jogador já deve estar travado."""
+    _leave_operation(player_id, SideName.ARMY, at)
     return bool(Soldier.objects.filter(player_id=player_id, ended_at__isnull=True).update(ended_at=at, end_reason=reason.value))
+
+
+def _leave_operation(player_id: int, side: SideName, at: int) -> None:
+    Participant.objects.filter(player_id=player_id, side=side.value, status=ParticipantStatus.ACTIVE.value).update(status=ParticipantStatus.LEFT.value, ended_at=at)
 
 
 # --- Exército: cadeia de comando (19.2) ------------------------------------------------------------------------------------------------------------------
@@ -290,8 +307,6 @@ def _name_ok(name: Any) -> bool:
 def found_refusal(player_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
     if not _params(target, "name") or not _name_ok(target["name"]):
         return refuse("INVALID_PARAMS")
-    if params.MILITIA_FOUNDING_COST_CENTS is None:
-        return refuse("PARAM_UNSPECIFIED", param="militia_founding_cost_cents")
     if membership_of(player_id) is not None:
         return refuse("ALREADY_IN_A_MILITIA")
     if Militia.objects.filter(name=target["name"].strip()).exists():
@@ -364,8 +379,8 @@ def decide_refusal(player_id: Any, target: Any, now: Optional[int] = None) -> Op
         return refuse("REQUEST_NOT_FOUND" if m is not None else "NOT_LEADER")
     if target["approve"] and membership_of(r.player_id) is not None:
         return refuse("ALREADY_IN_A_MILITIA")
-    if target["approve"] and params.MILITIA_MEMBER_CAP is not None and member_count(m.pk) >= params.MILITIA_MEMBER_CAP:
-        return refuse("MILITIA_FULL", cap=params.MILITIA_MEMBER_CAP)
+    if target["approve"] and member_count(m.pk) >= member_cap(m):
+        return refuse("MILITIA_FULL", cap=member_cap(m))
     return None
 
 
@@ -394,6 +409,7 @@ def leave_militia_refusal(player_id: Any) -> Optional[ActionResult]:
 def _leave(membership: Membership, reason: MembershipEnd, now: int) -> None:
     """Sai da organização; se era o líder, a liderança passa pela mesma sucessão da deposição (19.37). A milícia deve estar travada."""
     Membership.objects.filter(pk=membership.pk).update(ended_at=now, end_reason=reason.value)
+    _leave_operation(membership.player_id, SideName.MILITIA, now)
     m = Militia.objects.get(pk=membership.militia_id)
     if m.successor_id == membership.player_id:
         Militia.objects.filter(pk=m.pk).update(successor=None)
@@ -553,6 +569,11 @@ def seed_militia(leader_id: int, name: str, *, scenario: str, members: Iterable[
         if Militia.objects.filter(name=name.strip()).exists():
             return refuse("NAME_TAKEN")
         m = _create(leader_id, name.strip(), LeaderChange.SCENARIO, scenario)
+        fits = [level for level, cap in params.FACILITY[Facility.HQ].items() if cap >= len(people)]
+        if not fits:
+            transaction.set_rollback(True)
+            return refuse("MILITIA_FULL", cap=max(params.FACILITY[Facility.HQ].values()))
+        Militia.objects.filter(pk=m.pk).update(hq=min(fits))                                  # a Sede da organização que já existia comporta os membros que ela tem
         for p in people:
             if p != leader_id:
                 Membership.objects.create(militia=m, player_id=p, joined_at=m.founded_at)
@@ -600,3 +621,5 @@ def register() -> None:
     finance.register_founder_check(PROVIDER, _founder_check)
     politics_services.register_office_taken_hook(PROVIDER, _on_office_taken)
     ticks.register(ticks.WORLD, TickKind.DAILY, PAY_TICK, priority=45)(lambda tick, ctx: pay_soldiers(tick.at))       # entre a folha política (40) e a das empresas (50)
+    from . import operations
+    operations.register()

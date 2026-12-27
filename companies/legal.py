@@ -21,6 +21,13 @@ def income_tax_rate() -> Decimal:
     return _rate("income_tax", params.INCOME_TAX_RATE)
 
 
+def tax_city(company_id: int):
+    """09 §45.5: o imposto de vendas e o de salários pertencem à cidade onde a empresa opera. None: ninguém sabe a cidade, e o imposto não é atribuído a nenhuma."""
+    from . import gates
+    city = gates.city_of(company_id)
+    return None if city is None else ("city", city)
+
+
 def sales_tax_rate() -> Decimal:
     from contracts.params import SALES_TAX_RATE
     return _rate("sales_tax", SALES_TAX_RATE)

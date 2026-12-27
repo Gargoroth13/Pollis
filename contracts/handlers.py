@@ -261,7 +261,7 @@ class SupplyHandler(Handler):
                 if not inc.ok:
                     raise _Step(inc.code, Responsible.B, inc.detail)
                 pay = ledger.post_taxed_payment(
-                    buyer_acc, seller_acc, gross, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), key=key,
+                    buyer_acc, seller_acc, gross, nature=Nature.SALE, tax_rate=legal.sales_tax_rate(), territory=legal.tax_city(contract.party_a_id), key=key,
                     reference_kind=REFERENCE_KIND, reference_id=f"{contract.pk}:{sequence}", at=at, competence_day=due_day,
                     operation="contract_supply", explained_extra={"contract": contract.pk, "sequence": sequence},
                     **self.payment_options(contract, gross))

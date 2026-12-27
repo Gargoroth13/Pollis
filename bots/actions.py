@@ -21,13 +21,15 @@ SYSTEM_OF: Dict[str, str] = {
     "veto_proposal": "legislation", "suggest_law": "legislation", "adopt_suggestion": "legislation", "dismiss_suggestion": "legislation",
     "set_army_vacancies": "military", "enlist": "military", "leave_army": "military", "appoint_officer": "military",
     "found_militia": "organizations", "request_militia": "organizations", "decide_militia_request": "organizations", "leave_militia": "organizations",
-    "lead_militia": "organizations", "set_militia_anonymity": "organizations", "donate_militia": "organizations",
+    "lead_militia": "organizations", "set_militia_anonymity": "organizations", "donate_militia": "organizations", "upgrade_militia": "organizations", "militia_produce": "organizations", "open_requisition": "organizations",
+    "cancel_requisition": "organizations", "fill_requisition": "market", "train": "military", "mobilize_soldiers": "military", "request_reinforcements": "military",
+    "declare_operation": "military", "join_operation": "military", "leave_operation": "military", "withdraw_operation": "military",
     "issue_bond": "budget", "withdraw_bond": "budget", "buy_bond": "budget",
     "budget_transfer": "budget", "set_hospital_policy": "hospital", "choose_provisional_president": "politics", "buy_hospital_food": "hospital", "create_public_work": "budget", "cancel_public_work": "budget", "take_public_work": "budget", "open_public_auction": "properties", "set_budget_plan": "budget", "confirm_budget_plan": "budget",
 }
 SOCIAL_ACTIONS = frozenset({"propose_contract", "accept_contract", "apply_position", "approve_application", "open_position", "send_item", "vote",
                             "register_candidacy", "rent_unit", "buy_property", "cast_vote", "buy_offer",
-                            "request_militia", "decide_militia_request", "donate_militia"})
+                            "request_militia", "decide_militia_request", "donate_militia", "join_operation"})
 
 
 def system_of(action_id: str) -> str:

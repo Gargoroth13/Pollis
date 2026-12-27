@@ -30,9 +30,11 @@ from inventory.models import InventoryItem
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import orders
+from market import orders, pricing
 from market.models import Offer
-from military.models import Barracks, JoinRequest, Membership, Militia, Soldier
+from military import params as military_params, supply
+from military.constants import Facility
+from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Soldier
 from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
@@ -43,7 +45,7 @@ from schools import expansion, staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 
-from .texts import CARGOS, OFFICES, PARAM_SIDE, RANKS, law_value
+from .texts import CARGOS, FACILITIES, OFFICES, PARAM_SIDE, RANKS, law_value
 
 Option = Tuple[Any, str]
 MAX_OPTIONS = 300
@@ -456,6 +458,49 @@ def _militias(p):
     return list(Militia.objects.order_by("name").values_list("pk", "name")[:MAX_OPTIONS])
 
 
+def _facilities(p):
+    m = Militia.objects.filter(leader_id=p).first()
+    return [(f.value, f"{FACILITIES[f.value]} {getattr(m, f.value)} → {getattr(m, f.value) + 1} · {reais(military_params.FACILITY_COST_CENTS[getattr(m, f.value) + 1])}")
+            for f in Facility if m is not None and getattr(m, f.value) < military_params.MAX_FACILITY]
+
+
+def _militia_recipes(p):
+    return [(k, f"{catalog.get_product(k).name} (usa {', '.join(i.name for i in catalog.recipe_of(k).inputs)})") for k in supply.RECIPES]
+
+
+def _requisition_products(p):
+    return [(x.key, f"{x.name} · referência {reais(int(limits.reference))}") for x in supply.requisition_products() if (limits := pricing.limits_of(x)) is not None]
+
+
+def _requisition_label(r):
+    return f"{r['quantity']} × {r['name']} a {reais(r['unit_price_cents'])}"
+
+
+def _open_requisitions(p):
+    return [(r["requisition"], _requisition_label(r)) for r in supply.listing(MAX_OPTIONS)]
+
+
+def _my_requisitions(p):
+    m = Militia.objects.filter(leader_id=p).first()
+    return [(r["requisition"], _requisition_label(r)) for r in supply.own_requisitions(m.pk) if r["status"] == "open"] if m is not None else []
+
+
+def _suppliers(p):
+    return [(c.pk, c.name) for c in my_companies(p) if c.type in ("matrix", "industrial")]
+
+
+def _operation_label(op):
+    return f"{op.militia.name} em {op.city.name}" + (" (Sede do Governo)" if op.seat else "")
+
+
+def _running_operations(p):
+    return [(op.pk, _operation_label(op)) for op in Operation.objects.select_related("militia", "city").filter(status="active").order_by("pk")]
+
+
+def _militia_operations(p):
+    return [(op.pk, _operation_label(op)) for op in Operation.objects.select_related("militia", "city").filter(status="active", militia__memberships__player_id=p, militia__memberships__ended_at__isnull=True)]
+
+
 def _militia_requests(p):
     return [(r.pk, r.player.user.username) for r in JoinRequest.objects.filter(militia__leader_id=p, status="pending").select_related("player__user")]
 
@@ -590,6 +635,16 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "lead_militia": (C("player", "Membro", _militia_members), C("act", "Ato", fixed(("remove", "Remover"), ("successor", "Designar sucessor"), ("transfer", "Passar a liderança")))),
     "set_militia_anonymity": (Field("anonymous", "Ocultar membros", "bool"),),
     "donate_militia": (C("militia", "Milícia", _militias), M("amount_cents", "Valor (R$)")),
+    "upgrade_militia": (C("facility", "O que melhorar", _facilities),),
+    "militia_produce": (C("product", "O que produzir", _militia_recipes),),
+    "open_requisition": (C("product", "Produto", _requisition_products), Field("quantity", "Quantidade"), M("unit_price_cents", "Preço por unidade (R$)")),
+    "cancel_requisition": (C("requisition", "Requisição", _my_requisitions),),
+    "fill_requisition": (C("requisition", "Requisição", _open_requisitions), C("company", "Empresa", _suppliers)),
+    "declare_operation": (C("city", "Cidade", _cities), C("kind", "Tipo", fixed(("peaceful", "Pacífica"), ("violent", "Violenta"))),
+                          Field("seat", "Mirar a Sede do Governo", "bool", help="Só na capital do país: a vitória depõe o Presidente")),
+    "join_operation": (C("operation", "Ação", _militia_operations),),
+    "mobilize_soldiers": (C("operation", "Ação", _running_operations), Field("quantity", "Militares")),
+    "request_reinforcements": (C("operation", "Ação", _running_operations),),
 }
 
 

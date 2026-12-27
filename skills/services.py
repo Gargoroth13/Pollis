@@ -154,6 +154,11 @@ def _use_specialization(ctx: ActionHookContext, key: str, sbal: SkillBalance) ->
     return {"key": key, "gain": gain, "value": row.value, "historic_max": row.historic_max}
 
 
+def practise(ctx: ActionHookContext, key: str) -> Dict[str, Any]:
+    """Uma vez de prática de uma especialização fora do Trabalho (19 §19.1.2: o treinamento militar)."""
+    return _use_specialization(ctx, key, get_skill_balance())
+
+
 def on_action(ctx: ActionHookContext) -> Optional[Dict[str, Any]]:
     """Hook de players.services.perform_action: skills crescem pela ATIVIDADE (01 §1.1)."""
     sbal = get_skill_balance()

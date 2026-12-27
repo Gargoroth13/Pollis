@@ -59,6 +59,17 @@ class CitizenTests(PlayerTestCase):
         Player.objects.filter(pk=bot.player_id).update(created_at_game=0)
         self.assertEqual([f["code"] for f in audit_bots()["findings"]], ["ACCOUNT_AGE_WITHOUT_RECORD"])
 
+    def test_the_army_of_day_zero_already_served_and_has_its_equipment(self):
+        from military.models import Soldier
+        from procurement.services import stock_of
+        from ledger import services as ledger
+        self.build(army={"soldiers_per_state_capital": 2, "vacancies": 1, "equipment": {"military_weapons": 9}}, militias=[{"name": "Livres", "members": 3, "stock": {"improvised_armor": 4}}],
+                   grants={**CONFIG["grants"], "militia_bank": 100})
+        self.assertTrue(Soldier.objects.exists())
+        self.assertEqual({(self.clk.now() - s.enlisted_at) // DAY >= 30 for s in Soldier.objects.all()}, {True})
+        self.assertEqual(stock_of(ledger.union_account().pk, "military_weapons"), 9)
+        self.assertTrue(audit_bots()["ok"], audit_bots()["findings"])
+
     def test_the_configuration_is_explicit(self):
         for bad in ({}, {"established_percent": 101, "max_account_days": 360}, {"established_percent": 10, "max_account_days": 5}, {**PEOPLE, "x": 1}):
             with self.assertRaises(scenario.ScenarioError):
