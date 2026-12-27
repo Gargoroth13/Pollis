@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from functools import wraps
+from typing import Dict, List, Tuple
 
 from django.contrib import messages
 from django.contrib.auth import login
@@ -68,9 +69,21 @@ def _card(player_id: int, form_id: str, available):
     action_id = nav.action_of(form_id)
     a = available[action_id]
     form = fields.rendered(player_id, form_id) if a.available else []
-    empty = [f["label"] for f in form if f["kind"] == "choice" and f["required"] and not f["options"]]
-    return {"id": form_id, "name": nav.FORM_TITLES.get(form_id, a.name), "available": a.available and not empty, "fields": form,
-            "blocked": [reason(code) for code in (a.blocked_by or (a.code,))] if not a.available else [f"Nada disponível em “{label}” agora." for label in empty]}
+    why = [reason(f["empty"]) if f["empty"] else f"Nada disponível em “{f['label']}” agora." for f in form if f["kind"] == "choice" and f["required"] and not f["options"]]
+    if a.available and not why:
+        code = fields.refine(player_id, action_id, form)
+        why = [reason(code)] if code else []
+    return {"id": form_id, "name": nav.FORM_TITLES.get(form_id, a.name), "available": a.available and not why, "fields": form,
+            "blocked": [reason(code) for code in (a.blocked_by or (a.code,))] if not a.available else list(dict.fromkeys(why))}
+
+
+def _by_reason(cards) -> List[Tuple[str, List[str]]]:
+    """O mesmo motivo aparece uma vez, com as ações que ele impede: quem não governa não precisa ler a mesma frase dez vezes."""
+    out: Dict[str, List[str]] = {}
+    for c in cards:
+        if not c["available"]:
+            out.setdefault(" ".join(c["blocked"]), []).append(c["name"])
+    return list(out.items())
 
 
 @require_GET
@@ -83,7 +96,7 @@ def section(request, player_id, slug):
     available = {a.action_id: a for a in registry.available_actions(player_id)} if current.actions else {}
     cards = [_card(player_id, f, available) for f in current.actions]
     return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
-                                                "cards": [c for c in cards if c["available"]], "blocked": [c for c in cards if not c["available"]],
+                                                "cards": [c for c in cards if c["available"]], "blocked": _by_reason(cards),
                                                 "market": market.view(player_id, request.GET) if slug == "mercado" else None, "links": details.section_links(player_id, slug)})
 
 

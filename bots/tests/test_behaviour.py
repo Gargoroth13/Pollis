@@ -9,8 +9,13 @@ from bots.policy import Context, HybridPolicy
 from catalog.loader import sync_catalog
 from catalog.models import Product
 from companies.models import Application, Company, Position, ProductionLine, StockItem
+from companies.services import company_account
+from companies.tests.test_retail import RetailBase
 from geography.models import Lot
-from market.models import Offer
+from ledger import services as ledger
+from ledger.money import competence_day_of
+from market.models import MarketTransaction, Offer
+from players import registry
 from players.tests.base import PlayerTestCase
 from properties.models import CompanyLocation
 
@@ -61,7 +66,7 @@ class AgentTests(PlayerTestCase):
         rank = lambda obs, w: HybridPolicy(w, "x").rank(obs, mask, self.context({}))[0][1]
         self.assertEqual(rank(hungry, {}), "consume")
         self.assertEqual(rank(hungry, {"study": {"bias": 2.0}}), "study")
-        self.assertEqual((tuning.instinct(full, "consume"), tuning.instinct({"nutrition": "4"}, "consume")), (0.0, 0.0))
+        self.assertEqual((tuning.instinct(full, "consume"), tuning.instinct({"nutrition": "4"}, "consume")), (-tuning.get("waste"), 0.0))        # bem alimentado, comer desperdiça
         self.assertGreater(tuning.instinct({"nutrition": "4"}, "buy_offer"), 0)
 
     def test_the_model_sees_the_product_and_never_the_seller(self):
@@ -182,3 +187,40 @@ class PlanningTests(PlayerTestCase):
         a, b = Counter(work=5, study=5), Counter(travel=3)
         self.assertEqual((divergence(a, a), divergence(a, b)), (0.0, 1.0))
         self.assertTrue(0 < divergence(a, Counter(work=5, study=1)) < 1)
+
+
+class TreasuryTests(RetailBase):
+    """Dinheiro preso em ordens parou uma cadeia de alimentos inteira num ensaio de 40 Bots (2026-12-27): as lojas tinham caixa, mas todo ele reservado para produtos que ninguém fabricava."""
+
+    def view(self):
+        return targets.View(self.boss.pk, random.Random(1), self.clk.now())
+
+    def order(self, quantity, price):
+        res = registry.execute_action(self.boss.pk, "create_order", {"buyer": {"kind": "company", "id": self.shop}, "product": "bread", "quantity": quantity, "unit_price_cents": price})
+        self.assertTrue(res.ok, res)
+        return res.detail["order"]
+
+    def test_orders_never_lock_more_than_a_quarter_of_the_money(self):
+        cash = ledger.available_of(company_account(self.shop).pk)
+        with mock.patch.object(business, "on_sale", return_value={"bread": 5}):
+            found = [t for t in targets._create_order(self.view()) if t["buyer"] == {"kind": "company", "id": self.shop}]
+        self.assertEqual({t["product"] for t in found}, {"bread"})                              # nada do que ninguém vende
+        self.assertTrue(all(0 < t["quantity"] * t["unit_price_cents"] <= cash * targets.ORDER_SHARE for t in found))
+
+    def test_a_shop_with_its_cash_tied_up_thinks_of_cancelling(self):
+        cash = ledger.available_of(company_account(self.shop).pk)
+        order = self.order(1, cash * 9 // 10)
+        self.assertEqual(business.tied_up(self.boss.pk, [self.shop], set()), [])                  # não falta nada: é uma escolha do Dono
+        self.assertEqual(business.tied_up(self.boss.pk, [self.shop], {self.shop}), [("company", self.shop)])
+        self.assertEqual(tuning.instinct({"orders_to_drop": 1}, "cancel_order"), tuning.get("business"))
+        self.assertIn({"order": order}, targets._cancel_order(self.view()))
+
+    def test_the_break_even_price_covers_goods_wages_and_tax(self):
+        self.assertIsNone(business.break_even(self.shop, "bread", self.clk.now()))              # ainda não comprou: nada a comparar
+        bread, day = Product.objects.get(key="bread"), competence_day_of(self.clk.now())
+        common = {"product": bread, "at": self.clk.now(), "competence_day": day}
+        MarketTransaction.objects.create(quantity=10, unit_price_cents=900, total_cents=9_000, buyer_kind="company", buyer_id=self.shop, seller_kind="company", seller_id=self.firm, channel="inter_company", ledger_key="c", **common)
+        self.assertEqual(business.break_even(self.shop, "bread", self.clk.now()), 948)          # 900 ÷ (1 − 5%) arredondado para cima
+        self.assertTrue(registry.execute_action(self.seller.pk, "work").ok)
+        MarketTransaction.objects.create(quantity=5, unit_price_cents=1_000, total_cents=5_000, buyer_kind="player", buyer_id=self.boss.pk, seller_kind="company", seller_id=self.shop, channel="retail", ledger_key="v", **common)
+        self.assertEqual(business.break_even(self.shop, "bread", self.clk.now()), 1_158)        # + R$ 10 de salário ÷ 5 vendidas

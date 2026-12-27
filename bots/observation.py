@@ -37,7 +37,7 @@ from . import business, masking
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "orders_to_drop", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -114,7 +114,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "company_staff": 0 if not owned else Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
-        "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose),
+        "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose), "orders_to_drop": len(business.tied_up(player_id, owned, needs.supply)),
         "properties": len(_titles(player_id)) + sum(len(_company_titles(pk)) for pk in owned), "contracts_active": len(set(chain(_contracts("player", player_id), *(_contracts("company", pk) for pk in owned)))),
         "contracts_waiting": len(set(chain(_asked("player", player_id), *(_asked("company", pk) for pk in owned)))),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),

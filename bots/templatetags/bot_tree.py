@@ -23,4 +23,4 @@ def tree(value):
         return format_html_join(", ", "{}", ((tree(v),) for v in value))
     if isinstance(value, SafeString):
         return value                                            # já escapado por quem montou (contas de `web.explain`)
-    return "—" if value is None or value == "" else str(value)
+    return "—" if value is None or value == "" else str(value).replace("R$ ", "R$\u00a0")           # o valor nunca se separa do R$ na quebra de linha

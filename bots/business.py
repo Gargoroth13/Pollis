@@ -5,17 +5,24 @@ O que o Dono vê nas próprias empresas e que pede uma providência: mercadoria 
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Dict, FrozenSet, List, NamedTuple, Set, Tuple
+from decimal import ROUND_CEILING, Decimal
+from typing import Dict, FrozenSet, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from django.db.models import Sum
 
 from catalog import services as catalog
 from catalog.models import Product
-from companies import construction, production, stock
+from companies import construction, finance, legal, production, stock
+from companies.services import company_account
 from companies.constants import ApplicationStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, StockItem, StockMovement
+from core.prepared import prepared
 from core.readscope import memo
-from market.models import Offer, PurchaseOrder
+from ledger import services as ledger
+from ledger.constants import Nature
+from ledger.models import Entry
+from ledger.money import competence_day_of
+from market.models import MarketTransaction, Offer, PurchaseOrder
 
 TO_SELL = 10                # unidades livres que já valem um anúncio
 LOW_STOCK = 20              # abaixo disto o Dono pensa em repor
@@ -97,6 +104,53 @@ def in_short_supply() -> FrozenSet[str]:
         recipe = catalog.recipe_of(key)
         short |= {i.key for i in recipe.inputs if missing(i.key)} if recipe is not None else set()
     return frozenset(short)
+
+
+@prepared
+def _orders_of(kind, buyer_id):
+    return PurchaseOrder.objects.filter(buyer_kind=kind, buyer_id=buyer_id, status="open").order_by().values_list("remaining", "unit_price_cents")
+
+
+def tied_cents(kind: str, buyer_id: int) -> int:
+    """Dinheiro preso nas ordens de compra abertas de alguém (só ele vê as próprias)."""
+    return sum(n * price for n, price in _orders_of(kind, buyer_id))
+
+
+def tied_up(player_id: int, owned: Iterable[int], short: Set[int]) -> List[Tuple[str, int]]:
+    """Quem tem mais dinheiro preso em ordens do que livre: o próprio jogador, e as empresas dele que precisam comprar ou pagar contas. É hora de cancelar uma ordem."""
+    out = []
+    tied = tied_cents("player", player_id)
+    if tied and tied > ledger.available_of(ledger.player_account(player_id).pk):
+        out.append(("player", player_id))
+    for pk in owned:
+        tied = tied_cents("company", pk)
+        if tied and tied > ledger.available_of(company_account(pk).pk) and (pk in short or finance.state_of(pk) is finance.FinancialState.DEFAULT):
+            out.append(("company", pk))
+    return out
+
+
+COST_DAYS = 3                       # dias de contas que o Dono olha para saber quanto custa uma unidade
+
+
+def break_even(company_id: int, product_key: str, now: int) -> Optional[int]:
+    """
+    Por quanto a unidade precisa sair para não dar prejuízo, com as contas dos últimos dias da própria empresa: material pago, salários por unidade vendida e imposto de venda.
+    None enquanto não há compra nenhuma (nada a comparar). Os salários contam no máximo metade do material: um dia fraco de vendas não vira um preço impossível.
+    """
+    since = competence_day_of(now) - COST_DAYS
+    recipe = catalog.recipe_of(product_key)
+    paid = {key: Decimal(total) / units for key, total, units in MarketTransaction.objects.filter(buyer_kind="company", buyer_id=company_id, competence_day__gte=since)
+            .values_list("product__key").annotate(t=Sum("total_cents"), n=Sum("quantity")).order_by() if units}
+    if product_key in paid:
+        material = paid[product_key]
+    elif recipe is not None and all(i.key in paid for i in recipe.inputs):
+        material = sum(paid[i.key] * i.quantity for i in recipe.inputs) / recipe.yield_quantity
+    else:
+        return None
+    sold = MarketTransaction.objects.filter(seller_kind="company", seller_id=company_id, competence_day__gte=since).aggregate(n=Sum("quantity"))["n"] or 0
+    wages = Entry.objects.filter(from_account_id=company_account(company_id).pk, nature__in=(Nature.WAGE.value, Nature.TAX_INCOME.value), competence_day__gte=since).aggregate(s=Sum("amount"))["s"] or 0
+    labour = min(Decimal(wages) / sold, material / 2) if sold else Decimal(0)
+    return int(((material + labour) / (1 - legal.sales_tax_rate())).to_integral_value(rounding=ROUND_CEILING))
 
 
 def idle(company_id: int, now: int) -> bool:

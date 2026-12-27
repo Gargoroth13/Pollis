@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from budget import bonds
 from budget.constants import MUNICIPAL_AREAS, Level
+from budget.authority import provisional_of
 from budget.govs import account_of, gov_of
 from django.db.models import Q
 
@@ -30,6 +31,7 @@ from inventory.models import InventoryItem
 from ledger.money import competence_day_of
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
+from legislation.proposals import proposer_refusal
 from market import orders, pricing
 from market.models import Offer
 from military import params as military_params, supply
@@ -59,6 +61,7 @@ class Field:
     options: Optional[Callable[[int], List[Option]]] = None
     required: bool = True
     help: str = ""
+    empty: str = ""                                     # código do motivo quando não há opção (sem ele: "Nada disponível")
 
 
 def reais(cents: Any) -> str:
@@ -328,6 +331,38 @@ def _governments(p):
         ({"level": "municipality", "id": pk}, n) for pk, n in City.objects.order_by("name").values_list("pk", "name")]
 
 
+EXECUTIVE = {"president": Level.UNION, "governor": Level.STATE, "mayor": Level.MUNICIPALITY}
+
+
+def _i_govern(p) -> List[Tuple[Level, int]]:
+    return [(EXECUTIVE[office], territory or 0) for office, territory in Mandate.objects.filter(holder_id=p, ended_at__isnull=True, office__in=EXECUTIVE).values_list("office", "territory")]
+
+
+def _my_governments(p):
+    """Só os governos de que o jogador é titular: oferecer os outros seria convidar a uma recusa."""
+    mine = {(level.value, 0 if level is Level.UNION else territory) for level, territory in _i_govern(p)}
+    return [(g, name) for g, name in _governments(p) if (g["level"], g["id"]) in mine] if mine else []
+
+
+def _my_cities(p):
+    ids = [territory for level, territory in _i_govern(p) if level is Level.MUNICIPALITY]
+    return list(City.objects.filter(pk__in=ids).order_by("name").values_list("pk", "name"))
+
+
+def _cities_i_answer_for(p):
+    """As de que é Prefeito e, para o essencial, as sem Prefeito por que responde (mandato do GD de 2026-12-27, 5.2)."""
+    mayors = Mandate.objects.filter(office="mayor", ended_at__isnull=True).values_list("territory", flat=True)
+    vacant = City.objects.exclude(pk__in=list(mayors)).order_by("name").values_list("pk", "name")
+    return _my_cities(p) + [(pk, name) for pk, name in vacant if provisional_of(Level.MUNICIPALITY, pk) == p]
+
+
+def _ranks(p):
+    """Presidente nomeia o Marechal; Marechal, Generais; General, Capitães (19 §19.3)."""
+    soldier = Soldier.objects.filter(player_id=p, ended_at__isnull=True).values_list("rank", flat=True).first()
+    allowed = (["marshal"] if (Level.UNION, 0) in _i_govern(p) else []) + {"marshal": ["general"], "general": ["captain"]}.get(soldier, [])
+    return [(rank, RANKS[rank]) for rank in allowed]
+
+
 def _public_kinds(p):
     return [(k, f"{company_params.CONSTRUCTION_PROJECTS[k].name} · até {reais(int(works.price_ceiling(k).value))}") for k in works.kinds()]
 
@@ -345,7 +380,7 @@ def _auctionable_lots(p):
     """Terrenos do Município de que o jogador é Prefeito: o filtro vem antes do limite."""
     cities = Mandate.objects.filter(holder_id=p, office="mayor", ended_at__isnull=True).values_list("territory", flat=True)
     rows = Lot.objects.select_related("neighborhood__city").filter(neighborhood__city_id__in=list(cities), occupation="empty", title__isnull=True, category__in=("residential", "commercial", "industrial", "rural"))
-    return [(x.pk, f"{_lot_label(x)} ({x.category})") for x in rows.exclude(auctions__status="open").order_by("category", "pk")[:MAX_OPTIONS]]
+    return [(x.pk, f"{_lot_label(x)} ({LABELS[Category(x.category)]})") for x in rows.exclude(auctions__status="open").order_by("category", "pk")[:MAX_OPTIONS]]
 
 
 def _open_works(p):
@@ -535,6 +570,8 @@ _SCHEDULE = (C("frequency", "Frequência", fixed(("once", "Uma vez"), ("daily", 
              Field("starts_on", "Começa em (dias a partir de hoje)", "day"), Field("ends_on", "Termina em (dias a partir de hoje)", "day", required=False),
              M("penalty_cents", "Multa por quebra (R$)", required=False))
 
+OFFICE = "NOT_OFFICE_HOLDER"
+
 # Ações cujo alvo é um valor simples: o único campo é o próprio alvo.
 SCALAR = {"travel": C("lot", "Destino", _lots), "consume": C("product", "Item", _food)}
 
@@ -548,16 +585,16 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "set_school_budget": (C("school", "Escola", _public_schools), M("amount_cents", "Orçamento de 30 dias (R$)", help="Vale para salários e materiais; o que sobrar não acumula")),
     "set_school_salary": (C("position", "Cargo", _school_staff), M("salary_cents", "Novo salário por Trabalhar (R$)")),
     "buy_school_materials": (C("school", "Escola", _public_schools), C("offer", "Oferta", _school_supplies), Field("quantity", "Quantidade")),
-    "set_course_price": (C("city", "Cidade", _cities), C("course", "Curso", _all_courses), M("price_cents", "Preço do curso (R$)")),
+    "set_course_price": (C("city", "Cidade", _my_cities, empty=OFFICE), C("course", "Curso", _all_courses), M("price_cents", "Preço do curso (R$)")),
     "set_school_tuition": (C("school", "Escola", _private_schools), M("daily_cents", "Mensalidade cobrada por dia (R$)")),
     "supply_private_school": (C("school", "Escola", _private_schools), Field("quantity", "Quantidade", help="Sai do estoque da empresa")),
     "open_school_expansion": (C("school", "Escola", _any_school_i_run), M("price_cents", "Quanto pagar à Construtora (R$)")),
     "cancel_school_expansion": (C("expansion", "Ampliação", _expansions("open", "building")),),
-    "take_school_expansion": (C("expansion", "Ampliação", _expansions("open")), C("company", "Construtora", _companies)),
+    "take_school_expansion": (C("expansion", "Ampliação", _expansions("open")), C("company", "Construtora", _builders)),
     "grant_administrator": (C("company", "Empresa", _own_companies), C("player", "Administrador", _administrators), *(Field(f"may_{p.value}", label, "choice", fixed(("yes", "Sim"), ("no", "Não"))) for p, label in PERMISSIONS.items()),
                             M("daily_limit_cents", "Limite de gasto por dia (R$)")),
     "revoke_administrator": (C("company", "Empresa", _own_companies), C("player", "Administrador", _administrators)),
-    "offer_architect_project": (C("company", "Construtora", _companies), C("player", "Arquiteto", _architects), C("project", "Obra", _luxury), M("fee_cents", "Honorário (R$)")),
+    "offer_architect_project": (C("company", "Construtora", _builders), C("player", "Arquiteto", _architects), C("project", "Obra", _luxury), M("fee_cents", "Honorário (R$)")),
     "accept_architect_project": (C("proposal", "Projeto", _architect_offers("offered")),),
     "end_architect_project": (C("proposal", "Projeto", _architect_offers("offered", "accepted")),),
     "appoint_director": (C("school", "Escola", _public_schools), C("player", "Diretor", _players), M("salary_cents", "Salário por Trabalhar (R$)")),
@@ -568,7 +605,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "reactivate_owner_pay": (C("company", "Empresa", _companies),),
     "distribute_profit": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "open_position": (C("company", "Empresa", _companies), C("kind", "Cargo", KINDS), M("salary_cents", "Salário por Trabalhar (R$)"),
-                      *(Field(f"needs_{k}", f"{name} mínimo", required=False) for k, name in (("intelligence", "Inteligência"), ("physical", "Físico"), ("charisma", "Carisma")))),
+                      *(Field(f"needs_{k}", name, required=False) for k, name in (("intelligence", "Inteligência mínima"), ("physical", "Físico mínimo"), ("charisma", "Carisma mínimo")))),
     "close_position": (C("position", "Vaga", _positions(PositionStatus.OPEN.value)),),
     "dismiss_employee": (C("position", "Funcionário", _positions(PositionStatus.FILLED.value)),),
     "apply_position": (C("position", "Vaga", _mural),), "withdraw_application": (C("application", "Candidatura", _my_applications),),
@@ -610,7 +647,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "register_candidacy": (C("election", "Eleição", _elections("registration")),),
     "vote": (C("election", "Eleição", _elections("voting")), C("candidate", "Candidato", _candidates)),
     "name_substitute": (C("player", "Substituto", lambda p: [(None, "Ninguém")] + _players(p)),),
-    "propose_law": _LAW, "suggest_law": _LAW,
+    "propose_law": (C("change", "O que mudar", lambda p: _law_changes(p) if proposer_refusal(p) is None else [], empty="NOT_A_PROPOSER"), *_LAW[1:]), "suggest_law": _LAW,
     "edit_proposal": (C("change", "O que mudar", _my_drafts), Field("value", "Novo valor", "text"), Field("description", "Justificativa", "text", required=False)),
     "withdraw_proposal": (C("proposal", "Proposta", _proposals("discussion")),),
     "cast_vote": (C("proposal", "Proposta", _proposals("voting", "override_voting")), C("choice", "Voto", fixed(("yes", "Sim"), ("no", "Não"), ("abstain", "Abstenção")))),
@@ -618,21 +655,21 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "veto_proposal": (C("proposal", "Proposta", _proposals("sanction")), Field("justification", "Justificativa", "text", required=False)),
     "adopt_suggestion": (C("suggestion", "Sugestão", _suggestions),), "dismiss_suggestion": (C("suggestion", "Sugestão", _suggestions),),
     "choose_provisional_president": (C("deputy", "Deputado", _provisional_candidates),),
-    "set_hospital_policy": (C("city", "Cidade", _cities), Field("copay_percent", "Parte do paciente (%)", help="De 0 a 50% do custo da comida; ele paga só o que tiver"),
+    "set_hospital_policy": (C("city", "Cidade", _my_cities, empty=OFFICE), Field("copay_percent", "Parte do paciente (%)", help="De 0 a 50% do custo da comida; ele paga só o que tiver"),
                             Field("reserve_days", "Dias de reserva desejados", help="A página do Governo mostra quantos dias o estoque cobre")),
-    "buy_hospital_food": (C("city", "Cidade", _cities), C("offer", "Oferta", _food_offers), Field("quantity", "Quantidade")),
-    "create_public_work": (C("government", "Governo", _governments), C("kind", "O que construir", _public_kinds), C("lot", "Lote público", _public_lots), M("price_cents", "Preço (R$)"),
+    "buy_hospital_food": (C("city", "Cidade", _cities_i_answer_for, empty=OFFICE), C("offer", "Oferta", _food_offers), Field("quantity", "Quantidade")),
+    "create_public_work": (C("government", "Governo", _my_governments, empty=OFFICE), C("kind", "O que construir", _public_kinds), C("lot", "Lote público", _public_lots), M("price_cents", "Preço (R$)"),
                            Field("goal", "Objetivo", "text")),
     "take_public_work": (C("work", "Obra", _open_works), C("company", "Construtora", _builders)), "cancel_public_work": (C("work", "Obra", _active_works),),
     "open_public_auction": (C("lot", "Terreno público", _auctionable_lots),),
-    "budget_transfer": (C("from", "De", _governments), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
-    "set_budget_plan": (C("city", "Cidade", _cities), *(M(f"area_{a.value}", f"{AREAS[a.value]} (R$)", required=False) for a in MUNICIPAL_AREAS)),
-    "confirm_budget_plan": (C("city", "Cidade", _cities),),
-    "issue_bond": (C("government", "Governo", _governments), M("principal_cents", "Valor (R$)"), Field("interest_rate", "Juros totais (%)", "text"), Field("term_days", "Prazo (dias)")),
+    "budget_transfer": (C("from", "De", _my_governments, empty=OFFICE), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
+    "set_budget_plan": (C("city", "Cidade", _my_cities, empty=OFFICE), *(M(f"area_{a.value}", f"{AREAS[a.value]} (R$)", required=False) for a in MUNICIPAL_AREAS)),
+    "confirm_budget_plan": (C("city", "Cidade", _my_cities, empty=OFFICE),),
+    "issue_bond": (C("government", "Governo", _my_governments, empty=OFFICE), M("principal_cents", "Valor (R$)"), Field("interest_rate", "Juros totais (%)", "text"), Field("term_days", "Prazo (dias)")),
     "withdraw_bond": (C("bond", "Título", _bonds),), "buy_bond": (C("bond", "Título", _bonds),),
-    "set_army_vacancies": (C("barracks", "Quartel", _barracks), Field("quantity", "Vagas")),
+    "set_army_vacancies": (C("barracks", "Quartel", lambda p: _barracks(p) if (Level.UNION, 0) in _i_govern(p) else [], empty="NOT_PRESIDENT"), Field("quantity", "Vagas")),
     "enlist": (C("barracks", "Quartel", _barracks),),
-    "appoint_officer": (C("player", "Militar", _soldiers), C("rank", "Patente", fixed(("marshal", "Marechal"), ("general", "General"), ("captain", "Capitão")))),
+    "appoint_officer": (C("player", "Militar", _soldiers), C("rank", "Patente", _ranks, empty="CANNOT_APPOINT")),
     "found_militia": (Field("name", "Nome", "text"),), "request_militia": (C("militia", "Milícia", _militias),),
     "decide_militia_request": (C("request", "Pedido", _militia_requests), Field("approve", "Aprovar", "bool")),
     "lead_militia": (C("player", "Membro", _militia_members), C("act", "Ato", fixed(("remove", "Remover"), ("successor", "Designar sucessor"), ("transfer", "Passar a liderança")))),
@@ -663,9 +700,28 @@ def dump(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False)
 
 
+CHECK_UP_TO = 40                    # opções conferidas uma a uma no registro quando o formulário só tem uma escolha; acima disso a página ficaria cara
+PROBES = {"found_militia": {"name": "Milícia Nova"}}                     # alvo de exemplo, para saber antes de digitar se a pessoa pode fazer isto
+
+
+def refine(player_id: int, action_id: str, form: List[Dict[str, Any]]) -> Optional[str]:
+    """Tira do formulário de UMA escolha o que o registro recusaria agora. Se não sobra nada, devolve o motivo (o mesmo que a tentativa daria)."""
+    from players import registry
+    if action_id in PROBES:
+        check = registry.check_action(player_id, action_id, PROBES[action_id])
+        return None if check.available or check.code == "NAME_TAKEN" else check.code
+    if len(form) != 1 or form[0]["kind"] != "choice" or action_id in SCALAR or not 0 < len(form[0]["options"]) <= CHECK_UP_TO:
+        return None
+    options = form[0]["options"]
+    targets = [_shape(action_id, {form[0]["name"]: json.loads(v)}, player_id) for v, _ in options]
+    accepted = {dump(t) for t in registry.accepted_targets(player_id, action_id, targets)}
+    form[0]["options"] = [o for o, t in zip(options, targets) if dump(t) in accepted]
+    return None if form[0]["options"] else registry.check_action(player_id, action_id, targets[0]).code
+
+
 def rendered(player_id: int, action_id: str) -> List[Dict[str, Any]]:
     """Os campos prontos para o template, com as opções deste jogador."""
-    return [{"name": f.name, "label": f.label, "kind": f.kind, "required": f.required, "help": f.help,
+    return [{"name": f.name, "label": f.label, "kind": f.kind, "required": f.required, "help": f.help, "empty": f.empty,
              "options": [(dump(v), label) for v, label in f.options(player_id)] if f.options else []} for f in fields_of(action_id)]
 
 

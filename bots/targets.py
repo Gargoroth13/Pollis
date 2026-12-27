@@ -60,6 +60,7 @@ from works.models import PublicWork
 from . import business, tuning
 
 MAX_CANDIDATES = 6
+ORDER_SHARE = 0.25                                     # parte do dinheiro que pode ficar presa em ordens de compra: o resto paga salários, estoque e comida
 FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
 SWITCH_WORKING_LINE = 0.001                            # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido (empresa parada pode trocar sempre)
 FOLLOW_SHORTAGE = 0.8                                  # com que frequência quem vai escolher um produto olha primeiro o que falta no Mercado
@@ -445,6 +446,8 @@ def _create_offer(v):
             free = item.quantity - stock.reserved_of(c.pk, item.product_id)
             price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
             if price is not None:
+                floor = business.break_even(c.pk, item.product.key, v.now) if tuning.get("margin") else None
+                price = price if floor is None else min(max(price, floor), pricing.limits_of(item.product).highest)
                 out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": price})
     return out
 
@@ -467,10 +470,10 @@ def _cancel_offer(v):
 
 def _wanted(v) -> List[Dict[str, Any]]:
     """O que o jogador e as empresas dele podem encomendar: comida para si; insumos da receita ou mercadoria para a empresa."""
-    out = [({"kind": "player", "id": v.player_id}, key, v.money) for key in _foods()]
+    out = [({"kind": "player", "id": v.player_id}, key, v.spare) for key in _foods()]
     for c in v.companies:
         if c.type == CompanyType.RETAIL.value:
-            keys = _foods()
+            keys = [k for k in _foods() if business.on_sale().get(k)]                                # loja só encomenda o que alguém já vende: ordem que ninguém atende prende o caixa
         else:
             keys = sorted(business.inputs_of(c.pk))
         out += [({"kind": "company", "id": c.pk}, key, v.cash(c)) for key in keys]
@@ -488,7 +491,8 @@ def _create_order(v):
     out = []
     for buyer, key, cash in v.pick(_wanted(v)):
         price = _price(v, catalog.get_product(key), (-80, -40, -10, 10))
-        units = min(8 if buyer["kind"] == "player" else 50, cash // (2 * price))
+        tied = business.tied_cents(buyer["kind"], buyer["id"])
+        units = min(8 if buyer["kind"] == "player" else 50, (int((cash + tied) * ORDER_SHARE) - tied) // price)
         if units > 0 and (buyer["kind"], buyer["id"], key) not in already:
             out.append({"buyer": buyer, "product": key, "quantity": units, "unit_price_cents": price})
     return out
@@ -496,7 +500,10 @@ def _create_order(v):
 
 @_for("cancel_order")
 def _cancel_order(v):
-    return [{"order": o.pk} for o in (*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies]))]
+    """Com dinheiro preso e fazendo falta, as ordens de quem está apertado; senão, qualquer uma."""
+    mine = [*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies])]
+    tight = set(business.tied_up(v.player_id, [c.pk for c in v.owned], business.needs([c.pk for c in v.owned]).supply))
+    return [{"order": o.pk} for o in ([o for o in mine if (o.buyer_kind, o.buyer_id) in tight] or mine)]
 
 
 @_for("fill_order")
