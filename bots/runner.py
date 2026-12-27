@@ -16,7 +16,7 @@ from django.db import connection, transaction
 from catalog import services as catalog
 from core import clock as game_clock
 from core.prepared import first, insert_row, prepared, update_row
-from core.readscope import read_scope
+from core.readscope import read_scope, steady_scope
 from players import registry
 
 from . import memory as mem, observation, rewards, scheduler, targets
@@ -90,7 +90,7 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
     rng = rng_for(seed)
     decision: Optional[Decision] = None
     code, error = "", ""
-    with read_scope():                       # observar, montar a máscara, olhar os alvos e decidir são UMA leitura do mundo; agir vem depois, com tudo relido e revalidado
+    with steady_scope(), read_scope():       # observar, montar a máscara, olhar os alvos e decidir são UMA leitura do mundo; agir vem depois, com tudo relido e revalidado
         before, mask = observation.perceive(bot.player_id)
         memory = bot.memory or mem.new_memory(bot.personality, rng_for(derive_seed(bot.seed, "traits")))
         _learn_from_previous(bot, before, memory)

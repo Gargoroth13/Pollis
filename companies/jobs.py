@@ -20,7 +20,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 from django.db import transaction
 
 from core import clock as game_clock
-from core.readscope import once
+from core.readscope import steady
 from players.models import Player
 from players.services import ActionResult
 from skills import rules as skill_rules
@@ -60,9 +60,10 @@ def _job_of(player_id):
     return (Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).select_related("company")[:1])
 
 
+@steady
 def current_job(player_id: int) -> Optional[Position]:
     """O emprego contratado do jogador (qualquer cargo que não seja Dono), ou None."""
-    return once(("current_job", player_id), lambda: first(_job_of(player_id)))
+    return first(_job_of(player_id))
 
 
 def _lock(player_ids: Sequence[int], company_id: Optional[int] = None, position_id: Optional[int] = None) -> None:

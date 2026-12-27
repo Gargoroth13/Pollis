@@ -25,6 +25,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 
 from core import clock as game_clock
+from core.readscope import steady_scope
 from core.instrument import QueryCounter
 from core.prepared import first, insert_row, prepared
 from core.timeline import SECONDS_PER_TEN_MINUTES, Tick
@@ -160,20 +161,21 @@ def finalize(reference_at: int, now: Optional[int] = None) -> QolSnapshot:
                          .order_by("pk").values_list("pk", flat=True)[:params.QOL_SWEEP_BATCH])
             if not batch:
                 break
-            for pk in batch:
-                token = _source.set("sweep")
-                try:
-                    p = sync_player_until(pk, reference_at)      # a captura acontece no checkpoint do catch-up
-                    captured = bool(_entry(snap.pk, pk))
-                    if not captured and p.processed_until == reference_at:        # já estava exatamente na referência: nada a atravessar
-                        with transaction.atomic():
-                            capture(Player.objects.select_for_update().get(pk=pk), reference_at, source="sweep")
-                finally:
-                    _source.reset(token)
-                if p.processed_until > reference_at and not captured:
-                    skipped_beyond += 1                          # processado além da referência sem captura: irrecuperável
-                else:
-                    swept += 1
+            with steady_scope():                                     # a capital, a cidade e o que ela oferece são os mesmos para o lote inteiro; o que é de cada um tem a chave dele
+                for pk in batch:
+                    token = _source.set("sweep")
+                    try:
+                        p = sync_player_until(pk, reference_at)      # a captura acontece no checkpoint do catch-up
+                        captured = bool(_entry(snap.pk, pk))
+                        if not captured and p.processed_until == reference_at:        # já estava exatamente na referência: nada a atravessar
+                            with transaction.atomic():
+                                capture(Player.objects.select_for_update().get(pk=pk), reference_at, source="sweep")
+                    finally:
+                        _source.reset(token)
+                    if p.processed_until > reference_at and not captured:
+                        skipped_beyond += 1                          # processado além da referência sem captura: irrecuperável
+                    else:
+                        swept += 1
             last_pk = batch[-1]
         with transaction.atomic():
             snap = QolSnapshot.objects.select_for_update().get(pk=snap.pk)

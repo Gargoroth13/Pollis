@@ -18,6 +18,7 @@ from django.db import transaction
 from django.db.models import Sum
 
 from core import clock as game_clock
+from core.prepared import prepared
 from ledger.money import competence_day_of
 from players.models import Player
 from players.services import ActionResult
@@ -89,10 +90,14 @@ def record(actor_id: int, company_id: int, permission: Permission, action: str, 
     DelegatedAct.objects.create(company_id=company_id, player_id=actor_id, permission=permission.value, action=action, cents=cents, reference=str(reference)[:80], competence_day=competence_day_of(now), at=now)
 
 
+@prepared
+def _grants(player_id):
+    return CompanyAdministrator.objects.filter(player_id=player_id, revoked_at=None).order_by("pk").values_list("company_id", "permissions")
+
+
 def companies_run_by(player_id: int, permission: Optional[Permission] = None) -> List[int]:
     """Empresas em que ele é administrador agora (com a permissão pedida)."""
-    rows = CompanyAdministrator.objects.filter(player_id=player_id, revoked_at=None).values_list("company_id", "permissions")
-    return [c for c, granted in rows if (permission is None or permission.value in granted) and _grant(player_id, c) is not None]
+    return [c for c, granted in _grants(player_id) if (permission is None or permission.value in granted) and _grant(player_id, c) is not None]
 
 
 # --- o Dono concede e revoga ---------------------------------------------------------------------------------------------------------------
