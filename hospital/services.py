@@ -1,13 +1,13 @@
 """
-Alimentação hospitalar de subsistência (D-20, decisão do GD de 2026-12-24).
+Alimentação hospitalar de subsistência (D-20, GD 2026-12-24; financiamento e abastecimento: mandato do GD de 2026-12-27, parte 3).
 
-Aprovado: quem é internado por desnutrição recebe alimentação de subsistência; nada entra no inventário; não há bônus de QoL; a recuperação basta para voltar às
-atividades; as penalidades da internação continuam; o custo é real, sem recurso infinito nem gasto sem registro.
+Quem é internado por desnutrição recebe alimentação de subsistência: nada entra no inventário, não há bônus para o paciente, a recuperação basta para voltar às atividades e as penalidades da
+internação continuam. O nível não é um número escolhido: é a menor Nutrição com que a alta acontece fora da Saúde Crítica (`subsistence_level`), pelas próprias regras do 04.
 
-NÃO definido (P-02): QUEM paga e de onde vem a comida. Enquanto isso, o parâmetro experimental `hospital.feeding` é None e a internação é só registrada, com o motivo
-`FINANCING_UNDEFINED`. Num ensaio ele diz o pagador e a parte cobrada do paciente; a comida é COMPRADA de uma oferta aberta de Varejo, com estoque e capacidade de venda reais.
-
-O nível de subsistência não é um número escolhido: é o menor valor de Nutrição com que o paciente chega à alta fora da Saúde Crítica (`subsistence_level`), pelas próprias regras do 04.
+DE ONDE VEM  o estoque do hospital do Município; faltando, compra de emergência numa oferta aberta do Varejo, com estoque, atendimento e imposto reais.
+QUEM PAGA    o Município. O paciente devolve a parte que o Prefeito fixou (0% a 50% do custo), só até onde o dinheiro dele alcança: nunca fica devendo.
+             Se o caixa do Município não alcança a compra de emergência, paga o Estado; se nem o Estado, a União. O que foi adiantado vira dívida do MUNICÍPIO com quem pagou (`hospital_advance`).
+             Se ninguém alcança, a pessoa não é servida e o motivo fica registrado. Nenhum dinheiro nasce aqui.
 """
 from __future__ import annotations
 
@@ -16,38 +16,30 @@ from typing import Any, Dict, List, Optional
 
 from django.db import transaction
 
-from budget.constants import Level
+from budget.constants import Area, Level
 from budget.govs import account_of
 from catalog import services as catalog
 from core import clock as game_clock
-from core import experimental, ticks
+from core import ticks
 from core.breakdown import Calc, Explained
 from core.timeline import SECONDS_PER_TEN_MINUTES, TickKind
-from ledger import services as ledger
+from geography.models import City
+from ledger import obligations, services as ledger
 from ledger.constants import Nature
+from ledger.models import Account
 from market import offers, search
-from players import hooks, services as players
+from players import hooks, qol, services as players
 from players.balance import Balance, get_balance
 from players.models import Player
 from players.services import ActionResult
+from procurement import services as procurement
+from procurement.constants import PublicStockOperation
 from travel.models import PlayerLocation
 
+from . import policy
 from .models import FED, NOT_NEEDED, UNSERVED, WAITING, HospitalStay
 
 TICK_NAME = "hospital.feeding_round"
-PARAM = "hospital.feeding"
-PAYERS = {"municipality": Level.MUNICIPALITY, "state": Level.STATE, "union": Level.UNION}
-
-
-def _parse(value: Any) -> Dict[str, Any]:
-    v = experimental.table(value)
-    if set(v) != {"payer", "patient_share"} or v["payer"] not in PAYERS or not 0 <= Decimal(str(v["patient_share"])) <= 1:
-        raise ValueError("hospital.feeding = {payer: municipality|state|union, patient_share: 0..1}")
-    return {"payer": v["payer"], "patient_share": Decimal(str(v["patient_share"]))}
-
-
-experimental.declare(PARAM, _parse, "quem paga a alimentação hospitalar e quanto cabe ao paciente", "04, complemento D-20; pendência P-02")
-
 
 def _undernourished(nutrition: Decimal, bal: Balance) -> bool:
     """A penalidade de Nutrição, sozinha, supera a recuperação de base: é ela que impede a Saúde de subir."""
@@ -77,26 +69,64 @@ def subsistence_level(health: Decimal, seconds_left: int, bal: Balance) -> Expla
 
 # --- registro da internação (hook de acesso: só escreve a própria linha) ---------------------------------------------------------------
 
+def _city_of(player_id: int) -> Optional[int]:
+    return PlayerLocation.objects.filter(player_id=player_id).values_list("lot__neighborhood__city_id", flat=True).first()
+
+
 def on_access(player: Player, now: int) -> None:
     if not player.is_hospitalized(now):
         return
     bal = get_balance()
+    if HospitalStay.objects.filter(player=player, until=player.hospitalized_until).exists():
+        return
     hungry = _undernourished(player.nutrition, bal)
     HospitalStay.objects.get_or_create(player=player, until=player.hospitalized_until, defaults={
-        "admitted_at": player.hospitalized_until - bal.hospitalization_duration_seconds, "malnutrition": hungry, "nutrition_at_admission": player.nutrition,
+        "city_id": _city_of(player.pk), "admitted_at": player.hospitalized_until - bal.hospitalization_duration_seconds, "malnutrition": hungry, "nutrition_at_admission": player.nutrition,
         "feeding": WAITING if hungry else NOT_NEEDED})
 
 
 # --- ronda alimentar --------------------------------------------------------------------------------------------------------------------
 
-def _payer(player_id: int, rule: Dict[str, Any]):
-    city = PlayerLocation.objects.select_related("lot__neighborhood__city").get(player_id=player_id).lot.neighborhood.city
-    level = PAYERS[rule["payer"]]
-    return account_of(level, {Level.UNION: 0, Level.STATE: city.state_id, Level.MUNICIPALITY: city.pk}[level])
+def _payers(stay: HospitalStay) -> List[Any]:
+    """Contas na ordem em que respondem: Município, Estado, União (3.2)."""
+    state = City.objects.values_list("state_id", flat=True).get(pk=stay.city_id)
+    return [account_of(Level.MUNICIPALITY, stay.city_id), account_of(Level.STATE, state), account_of(Level.UNION, 0)]
 
 
-def _best_food(budget: int, need: Decimal):
-    """A oferta com o menor custo para cobrir a necessidade, entre as que o orçamento alcança: (custo, oferta, unidades)."""
+def _from_stock(stay: HospitalStay, need: Decimal, now: int) -> Optional[Dict[str, Any]]:
+    """Serve do estoque: o alimento que cobre a necessidade com o menor custo."""
+    options = []
+    for row in policy.food_stock(stay.city_id):
+        units = int((need / catalog.food_of(row.product.key).nutrition_amount).to_integral_value(rounding=ROUND_CEILING))
+        if units <= row.quantity:
+            options.append((row.value_cents * units // row.quantity, row.product.key, units, row.account_id))
+    if not options:
+        return None
+    _, key, units, account = min(options)
+    movement = f"hospital:{stay.pk}:meal"
+    moved = procurement.move_stock(account, key, -units, PublicStockOperation.MEAL, key=movement, reference_kind="hospital_stay", reference_id=stay.pk, at=now)
+    return {"payer": account, "product": key, "units": units, "cost": moved.detail["value_cents"], "stock_key": movement, "ledger_key": "", "advance": False} if moved.ok else None
+
+
+def _from_market(stay: HospitalStay, need: Decimal) -> Any:
+    """Compra de emergência. Devolve o que comprou ou a recusa (texto) de quem chegou mais perto."""
+    why = "NO_FOOD_FOR_SALE" if _best_food(None, need) is None else "NO_FOOD_WITHIN_BUDGET"
+    if why == "NO_FOOD_FOR_SALE":
+        return why
+    for i, payer in enumerate(_payers(stay)):
+        choice = _best_food(ledger.available_of(payer.pk), need)
+        if choice is None:
+            continue
+        _, offer, units = choice
+        bought = offers.buy_for_government(payer.pk, offer["offer"], units, destination=f"hospital:{stay.pk}")
+        if bought.ok:
+            return {"payer": payer.pk, "product": offer["product"], "units": units, "cost": bought.detail["total_cents"], "stock_key": "", "ledger_key": bought.detail["ledger_key"], "advance": i > 0}
+        why = bought.code
+    return why
+
+
+def _best_food(budget: Optional[int], need: Decimal):
+    """A oferta com o menor custo para cobrir a necessidade, entre as que o orçamento alcança (None = qualquer uma): (custo, oferta, unidades)."""
     best = None
     for row in search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 50):
         gain = catalog.food_of(row["product"]).nutrition_amount
@@ -104,7 +134,7 @@ def _best_food(budget: int, need: Decimal):
             continue
         units = int((need / gain).to_integral_value(rounding=ROUND_CEILING))
         cost = units * row["unit_price_cents"]
-        if units <= row["remaining"] and cost <= budget and (best is None or (cost, row["offer"]) < (best[0], best[1]["offer"])):
+        if units <= row["remaining"] and (budget is None or cost <= budget) and (best is None or (cost, row["offer"]) < (best[0], best[1]["offer"])):
             best = (cost, row, units)
     return best
 
@@ -116,7 +146,6 @@ def _fail(stay: HospitalStay, code: str, **detail) -> ActionResult:
 
 def feed(stay_id: int) -> ActionResult:
     """Serve UMA internação à espera. Ordem de travas: jogador → empresa → oferta → contas."""
-    rule = experimental.value(PARAM)
     with transaction.atomic():
         stay = HospitalStay.objects.get(pk=stay_id)
         with players.locked_player(stay.player_id) as (player, now, bal):
@@ -126,32 +155,35 @@ def feed(stay_id: int) -> ActionResult:
             if player.hospitalized_until != stay.until or now >= stay.until:
                 HospitalStay.objects.filter(pk=stay.pk).update(feeding=UNSERVED, reason=stay.reason or "DISCHARGED")
                 return ActionResult(False, "DISCHARGED", {"stay": stay.pk})
-            if rule is None:
-                return _fail(stay, "FINANCING_UNDEFINED")
+            if stay.city_id is None:                                                               # internação registrada antes de a cidade ser guardada
+                stay.city_id = _city_of(player.pk)
+                stay.save(update_fields=["city"])
             level = subsistence_level(player.health, stay.until - now, bal)
             need = level.value - player.nutrition
             if need <= 0:
                 HospitalStay.objects.filter(pk=stay.pk).update(feeding=NOT_NEEDED)
                 return ActionResult(True, "OK", {"stay": stay.pk, "units": 0})
-            payer, patient = _payer(player.pk, rule), ledger.player_account(player.pk)
-            choice = _best_food(ledger.available_of(payer.pk), need)
-            if choice is None:
-                return _fail(stay, "NO_FOOD_WITHIN_BUDGET", available=ledger.available_of(payer.pk))
-            _, offer, units = choice
-            bought = offers.buy_for_government(payer.pk, offer["offer"], units, destination=f"hospital:{stay.pk}")
-            if not bought.ok:
-                return _fail(stay, bought.code)
-            cost = bought.detail["total_cents"]
-            share = min(int(cost * rule["patient_share"]), ledger.available_of(patient.pk))         # cobra o que há; nunca cria dívida
+            treasury, patient = account_of(Level.MUNICIPALITY, stay.city_id), ledger.player_account(player.pk)
+            list(Account.objects.select_for_update().filter(pk=treasury.pk))                       # a mesma ordem da entrega de um contrato: conta, depois estoque
+            meal = _from_stock(stay, need, now) or _from_market(stay, need)
+            if isinstance(meal, str):
+                return _fail(stay, meal)
+            rule, cost = policy.policy_of(stay.city_id), meal["cost"]
+            share = min(cost * rule["copay_percent"] // 100, ledger.available_of(patient.pk))      # cobra o que há; nunca cria dívida
             if share:
-                paid = ledger.transfer(patient.pk, payer.pk, share, Nature.TREATMENT, key=f"hospital:{stay.pk}:share", reference_kind="hospital_stay", reference_id=stay.pk, at=now)
+                paid = ledger.transfer(patient.pk, meal["payer"], share, Nature.TREATMENT, key=f"hospital:{stay.pk}:share", reference_kind="hospital_stay", reference_id=stay.pk, at=now, category=Area.HEALTH.value)
                 share = share if paid.ok else 0
+            if meal["advance"] and cost > share:
+                owed = obligations.open_obligation(treasury.pk, meal["payer"], cost - share, Nature.REIMBURSEMENT, key=f"hospital:{stay.pk}:advance", reference_kind=policy.ADVANCE, reference_id=stay.pk, at=now)
+                if not owed.ok:
+                    raise RuntimeError(f"adiantamento da internação {stay.pk}: {owed.code} {owed.detail}")
             before = player.nutrition
             players.apply_food_locked(player, need, None, now)                                     # subsistência: o que passa do nível é desperdício, nunca vantagem
             HospitalStay.objects.filter(pk=stay.pk).update(
-                feeding=FED, reason="", fed_at=now, product=catalog.get_product(offer["product"]), units=units, cost_cents=cost, patient_paid_cents=share, payer_account=payer, ledger_key=bought.detail["ledger_key"],
-                explained={"level": level.to_dict(), "nutrition_before": str(before), "nutrition_after": str(player.nutrition), "product": offer["product"], "rule": {k: str(v) for k, v in rule.items()}})
-            return ActionResult(True, "OK", {"stay": stay.pk, "units": units, "cost": cost, "patient_paid": share, "nutrition": player.nutrition})
+                feeding=FED, reason="", fed_at=now, product=catalog.get_product(meal["product"]), units=meal["units"], cost_cents=cost, patient_paid_cents=share, payer_account_id=meal["payer"],
+                ledger_key=meal["ledger_key"], stock_key=meal["stock_key"],
+                explained={"level": level.to_dict(), "nutrition_before": str(before), "nutrition_after": str(player.nutrition), "product": meal["product"], "copay_percent": rule["copay_percent"], "advance": meal["advance"]})
+            return ActionResult(True, "OK", {"stay": stay.pk, "units": meal["units"], "cost": cost, "patient_paid": share, "nutrition": player.nutrition, "source": "stock" if meal["stock_key"] else "market", "advance": meal["advance"]})
 
 
 def feeding_round(at: int) -> List[int]:
@@ -170,4 +202,6 @@ def view(player_id: int, limit: int = 10) -> List[Dict[str, Any]]:
 
 def register() -> None:
     hooks.register_access_hook("hospital.stays", on_access)
+    qol.register_qol_base_provider("public_health", policy.qol_bonus)
+    ticks.register(ticks.WORLD, TickKind.DAILY, "hospital.city_health", priority=96)(lambda tick, ctx: policy.refresh(tick.at))
     ticks.register(ticks.WORLD, TickKind.HOURLY, TICK_NAME, priority=60)(lambda tick, ctx: feeding_round(tick.at))

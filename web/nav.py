@@ -27,7 +27,7 @@ SECTIONS: List[Section] = [
     Section("geografia", "Geografia", ("travel",)),
     Section("politica", "Política", ("register_candidacy", "vote", "name_substitute", "resign_office", "propose_law", "edit_proposal", "withdraw_proposal", "cast_vote", "sanction_proposal",
                                      "veto_proposal", "suggest_law", "adopt_suggestion", "dismiss_suggestion")),
-    Section("governo", "Governo", ("budget_transfer", "set_budget_plan", "confirm_budget_plan", "create_public_work", "take_public_work", "cancel_public_work", "open_public_auction", "issue_bond", "withdraw_bond", "buy_bond")),
+    Section("governo", "Governo", ("budget_transfer", "set_budget_plan", "confirm_budget_plan", "create_public_work", "take_public_work", "cancel_public_work", "open_public_auction", "set_hospital_policy", "buy_hospital_food", "issue_bond", "withdraw_bond", "buy_bond")),
     Section("militar", "Militar", ("enlist", "leave_army", "appoint_officer", "set_army_vacancies", "request_militia", "found_militia", "decide_militia_request", "lead_militia",
                                    "set_militia_anonymity", "donate_militia", "leave_militia")),
     Section("contratos", "Contratos", ("propose_contract:supply", "propose_contract:loan", "propose_contract:government", "accept_contract", "decline_contract", "withdraw_contract", "break_contract")),

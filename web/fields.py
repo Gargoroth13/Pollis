@@ -373,6 +373,11 @@ def _bonds(p):
     return [(b["bond"], f"{b['government']['level']} · {reais(b['principal_cents'])} → {reais(b['total_due_cents'])} em {b['term_days']} dias") for b in bonds.offers()]
 
 
+def _food_offers(p):
+    rows = Offer.objects.filter(status="open", company__type="retail", product__food__nutrition_amount__gt=0).select_related("product", "company").order_by("unit_price_cents", "pk")[:MAX_OPTIONS]
+    return [(o.pk, f"{o.company.name} · {o.product.name} · {reais(o.unit_price_cents)} · {o.remaining} un.") for o in rows]
+
+
 def _cities(p):
     return list(City.objects.order_by("name").values_list("pk", "name"))
 
@@ -488,6 +493,9 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "sanction_proposal": (C("proposal", "Proposta", _proposals("sanction")),),
     "veto_proposal": (C("proposal", "Proposta", _proposals("sanction")), Field("justification", "Justificativa", "text", required=False)),
     "adopt_suggestion": (C("suggestion", "Sugestão", _suggestions),), "dismiss_suggestion": (C("suggestion", "Sugestão", _suggestions),),
+    "set_hospital_policy": (C("city", "Cidade", _cities), Field("copay_percent", "Parte do paciente (%)", help="De 0 a 50% do custo da comida; ele paga só o que tiver"),
+                            Field("reserve_days", "Dias de reserva desejados", help="A página do Governo mostra quantos dias o estoque cobre")),
+    "buy_hospital_food": (C("city", "Cidade", _cities), C("offer", "Oferta", _food_offers), Field("quantity", "Quantidade")),
     "create_public_work": (C("government", "Governo", _governments), C("kind", "O que construir", _public_kinds), C("lot", "Lote público", _public_lots), M("price_cents", "Preço (R$)"),
                            Field("goal", "Objetivo", "text")),
     "take_public_work": (C("work", "Obra", _open_works), C("company", "Construtora", _builders)), "cancel_public_work": (C("work", "Obra", _active_works),),

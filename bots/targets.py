@@ -32,6 +32,7 @@ from inventory.basket import edible_keys
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from ledger.money import competence_day_of
+from hospital import policy as hospital
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
 from market import pricing, orders, search
@@ -45,7 +46,7 @@ from politics.models import Candidacy, Election
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
 from schools import staff as school_staff, university
 from procurement import services as procurement
-from procurement.params import BUYS
+from procurement.params import BUYS, HOSPITAL_FOODS
 from procurement.services import stock_of
 from schools.materials import max_materials
 from schools.models import School, StaffApplication, StaffPosition
@@ -449,14 +450,18 @@ def _public_purchases(v):
     """O governo do Bot propõe comprar o que tem uso para ele (Materiais escolares, equipamento do Exército) de quem produz, até o teto."""
     out = []
     for party in _government_party(v):
+        city = _own_city(v)
+        short = 0 if city is None else hospital.indicators(city, v.now)["missing_units"]
         for product in BUYS[_own_government(v)[0]]:
+            if product in HOSPITAL_FOODS and not short:
+                continue                                                       # a reserva está coberta
             makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
             for maker in v.pick(makers, 2):
                 limits = pricing.limits_of(catalog.get_product(product))
                 price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
                 price = price if limits is None else max(limits.lowest, min(limits.highest, price))
                 out.append({"type": "government", "role": "buyer", "proposer": party, "counterparty": {"kind": "company", "id": maker},
-                            "terms": {"product": product, "quantity": v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
+                            "terms": {"product": product, "quantity": max(1, -(-short // 7)) if product in HOSPITAL_FOODS else v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
     return out
 
 
@@ -696,6 +701,33 @@ _EXECUTIVE = {Office.PRESIDENT.value: Level.UNION, Office.GOVERNOR.value: Level.
 def _own_government(v):
     level = None if v.mandate is None else _EXECUTIVE.get(v.mandate.office)
     return None if level is None else (level, 0 if level is Level.UNION else v.mandate.territory)
+
+
+def _own_city(v) -> Optional[int]:
+    gov = _own_government(v)
+    return gov[1] if gov is not None and gov[0] is Level.MUNICIPALITY else None
+
+
+@_for("set_hospital_policy")
+def _hospital_policy(v):
+    city = _own_city(v)
+    if city is None:
+        return []
+    now = hospital.policy_of(city)
+    options = [{"city": city, "copay_percent": c, "reserve_days": d} for c in (0, 20, 50) for d in (3, 7)]
+    return [o for o in options if (o["copay_percent"], o["reserve_days"]) != (now["copay_percent"], now["reserve_days"])]
+
+
+@_for("buy_hospital_food")
+def _hospital_food(v):
+    """Só compra na loja o que falta para a reserva que ele mesmo definiu."""
+    city = _own_city(v)
+    missing = 0 if city is None else hospital.indicators(city, v.now)["missing_units"]
+    if not missing:
+        return []
+    cash = ledger.available_of(account_of(Level.MUNICIPALITY, city).pk)
+    rows = search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=cash, sells_now=True), 5)
+    return [{"city": city, "offer": r["offer"], "quantity": q} for r in rows for q in {min(missing, r["sells_now"], cash // r["unit_price_cents"])} if q > 0]
 
 
 @_for("create_public_work")

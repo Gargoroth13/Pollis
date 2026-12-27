@@ -20,7 +20,7 @@ from core.timeline import describe
 from geography.models import City, State
 from history import views as history
 from insolvency import services as insolvency
-from hospital import services as hospital
+from hospital import policy as hospital_policy, services as hospital
 from inventory import basket, services as inventory
 from ledger import services as ledger
 from legislation import catalog as laws_catalog, laws
@@ -234,10 +234,25 @@ def _finances(level: Level, ident: int) -> Dict[str, Any]:
                                           for d in debt["defaults"]]}
 
 
+RISK = {"covered": "reserva coberta", "low_reserve": "abaixo da reserva desejada", "critical": "risco de faltar comida", "no_consumption": "sem internados na semana"}
+
+
+def _hospital(city: int) -> Dict[str, Any]:
+    v = hospital_policy.indicators(city)
+    flow, bonus = v["flow"], v["qol"]
+    return {"situação": RISK[v["risk"]], "estoque": [{"alimento": r["product"], "unidades": r["quantity"], "custou": reais(r["value_cents"])} for r in v["stock"]] or "vazio",
+            "cobertura": "sem consumo" if v["coverage_days"] is None else f"{_n(v['coverage_days'])} dias", "consumo por dia": _n(v["consumption_per_day"]), "reserva desejada": f"{v['policy']['reserve_days']} dias",
+            "faltam para a reserva": v["missing_units"], "capacidade": explained(v["capacity"]), "parte do paciente": f"{v['policy']['copay_percent']}%", "à espera de comida": v["waiting"],
+            "atendidos em 7 dias": flow["served"], "não atendidos": flow["missed"], "custo em 7 dias": reais(flow["cost_cents"]), "pago pelos pacientes": reais(flow["patient_cents"]),
+            "pago pelo Município": reais(flow["municipality_cents"]), "adiantado por outros governos": reais(flow["others_cents"]), "a devolver a outros governos": reais(v["advances_owed_cents"]),
+            "bônus de QoL dos moradores": "nenhum ainda" if bonus is None else explained(bonus.explained)}
+
+
 def government(p: int) -> Dict[str, Any]:
     """Contas públicas, obras e leilões de terreno: tudo aqui é público (09 §33)."""
     return {"União": _finances(Level.UNION, 0), "Estados": {s.name: _finances(Level.STATE, s.pk) for s in State.objects.order_by("name")},
             "Municípios": {c.name: _finances(Level.MUNICIPALITY, c.pk) for c in City.objects.order_by("name")[:50]},
+            "Hospitais": {c.name: _hospital(c.pk) for c in City.objects.order_by("name")[:50]},
             "Obras públicas": [{"obra": w["name"], "objetivo": w["goal"], "governo": GOVERNMENT_NAMES[w["level"]], "cidade": w["city"], "preço": reais(w["price_cents"]), "estrelas exigidas": w["min_stars"],
                                 "situação": WORK_STATUS[w["status"]], "Construtora": w["company"] or "—", "ligada ao governante": {None: "—", True: "sim", False: "não"}[w["related_to_ruler"]]}
                                for w in works.listing(limit=50)],

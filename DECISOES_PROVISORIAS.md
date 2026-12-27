@@ -83,3 +83,18 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 
 ### PV-14 · R$ 5.000 por jogador — PROVISÓRIA (valor dado pelo GD)
 - **Origem:** mandato parte 1. Padrão de `bots/experiments.py`; dotação de empresa é separada e auditável; outros valores continuam pelo parâmetro `player_reais`.
+
+## F. Saúde pública
+
+### PV-15 · Coparticipação e quem paga — PROVISÓRIA
+- **Origem:** P-02; mandato 3.1 e 3.2. **Regra do GD:** Prefeito fixa de 0% a 50%; o paciente paga só o que tem; sem dívida pessoal; Estado e depois União assumem, e o Município fica devendo a eles.
+- **Escolha do Dev:** enquanto o Prefeito não decide, 0%. A troca de pagador é por refeição inteira: se o caixa do Município não alcança a compra, o Estado paga tudo. A dívida (`REIMBURSEMENT`) é quitada pelo caixa do Município na virada do dia, da mais antiga para a mais nova.
+- **Onde muda:** `hospital/params.py`, `hospital/services.py`.
+
+### PV-16 · Estoque, capacidade e reserva — PROVISÓRIA
+- **Origem:** mandato 3.3 e 3.4. **Escolha do Dev:** o estoque do hospital é o estoque público do Município, com o custo médio de cada unidade. Capacidade: 200 unidades, mais 1.000 por hospital público construído. Reserva desejada de 0 a 30 dias (3 enquanto o Prefeito não decide), recusada se não couber. A reserva é uma **meta visível**: ninguém compra sozinho pelo Prefeito. Refeição sai do estoque; faltando, compra de emergência no Varejo na hora.
+- **Consequência:** contrato que entrega além da capacidade falha por culpa do Município.
+
+### PV-17 · Benefício de QoL da saúde — PROVISÓRIA
+- **Origem:** mandato 3.1 e 3.2. **Escolha do Dev:** até +0,10 de QoL Base para quem mora na cidade (o melhor apartamento dá +0,40), vezes a parte do custo que o Município pagou de fato, vezes a parte dos internados que foi atendida, nos últimos 7 dias. Ninguém atendido = sem benefício. Dívida por adiantamento em aberto = zero.
+- **Consequência:** uma cidade sem internados não ganha o bônus. Alternativa: contar também o gasto com reserva.

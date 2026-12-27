@@ -17,7 +17,7 @@ from .services import ActionResult
 
 ACTIONS = frozenset({
     "budget_transfer", "set_budget_plan", "confirm_budget_plan", "issue_bond",                     # distribuir orçamento, repasses
-    "create_public_work", "open_public_auction", "set_school_allowance", "set_army_vacancies",     # ações administrativas do cargo
+    "create_public_work", "open_public_auction", "set_school_allowance", "set_hospital_policy", "buy_hospital_food", "set_army_vacancies",     # ações administrativas do cargo
     "appoint_director",                                                                            # nomear diretores
     "propose_law", "suggest_law", "adopt_suggestion", "sanction_proposal", "veto_proposal",        # propor, encaminhar, sancionar e vetar
 })

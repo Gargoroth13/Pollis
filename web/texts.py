@@ -194,6 +194,9 @@ REASONS.update({
     "POSITION_NOT_FOUND": "Vaga não encontrada.",
     "POSITION_NOT_OPEN": "Esta vaga não está aberta.",
     "POST_TAKEN": "Este posto já tem titular.",
+    "CITY_NOT_FOUND": "Essa cidade não existe.", "NOTHING_CHANGES": "Já está assim: nada mudaria.",
+    "INVALID_COPAY": "O paciente paga de 0 a 50% do custo.", "INVALID_RESERVE": "A reserva vai de 0 a 30 dias.", "RESERVE_ABOVE_STORAGE": "O hospital não tem onde guardar tanta comida.",
+    "PUBLIC_STORAGE_FULL": "O estoque do hospital não comporta esta quantidade.", "NOT_FOOD": "Este produto não alimenta ninguém.",
     "PRICE_OUTSIDE_LIMITS": "Este produto só pode ser negociado dentro dos limites de preço.", "RELATED_SALE_BELOW_REFERENCE": "Empresa com contas vencidas não pode vender abaixo da referência a outra do mesmo dono.",
     "PRICE_ABOVE_CEILING": "O preço passa do máximo permitido em compra pública.",
     "PRIVATE_SCHOOL_RULES_PENDING": "As regras de escola particular ainda não estão definidas no jogo.",
@@ -301,6 +304,8 @@ NATURES: Dict[str, str] = {
 }
 # Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
 FACTORS: Dict[str, str] = {
+    "base_storage": "armazenamento da rede municipal", "hospitals": "hospitais construídos", "health_bonus_max": "benefício máximo da saúde", "municipal_participation": "parte paga pelo Município",
+    "patients_served": "parte dos internados atendida", "public_health": "saúde pública do Município", "advance_not_returned": "atendimento adiantado por outro governo, ainda não devolvido", "nobody_served": "ninguém foi atendido na semana",
     "reference_price": "preço de referência", "upper_margin": "margem para cima", "lower_margin": "margem para baixo", "price_ceiling_law": "teto de preço da lei", "highest_allowed": "maior preço permitido",
     "previous_reference": "referência do dia anterior", "move_to_market": "aproximação do preço das vendas", "demand_pressure": "procura contra oferta", "back_to_base": "volta ao preço-base",
     "daily_drop_limit": "queda máxima por dia", "daily_rise_limit": "alta máxima por dia", "reference_floor": "menor referência possível", "reference_ceiling": "maior referência possível",
