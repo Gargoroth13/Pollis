@@ -60,6 +60,25 @@ class BudgetPlanLine(models.Model):
         ]
 
 
+class FiscalDefault(models.Model):
+    """
+    Um episódio de inadimplência de um governo (mandato 6.2 e 6.3). `manager`: quem governava quando começou; `contractors`: quem emitiu os títulos vencidos e quanto. Fica para
+    sempre, atravessa os mandatos e só muda uma vez, ao terminar.
+    """
+
+    level = models.CharField(max_length=16, choices=_choices(Level))
+    territory_id = models.BigIntegerField(default=0)
+    started_at = models.BigIntegerField()
+    detected_at = models.BigIntegerField()
+    ended_at = models.BigIntegerField(null=True, blank=True)
+    owed_cents = models.BigIntegerField()
+    manager = models.ForeignKey("players.Player", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    contractors = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["level", "territory_id"], condition=Q(ended_at__isnull=True), name="fiscaldefault_one_running")]
+
+
 class Bond(models.Model):
     """Título da dívida pública (09 §19-22; 24 §24.15). O dinheiro vem do comprador; o título é dado do Orçamento, os pagamentos são do registro monetário."""
 

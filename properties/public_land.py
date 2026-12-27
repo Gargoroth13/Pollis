@@ -4,8 +4,8 @@ Leilão de terreno público aberto pelo Prefeito (D-06, alternativa C; GD 2026-1
 Decidido: o Prefeito determina a abertura, no próprio Município; o lance mínimo vem de avaliação objetiva e auditável (`valuation.value_of`), que ele não escolhe; o processo é o leilão público de
 sempre (10 §4), igual para todos; não há oferta periódica automática. O leilão guarda quem abriu, a avaliação inteira e se quem venceu tinha ligação com o Prefeito.
 
-Pendente (P-05): os números da avaliação ainda não foram aprovados para VENDER patrimônio público, nem a regra para participantes ligados ao governante. Enquanto isso o parâmetro experimental
-`properties.mayor_auctions` é None e a ação é recusada (`PUBLIC_SALE_RULES_PENDING`). Num ensaio: {"related_bidders": "disclose" | "refuse"}.
+Participantes (P-05, mandato do GD de 2026-12-27): o governante responsável (quem abriu o leilão ou quem é o Prefeito agora) não dá lance, nem por empresa de que é Dono: seria em benefício próprio.
+Outras partes ligadas a ele (quem trabalha em empresa dele) participam como qualquer um, e o resultado registra a ligação em público. A avaliação usa os números provisórios de `params.VALUATION_*`.
 """
 from __future__ import annotations
 
@@ -15,8 +15,10 @@ from django.db import transaction
 
 from budget.authority import authority_refusal, holder_of
 from budget.constants import Level
+from companies.constants import PositionKind, PositionStatus
+from companies.models import Position
 from companies.related import controllers
-from core import clock as game_clock, experimental
+from core import clock as game_clock
 from geography.models import Lot
 from players.models import Player
 from players.services import ActionResult
@@ -26,26 +28,11 @@ from .common import refuse
 from .constants import AuctionStatus, OwnerKind
 from .models import Auction, PublicAuction
 
-PARAM = "properties.mayor_auctions"
 KEYS = frozenset({"lot"})
-RELATED = ("disclose", "refuse")
-
-
-def _parse(value: Any) -> Dict[str, Any]:
-    v = experimental.table(value)
-    if set(v) != {"related_bidders"} or v["related_bidders"] not in RELATED:
-        raise ValueError("properties.mayor_auctions = {related_bidders: disclose|refuse}")
-    return v
-
-
-experimental.declare(PARAM, _parse, "liga os leilões abertos pelo Prefeito e diz o que fazer com lances de quem é ligado a ele", "10 complemento D-06; pendência P-05")
-
 
 def refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:
     if not isinstance(target, dict) or set(target) != KEYS or not isinstance(target["lot"], int) or isinstance(target["lot"], bool) or not 0 < target["lot"] < 2 ** 63:
         return refuse("INVALID_PARAMS", expected=sorted(KEYS))
-    if experimental.value(PARAM) is None:
-        return refuse("PUBLIC_SALE_RULES_PENDING", why="a avaliação que define o lance mínimo ainda não foi aprovada para a venda de terreno público (P-05)")
     lot = Lot.objects.select_related("neighborhood").filter(pk=target["lot"]).first()
     if lot is None:
         return refuse("LOT_NOT_FOUND", lot=target["lot"])
@@ -75,18 +62,27 @@ def open_public_auction(actor_id: Any, target: Any) -> ActionResult:
         return ActionResult(True, "OK", {**opened.detail, "valuation": why, "source": source})
 
 
+def _rulers(row: PublicAuction) -> set:
+    return {row.opened_by_id, holder_of(Level.MUNICIPALITY, row.city_id)} - {None}
+
+
+def _own_benefit(row: PublicAuction, kind: str, entity_id: int) -> bool:
+    """O participante é o governante responsável, ou empresa dele?"""
+    return controllers([(kind, entity_id)]).get((kind, entity_id)) in _rulers(row)
+
+
 def _linked(row: PublicAuction, kind: str, entity_id: int) -> bool:
-    """O participante é (ou é empresa de) quem abriu o leilão ou de quem é o Prefeito agora?"""
-    rulers = {row.opened_by_id, holder_of(Level.MUNICIPALITY, row.city_id)} - {None}
-    return controllers([(kind, entity_id)]).get((kind, entity_id)) in rulers
+    """Ligação a divulgar: o próprio, empresa dele, ou quem (o jogador, ou o Dono da empresa) trabalha numa empresa dele."""
+    rulers, who = _rulers(row), controllers([(kind, entity_id)]).get((kind, entity_id))
+    if who is None or who in rulers:
+        return who in rulers
+    owned = Position.objects.filter(kind=PositionKind.OWNER.value, holder_id__in=rulers).values("company_id")
+    return Position.objects.filter(company_id__in=owned, holder_id=who, status=PositionStatus.FILLED.value).exists()
 
 
 def bid_restriction(auction_id: int, kind: Any, entity_id: int) -> Optional[ActionResult]:
-    rule = experimental.value(PARAM)
-    row = PublicAuction.objects.filter(auction_id=auction_id).first() if rule is not None and rule["related_bidders"] == "refuse" else None
-    if row is None or not _linked(row, OwnerKind(kind).value, entity_id):
-        return None
-    return refuse("BIDDER_LINKED_TO_RULER", auction=auction_id)
+    row = PublicAuction.objects.filter(auction_id=auction_id).first()
+    return refuse("BIDDER_LINKED_TO_RULER", auction=auction_id) if row is not None and _own_benefit(row, OwnerKind(kind).value, entity_id) else None
 
 
 def record_winners() -> None:

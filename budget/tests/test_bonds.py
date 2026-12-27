@@ -2,9 +2,9 @@
 from decimal import Decimal
 from unittest import mock
 
-from budget import bonds, fiscal, params
+from budget import bonds, debt, fiscal, params
 from budget.constants import Level
-from budget.models import Bond
+from budget.models import Bond, FiscalDefault
 from ledger import services as ledger
 from ledger.constants import Nature
 from ledger.models import Entry, Obligation
@@ -15,12 +15,16 @@ from .base import DAY, BudgetBase
 
 
 class BondBase(BudgetBase):
+    real_limits = False
+
     def setUp(self):
         super().setUp()
-        for name, value in (("BOND_MAX_INTEREST_RATE", Decimal("0.5")), ("BOND_MAX_TERM_DAYS", 360)):              # valores SÓ de teste: o design ainda não os dá (D-19)
-            p = mock.patch.object(params, name, value)
-            p.start()
-            self.addCleanup(p.stop)
+        if not self.real_limits:                                              # o ciclo de vida do título, sem os limites (que têm os testes deles)
+            for target, name, value in ((params, "bond_max_rate", lambda days: Decimal("0.5")), (params, "bond_max_term", lambda: 360), (params, "BOND_MIN_TERM_DAYS", 1),
+                                        (params, "BOND_OFFER_SECONDS", 0), (debt, "limit_refusal", lambda *a: None)):
+                p = mock.patch.object(target, name, value)
+                p.start()
+                self.addCleanup(p.stop)
         self.city = {"level": "municipality", "id": self.city_a.pk}
         self.treasury = self.acct(Level.MUNICIPALITY, self.city_a.pk)
         fund_account(ledger.player_account(self.other.pk), 100_000)
@@ -45,11 +49,6 @@ class BondBase(BudgetBase):
 
 
 class BondTests(BondBase):
-    def test_without_approved_limits_nothing_is_issued(self):
-        with mock.patch.object(params, "BOND_MAX_INTEREST_RATE", None):
-            self.assertEqual(self.issue().code, "PARAM_UNSPECIFIED")
-        self.assertFalse(Bond.objects.exists())
-
     def test_the_buyer_lends_existing_money_and_gets_it_back_with_interest(self):
         fund_account(self.treasury, 10_000)
         mine = ledger.player_account(self.other.pk)
@@ -116,3 +115,75 @@ class BondTests(BondBase):
         entries = Entry.objects.count()
         bonds.run_daily(self.clk.now())
         self.assertEqual(Entry.objects.count(), entries)
+
+
+class LimitTests(BondBase):
+    """Mandato de 2026-12-27, 6.1 a 6.5: a lei dá os tetos, a receita de 90 dias dá a capacidade."""
+
+    real_limits = True
+
+    def test_a_government_without_revenue_cannot_borrow_and_missing_days_count_as_zero(self):
+        self.assertEqual(self.issue(1_000, "0", 30).code, "DEBT_LIMIT")
+        self.earn(self.treasury, 90_000)                                       # um dia de receita: 90.000 / 90 × 30 = 30.000; 20% = 6.000
+        self.assertEqual(int(debt.room(Level.MUNICIPALITY, self.city_a.pk).value), 6_000)
+        self.assertEqual(self.issue(6_001, "0", 30).code, "DEBT_LIMIT")
+        self.assertTrue(self.issue(5_000, "0.05", 30).ok)
+        self.assertEqual(int(debt.room(Level.MUNICIPALITY, self.city_a.pk).value), 6_000 - 5_250)       # o que está à venda já ocupa o limite
+
+    def test_mandatory_spending_shrinks_the_capacity(self):
+        self.earn(self.treasury, 90_000)
+        self.spend(self.treasury, 81_000, nature=Nature.PENALTY)
+        left = debt.room(Level.MUNICIPALITY, self.city_a.pk)
+        self.assertEqual(int(left.value), 3_000)                               # sobra 10% da receita: menos do que os 20% da lei
+        self.assertIn("payment_capacity", {s["key"] for s in left.to_dict()["steps"]})
+
+    def test_interest_follows_the_term_and_both_have_a_legal_ceiling(self):
+        self.earn(self.treasury, 900_000)
+        self.assertEqual(self.issue(1_000, "0.050001", 30).code, "INVALID_INTEREST_RATE")
+        self.assertTrue(self.issue(1_000, "0.1", 60).ok)
+        self.assertEqual({self.issue(1_000, "0", d).code for d in (6, 61)}, {"INVALID_TERM"})
+
+    def test_the_offer_stays_a_day_in_public_and_the_ruler_cannot_buy_it(self):
+        self.earn(self.treasury, 900_000)
+        bond = self.issue(1_000, "0", 30).detail["bond"]
+        self.assertEqual(self.do(self.other, "buy_bond", bond=bond).code, "BOND_OFFER_TOO_RECENT")
+        self.go_days(1)
+        fund_account(ledger.player_account(self.mayor.pk), 5_000)
+        self.assertEqual(self.do(self.mayor, "buy_bond", bond=bond).code, "OWN_GOVERNMENT_BOND")
+        self.holders[(Level.MUNICIPALITY, self.city_a.pk)] = self.governor.pk       # deixou o cargo: pode, e a ligação aparece
+        self.assertTrue(self.do(self.mayor, "buy_bond", bond=bond).ok)
+        self.assertTrue(bonds.view(Bond.objects.get())["holder_is_issuer"])
+
+
+class DefaultTests(BondBase):
+    def broke(self):
+        """O Prefeito endivida, gasta tudo e passa o cargo; o título vence com outro no lugar dele."""
+        self.bought()
+        self.spend(self.treasury, 50_000)
+        self.holders[(Level.MUNICIPALITY, self.city_a.pk)] = self.governor.pk
+        self.pass_days(10)
+
+    def test_default_blocks_new_debt_and_postponable_spending_and_records_who_did_what(self):
+        self.broke()
+        row = FiscalDefault.objects.get()
+        self.assertEqual((row.manager_id, row.contractors, row.ended_at), (self.governor.pk, {str(self.mayor.pk): 55_000}, None))
+        self.assertEqual(debt.discretionary_refusal(Level.MUNICIPALITY, self.city_a.pk).code, "GOVERNMENT_IN_DEFAULT")
+        self.assertIsNone(debt.discretionary_refusal(Level.UNION, 0))
+        from history.models import NewsItem
+        self.assertEqual(NewsItem.objects.filter(template_key="economy.government_default").count(), 1)
+        self.pass_days(1)
+        self.assertEqual(FiscalDefault.objects.count(), 1)                    # um episódio, uma notícia
+        self.earn(self.treasury, 60_000)
+        self.pass_days(1)
+        self.assertIsNotNone(FiscalDefault.objects.get().ended_at)
+        self.assertIsNone(debt.default_since(Level.MUNICIPALITY, self.city_a.pk))
+        self.assertEqual(debt.history(Level.MUNICIPALITY, self.city_a.pk)[0]["contractors"], {self.mayor.pk: 55_000})
+
+    def test_a_state_in_default_does_not_make_voluntary_transfers(self):
+        from ledger import obligations
+        state = self.st()
+        obligations.open_obligation(state.pk, ledger.player_account(self.other.pk).pk, 100, Nature.PENALTY, key="multa", reference_kind="t", reference_id=1, at=self.clk.now(), competence_day=self.day_of_now())
+        self.assertIsNone(debt.default_since(Level.STATE, self.state.pk))        # três dias de tolerância
+        self.go_days(3)
+        fund_account(state, 100_000)
+        self.assertEqual(self.do(self.governor, "budget_transfer", **self.to_city(10)).code, "GOVERNMENT_IN_DEFAULT")

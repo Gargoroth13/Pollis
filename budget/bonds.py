@@ -3,7 +3,8 @@ Dívida pública (P1.09c; 09 §19-23, §45.7; 24 §24.15): o ocupante do cargo o
 paga principal e juros ao detentor. Sem caixa, o que falta vira obrigação pendente do governo; nenhum dinheiro é criado.
 
 O título é financiamento, não receita: a venda não reduz o déficit, e os JUROS futuros (dos títulos em aberto e do novo) entram no teto de déficit (24 §24.16).
-Interpretação registrada (D-19): com título vencido e não pago, o governo não emite outro (09 §22: "novas emissões podem sofrer restrições").
+Limite de endividamento, inadimplência e responsabilidade: `debt.py`. O governante em exercício não compra o título do governo que administra (6.1); as empresas dele não são barradas
+por esta regra, e a ligação de quem comprou com quem emitiu é pública.
 """
 from __future__ import annotations
 
@@ -21,8 +22,8 @@ from ledger.money import competence_day_of, percent_of
 from players.models import Player
 from players.services import ActionResult
 
-from . import fiscal, params
-from .authority import authority_refusal
+from . import debt, fiscal, params
+from .authority import authority_refusal, holder_of
 from .constants import BondStatus, DecisionKind, Level
 from .govs import account_of, is_int, parse_gov, ref, refuse
 from .models import Bond, GovernmentDecision
@@ -59,14 +60,12 @@ def interest_schedule(level: Level, ident: int) -> List[Tuple[int, int]]:
 def issue_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
     if not isinstance(target, dict) or set(target) != ISSUE_KEYS or not is_int(target["principal_cents"]) or target["principal_cents"] <= 0 or not is_int(target["term_days"]):
         return refuse("INVALID_PARAMS", expected=sorted(ISSUE_KEYS))
-    for name in ("BOND_MAX_INTEREST_RATE", "BOND_MAX_TERM_DAYS"):
-        if getattr(params, name) is None:
-            return refuse("PARAM_UNSPECIFIED", param=name.lower())
-    rate = _rate(target["interest_rate"])
-    if rate is None or rate > params.BOND_MAX_INTEREST_RATE:
-        return refuse("INVALID_INTEREST_RATE", max=str(params.BOND_MAX_INTEREST_RATE))
-    if not 1 <= target["term_days"] <= params.BOND_MAX_TERM_DAYS:
-        return refuse("INVALID_TERM", max=params.BOND_MAX_TERM_DAYS)
+    longest = params.bond_max_term()
+    if not params.BOND_MIN_TERM_DAYS <= target["term_days"] <= longest:
+        return refuse("INVALID_TERM", min=params.BOND_MIN_TERM_DAYS, max=longest)
+    rate, top = _rate(target["interest_rate"]), params.bond_max_rate(target["term_days"])
+    if rate is None or rate > top:
+        return refuse("INVALID_INTEREST_RATE", max=str(top))
     gov = parse_gov(target["government"])
     if isinstance(gov, ActionResult):
         return gov
@@ -76,6 +75,9 @@ def issue_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
     level, ident = gov
     if Bond.objects.filter(level=level.value, territory_id=ident, status=BondStatus.OVERDUE.value).exists():
         return refuse("BOND_OVERDUE", government=ref(level, ident))
+    refusal = debt.discretionary_refusal(level, ident) or debt.limit_refusal(level, ident, target["principal_cents"] + percent_of(target["principal_cents"], rate))
+    if refusal is not None:
+        return refusal
     today = competence_day_of(game_clock.now())
     schedule = interest_schedule(level, ident) + [(today + target["term_days"], percent_of(target["principal_cents"], rate))]
     check = fiscal.deficit_check(level, ident, schedule)
@@ -130,6 +132,11 @@ def buy_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
     b = Bond.objects.filter(pk=target["bond"], status=BondStatus.OFFERED.value).first()
     if b is None:
         return refuse("BOND_NOT_OFFERED")
+    if holder_of(Level(b.level), b.territory_id) == actor_id:
+        return refuse("OWN_GOVERNMENT_BOND", bond=b.pk)
+    now, opens = game_clock.now(), b.offered_at + params.BOND_OFFER_SECONDS
+    if now < opens:
+        return refuse("BOND_OFFER_TOO_RECENT", bond=b.pk, opens_at=opens, remaining=opens - now)
     available = ledger.available_of(ledger.player_account(actor_id).pk)
     return None if available >= b.principal_cents else refuse("INSUFFICIENT_FUNDS", required=b.principal_cents, available=available)
 
@@ -182,25 +189,27 @@ def run_daily(at: int) -> Dict[str, Any]:
         for b in Bond.objects.select_for_update().filter(status=BondStatus.OVERDUE.value):
             if not Obligation.objects.filter(reference_kind=REFERENCE_KIND, reference_id=str(b.pk), status=ObligationStatus.OPEN.value).exists():
                 Bond.objects.filter(pk=b.pk).update(status=BondStatus.REDEEMED.value, closed_at=at)
-    return {"day": day, "matured": matured, "governments_settled": settled}
+        tracked = debt.track(at)
+    return {"day": day, "matured": matured, "governments_settled": settled, **tracked}
 
 
 # --- leitura pública (09 §33) ------------------------------------------------------------------------------------------------------------------------------
 
 def view(b: Bond) -> Dict[str, Any]:
     return {"bond": b.pk, "government": ref(Level(b.level), b.territory_id), "principal_cents": b.principal_cents, "interest_rate": str(b.interest_rate), "interest_cents": b.interest_cents,
-            "total_due_cents": b.principal_cents + b.interest_cents, "term_days": b.term_days, "due_day": b.due_day, "status": b.status, "holder": b.holder_id}
+            "total_due_cents": b.principal_cents + b.interest_cents, "term_days": b.term_days, "due_day": b.due_day, "status": b.status, "holder": b.holder_id, "issuer": b.decision.actor_id, "holder_is_issuer": b.holder_id is not None and b.holder_id == b.decision.actor_id,
+            "buyable_at": b.offered_at + params.BOND_OFFER_SECONDS}
 
 
 def debt_view(level: Level, ident: int) -> Dict[str, Any]:
-    rows = list(Bond.objects.filter(level=level.value, territory_id=ident, status__in=OPEN).order_by("due_day", "pk"))
+    rows = list(Bond.objects.filter(level=level.value, territory_id=ident, status__in=OPEN).select_related("decision").order_by("due_day", "pk"))
     owed = [b for b in rows if b.status != BondStatus.OFFERED.value]
-    return {"principal_cents": sum(b.principal_cents for b in owed), "interest_cents": sum(b.interest_cents for b in owed), "overdue": sum(b.status == BondStatus.OVERDUE.value for b in owed),
+    return {"principal_cents": sum(b.principal_cents for b in owed), "interest_cents": sum(b.interest_cents for b in owed), "overdue": sum(b.status == BondStatus.OVERDUE.value for b in owed), "room": debt.room(level, ident).to_dict(), "default_since": debt.default_since(level, ident), "defaults": debt.history(level, ident),
             "bonds": [view(b) for b in rows]}
 
 
 def offers(limit: int = 200) -> List[Dict[str, Any]]:
-    return [view(b) for b in Bond.objects.filter(status=BondStatus.OFFERED.value).order_by("pk")[:limit]]
+    return [view(b) for b in Bond.objects.filter(status=BondStatus.OFFERED.value).select_related("decision").order_by("pk")[:limit]]
 
 
 def register() -> None:

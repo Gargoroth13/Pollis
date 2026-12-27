@@ -21,7 +21,7 @@ from ledger.models import Account
 from ledger.money import competence_day_of
 from players.services import ActionResult
 
-from . import params
+from . import debt, params
 from .authority import authority_refusal
 from .constants import DecisionKind, Level
 from .govs import account_of, is_int, parse_gov, ref, refuse, state_of_city
@@ -77,6 +77,9 @@ def transfer_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
     if src_level is Level.STATE and state_of_city(dst_id) != src_id:
         return refuse("MUNICIPALITY_NOT_IN_STATE", state=src_id, municipality=dst_id)
     refusal = authority_refusal(actor_id, src_level, src_id)
+    if refusal is not None:
+        return refusal
+    refusal = debt.discretionary_refusal(src_level, src_id)
     if refusal is not None:
         return refusal
     funds = funds_quote(account_of(src_level, src_id), amount)

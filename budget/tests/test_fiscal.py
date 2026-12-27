@@ -58,7 +58,8 @@ class ClassificationTests(BudgetBase):
         v = fiscal.fiscal_view(Level.MUNICIPALITY, self.city_a.pk, self.clk.now())
         self.assertEqual((v["position"]["balance"], v["position"]["committed"], v["position"]["available"]), (9_000, 2_000, 7_000))
         self.assertEqual(v["commitments"][0]["amount"], 2_000)
-        self.assertEqual(v["public_debt"], {"principal_cents": 0, "interest_cents": 0, "overdue": 0, "bonds": []})
+        self.assertEqual({k: v["public_debt"][k] for k in ("principal_cents", "interest_cents", "overdue", "bonds", "default_since", "defaults")},
+                         {"principal_cents": 0, "interest_cents": 0, "overdue": 0, "bonds": [], "default_since": None, "defaults": []})
         self.assertEqual(v["period"]["revenue"], 9_000)
         self.assertEqual(v["rolling_30_days"]["revenue"], 9_000)
 

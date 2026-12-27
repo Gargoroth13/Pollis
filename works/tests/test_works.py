@@ -149,9 +149,6 @@ class PublicWorkTests(GovernmentBase):
 
 
 class PublicAuctionTests(GovernmentBase):
-    ON = {public_land.PARAM: {"related_bidders": "disclose"}}
-    STRICT = {public_land.PARAM: {"related_bidders": "refuse"}}
-
     def setUp(self):
         super().setUp()
         self.land = Lot.objects.filter(category="residential", neighborhood__city_id=self.city, occupation="empty").order_by("pk").first()
@@ -159,33 +156,41 @@ class PublicAuctionTests(GovernmentBase):
     def publish(self, player=None, lot=None):
         return self.do(player or self.mayor, "open_public_auction", lot=lot or self.land.pk)
 
-    def test_it_stays_closed_until_the_rules_are_approved(self):
-        self.assertEqual(self.publish().code, "PUBLIC_SALE_RULES_PENDING")
-        self.assertFalse(Auction.objects.exists())
-
     def test_the_minimum_bid_is_the_valuation_and_nobody_chooses_it(self):
-        with experimental.experiment(self.ON):
-            self.assertEqual(self.publish(self.boss).code, "NOT_OFFICE_HOLDER")
-            other = Lot.objects.filter(category="residential").exclude(neighborhood__city_id=self.city).first()
-            self.assertIn(self.publish(lot=other.pk).code, ("NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER"))
-            res = self.publish()
+        self.assertEqual(self.publish(self.boss).code, "NOT_OFFICE_HOLDER")
+        other = Lot.objects.filter(category="residential").exclude(neighborhood__city_id=self.city).first()
+        self.assertIn(self.publish(lot=other.pk).code, ("NO_OFFICE_HOLDER", "NOT_OFFICE_HOLDER"))
+        res = self.publish()
         self.assertTrue(res.ok, res)
         value = valuation.value_of(self.land.pk, self.clk.now())[0]
         self.assertEqual((res.detail["min_bid_cents"], PublicAuction.objects.get().valuation_cents), (value, value))
 
-    def test_a_bid_linked_to_the_ruler_is_disclosed_or_refused(self):
-        me = {"kind": "player", "id": self.mayor.pk}
-        self.fund(self.mayor, 10_000)
-        with experimental.experiment(self.STRICT):
-            auction = self.publish().detail["auction"]
-            self.assertEqual(self.do(self.mayor, "bid_auction", auction=auction, bidder=me, amount=200_000).code, "BIDDER_LINKED_TO_RULER")
-        with experimental.experiment(self.ON):
-            self.assertTrue(self.do(self.mayor, "bid_auction", auction=auction, bidder=me, amount=200_000).ok)
-            self.clk.advance(days=2)
-            from properties import services as properties
-            properties.close_due()
-        self.assertTrue(PublicAuction.objects.get().winner_linked)
-        self.assertTrue(public_land.listing()[0]["winner_linked"])
+    def finish(self):
+        from properties import services as properties
+        self.clk.advance(days=2)
+        properties.close_due()
+        return public_land.listing()[0]["winner_linked"]
+
+    def test_the_ruler_cannot_bid_and_who_works_for_them_is_disclosed(self):
+        from companies import jobs, services as companies
+        self.fund(self.mayor, 100_000)
+        shop = companies.found_company(self.mayor.pk, "retail", "Loja da Prefeita", 0).detail["company"]
+        self.assertTrue(companies.fund_company(self.mayor.pk, shop, 1_000_000).ok)
+        auction = self.publish().detail["auction"]
+        for bidder in ({"kind": "player", "id": self.mayor.pk}, {"kind": "company", "id": shop}):
+            self.assertEqual(self.do(self.mayor, "bid_auction", auction=auction, bidder=bidder, amount=200_000).code, "BIDDER_LINKED_TO_RULER")
+        clerk = self.new_player("balconista")
+        self.fund(clerk, 10_000)
+        position = jobs.open_position(self.mayor.pk, shop, "salesperson", 1_000, {}).detail["position"]
+        self.assertTrue(jobs.approve_application(self.mayor.pk, jobs.apply_to_position(clerk.pk, position).detail["application"]).ok)
+        self.assertTrue(self.do(clerk, "bid_auction", auction=auction, bidder={"kind": "player", "id": clerk.pk}, amount=200_000).ok)
+        self.assertTrue(self.finish())
+
+    def test_an_unrelated_winner_is_recorded_as_such(self):
+        self.fund(self.boss, 10_000)
+        auction = self.publish().detail["auction"]
+        self.assertTrue(self.do(self.boss, "bid_auction", auction=auction, bidder={"kind": "player", "id": self.boss.pk}, amount=200_000).ok)
+        self.assertFalse(self.finish())
 
 
 class Untouched(PlayerTestCase):

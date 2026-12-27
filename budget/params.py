@@ -4,8 +4,8 @@ Teto de déficit e pisos são LEIS (`11`): as funções abaixo leem a lei em vig
 """
 from __future__ import annotations
 
-from decimal import Decimal
-from typing import Dict, FrozenSet, List, Optional
+from decimal import ROUND_FLOOR, Decimal
+from typing import Dict, FrozenSet, List
 
 from companies.params import ProvisionalRow
 from ledger.constants import Nature
@@ -48,10 +48,32 @@ TRANSFERS_RESPECT_PENDING_OBLIGATIONS = True
 # Classificação das naturezas do ledger (24 §24.8, lista fechada) para receita/despesa do §24.16. REGRA: o que ENTRA na conta é receita, o que SAI é despesa,
 # exceto os itens abaixo, que o `24` manda NÃO contar. Natureza que o `24` não cita fica na regra geral (receita "não financeira" / despesa real).
 #   Receita NÃO conta: dotações iniciais, emissão de títulos, dinheiro ainda retido.
-# 09 §21 e §23: "a estrutura exata de prazo e juros poderá ser parametrizada", "o limite exato é parametrizável", sem valores. Sem eles não há emissão (D-19): com juros e
-# prazo livres, um governante compraria o próprio título e esvaziaria o caixa, porque o teto de déficit só vale depois de 30 dias de histórico.
-BOND_MAX_INTEREST_RATE: Optional[Decimal] = None            # juros TOTAIS do título, como fração do principal
-BOND_MAX_TERM_DAYS: Optional[int] = None
+# Dívida pública (D-19; mandato do GD de 2026-12-27, 6.4-6.5; números de `design/09b`) [PROV]. O governante escolhe juros e prazo; a LEI dá o teto; a FAIXA da lei é o limite constitucional, que o
+# Legislativo não ultrapassa. Juros simples: o máximo de um título é proporcional ao prazo dele.
+BOND_INTEREST_PCT_30D = Decimal("5")                        # por 30 dias
+BOND_INTEREST_RANGE = (Decimal("0"), Decimal("10"))
+BOND_MIN_TERM_DAYS = 7                                      # constitucional
+BOND_MAX_TERM_DAYS = 60
+BOND_TERM_RANGE = (7, 90)
+DEBT_LIMIT_PCT = Decimal("20")                              # principal + juros ÷ receita de 30 dias
+DEBT_LIMIT_RANGE = (Decimal("0"), Decimal("30"))            # `design/09b`: a 30%, um em cada quatro governos atrasa; acima disso, quase todos
+DEBT_AVERAGE_DAYS = 90                                      # GD: arrecadação média dos últimos 90 dias
+BOND_OFFER_SECONDS = 86_400                                 # oferta pública por um dia antes de poder ser comprada
+DEFAULT_GRACE_DAYS = 3                                      # dívida que não é de título: vira inadimplência depois disto
+
+
+def bond_max_rate(term_days: int) -> Decimal:
+    """Juros TOTAIS máximos (fração do principal) de um título daquele prazo, pela lei em vigor."""
+    return (Decimal(in_force_value("bond_interest", "percent", BOND_INTEREST_PCT_30D)) / 100 * term_days / 30).quantize(Decimal("0.000001"), rounding=ROUND_FLOOR)
+
+
+def bond_max_term() -> int:
+    return int(in_force_value("bond_term", "days", BOND_MAX_TERM_DAYS))
+
+
+def debt_limit_pct() -> Decimal:
+    return Decimal(in_force_value("debt_limit", "percent", DEBT_LIMIT_PCT))
+
 
 NOT_REVENUE: FrozenSet[Nature] = frozenset({Nature.SCENARIO_GRANT, Nature.BOND_PURCHASE, Nature.RETENTION_IN})
 #   Despesa NÃO conta: transferências a níveis inferiores, amortização do principal, dinheiro enviado à retenção.
@@ -76,8 +98,12 @@ def provisional_table() -> List[ProvisionalRow]:
                                    "11 §11.2.1", status="PROV"))
     rows.append(ProvisionalRow("budget", "transfers_respect_pending_obligations", str(TRANSFERS_RESPECT_PENDING_OBLIGATIONS),
                                "repasse só do que sobra após comprometido e obrigações pendentes (09 §11; 24 §24.9 deixa à P1.09)", "GD 2026-10-29", status="GD"))
-    rows.append(ProvisionalRow("budget", "bond_max_interest_rate", str(BOND_MAX_INTEREST_RATE), "emissão de títulos recusada até haver valor", "09 §21", status="UNSPECIFIED"))
-    rows.append(ProvisionalRow("budget", "bond_max_term_days", str(BOND_MAX_TERM_DAYS), "idem", "09 §21", status="UNSPECIFIED"))
+    for key, value, note in (("bond_interest_pct_30d", BOND_INTEREST_PCT_30D, f"teto de juros por 30 dias; lei; faixa constitucional {BOND_INTEREST_RANGE}"),
+                             ("bond_term_days", f"{BOND_MIN_TERM_DAYS}..{BOND_MAX_TERM_DAYS}", f"prazo; lei; faixa constitucional {BOND_TERM_RANGE}"),
+                             ("debt_limit_pct", DEBT_LIMIT_PCT, f"dívida ÷ receita de 30 dias; lei; faixa constitucional {DEBT_LIMIT_RANGE}"),
+                             ("debt_average_days", DEBT_AVERAGE_DAYS, "receita média; dias sem histórico contam zero"), ("bond_offer_seconds", BOND_OFFER_SECONDS, "oferta pública antes da compra"),
+                             ("default_grace_days", DEFAULT_GRACE_DAYS, "dívida comum vira inadimplência pública depois disto")):
+        rows.append(ProvisionalRow("budget", key, str(value), note, "GD 2026-12-27 (6.2-6.5); design/09b", status="GD" if key == "debt_average_days" else "PROV"))
     rows.append(ProvisionalRow("budget", "not_revenue", ",".join(sorted(n.value for n in NOT_REVENUE)),
                                "o que não conta como receita (24 §24.16)", "24 §24.16", status="GD"))
     rows.append(ProvisionalRow("budget", "not_expense", ",".join(sorted(n.value for n in NOT_EXPENSE)),

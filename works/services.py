@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from django.db import transaction
 
-from budget import fiscal, plans
+from budget import debt, fiscal, plans
 from budget.authority import authority_refusal, holder_of
 from budget.constants import Area, Level
 from budget.govs import account_of, parse_gov, refuse, state_of_city
@@ -84,6 +84,9 @@ def create_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
         return gov
     level, territory = gov
     refusal = authority_refusal(actor_id, level, territory)
+    if refusal is not None:
+        return refusal
+    refusal = debt.discretionary_refusal(level, territory)
     if refusal is not None:
         return refusal
     if target["kind"] not in kinds():

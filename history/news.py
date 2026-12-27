@@ -41,6 +41,12 @@ def company_bankrupt(company_id: int, name: str, stars: int, at: int) -> Publish
                    ref=(RefKind.COMPANY, company_id), dedupe_key=f"bankruptcy:{company_id}", structured={"company": company_id, "name": name, "stars": stars})
 
 
+def government_default(episode_id: int, government: str, at: int) -> Published:
+    """Governo que deixou de pagar (09 §22, §25; mandato do GD de 2026-12-27, 6.2): notícia pública, uma por episódio. É o indicador que alimenta o voto; nada demite ninguém sozinho."""
+    return publish("economy.government_default", {"government": government}, category=Category.ECONOMY, priority=Priority.GOVERNMENT_CHANGE, at=at, dedupe_key=f"government_default:{episode_id}",
+                   structured={"episode": episode_id, "government": government})
+
+
 # --- política (12.6) -----------------------------------------------------------------------------------------------------------------------
 def election_pct(votes: int, total_votes: int) -> Decimal:
     """Porcentagem REAL de votos do vencedor (12.6), exata (6 casas); o texto arredonda a 1 casa."""

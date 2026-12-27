@@ -28,6 +28,7 @@ class CatalogTests(SimpleTestCase):
         table = {(s.key, p.name): (str(p.minimum), str(p.maximum), str(p.default)) for s in catalog.all_laws() for p in s.params}
         expected = {("sales_tax", "percent"): ("0", "50", "5"), ("income_tax", "percent"): ("0", "50", "5"), ("minimum_wage", "cents"): ("0", "100000", "5000"),
                     ("antitrust", "max_companies"): ("1", "100", "1"), ("deficit_ceiling", "percent"): ("0", "50", "10"),
+                    ("debt_limit", "percent"): ("0", "30", "20"), ("bond_interest", "percent"): ("0", "10", "5"), ("bond_term", "days"): ("7", "90", "60"),
                     ("budget_floor_education", "percent"): ("5", "30", "10"), ("budget_floor_health", "percent"): ("1", "30", "10"),
                     ("budget_floor_infrastructure", "percent"): ("1", "30", "10"), ("salary_multiplier_president", "multiplier"): ("1", "50", "10"),
                     ("salary_multiplier_governor", "multiplier"): ("1", "40", "8"), ("salary_multiplier_mayor", "multiplier"): ("1", "35", "7"),

@@ -12,9 +12,10 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, List
 
-from budget import bonds, params as budget_params
+from budget import bonds, debt, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
+from budget.models import Bond
 from catalog import services as catalog
 from catalog.constants import Channel
 from catalog.models import Product
@@ -719,19 +720,25 @@ def _public_auction(v):
 
 @_for("issue_bond")
 def _issue_bond(v):
-    if v.mandate is None or budget_params.BOND_MAX_INTEREST_RATE is None or budget_params.BOND_MAX_TERM_DAYS is None:
+    if v.mandate is None:
         return []
     level = {Office.PRESIDENT.value: Level.UNION, Office.GOVERNOR.value: Level.STATE, Office.MAYOR.value: Level.MUNICIPALITY}.get(v.mandate.office)
     if level is None:
         return []
-    top, term = budget_params.BOND_MAX_INTEREST_RATE, budget_params.BOND_MAX_TERM_DAYS
-    return [{"government": {"level": level.value, "id": v.mandate.territory if level is not Level.UNION else 0}, "principal_cents": p,
-             "interest_rate": str((top * share / 100).quantize(Decimal("0.0001"))), "term_days": max(1, term * share // 100)} for p in (100_000, 1_000_000) for share in (20, 60)]
+    ident = v.mandate.territory if level is not Level.UNION else 0
+    room = int(debt.room(level, ident).value)
+    if room < 1_000 or Bond.objects.filter(level=level.value, territory_id=ident, status="offered").exists():         # oferta parada: ninguém quis; outra igual não ajuda
+        return []
+    out = []
+    for term, share in ((budget_params.BOND_MIN_TERM_DAYS, 60), (30, 40), (budget_params.bond_max_term(), 80)):
+        rate = (budget_params.bond_max_rate(term) * share / 100).quantize(Decimal("0.0001"))
+        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(room * share / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
+    return out
 
 
 @_for("buy_bond")
 def _buy_bond(v):
-    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money]
+    return [{"bond": b["bond"]} for b in v.pick(bonds.offers()) if b["principal_cents"] <= v.money and b["buyable_at"] <= v.now and b["issuer"] != v.player_id]
 
 
 @_for("withdraw_bond")

@@ -226,7 +226,11 @@ def _finances(level: Level, ident: int) -> Dict[str, Any]:
     view = fiscal.fiscal_view(level, ident)
     pos, debt = view["position"], view["public_debt"]
     return {"em caixa": reais(pos["balance"]), "já comprometido": reais(pos["committed"]), "disponível": reais(pos["available"]), "contas vencidas": reais(pos["pending_obligations"]),
-            "arrecadou em 30 dias": reais(view["rolling_30_days"]["revenue"]), "gastou em 30 dias": reais(view["rolling_30_days"]["expense"]), "dívida em títulos": reais(debt["principal_cents"] + debt["interest_cents"])}
+            "arrecadou em 30 dias": reais(view["rolling_30_days"]["revenue"]), "gastou em 30 dias": reais(view["rolling_30_days"]["expense"]), "dívida em títulos": reais(debt["principal_cents"] + debt["interest_cents"]),
+            "ainda pode tomar emprestado": explained(debt["room"], reais), "situação": "em dia" if debt["default_since"] is None else f"inadimplente desde {describe(debt['default_since'])}",
+            "inadimplências registradas": [{"desde": describe(d["since"]), "até": describe(d["until"]) if d["until"] else "hoje", "valor": reais(d["owed_cents"]),
+                                           "governava": player_name(d["manager"]) if d["manager"] else "cargo vago", "quem contratou": [f"{player_name(p)} ({reais(c)})" for p, c in d["contractors"].items()] or "não era título"}
+                                          for d in debt["defaults"]]}
 
 
 def government(p: int) -> Dict[str, Any]:

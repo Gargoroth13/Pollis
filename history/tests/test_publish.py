@@ -47,7 +47,7 @@ class PublishTests(AuditMixin, PlayerTestCase):
     def test_every_template_has_at_least_one_variant_and_all_fields_render(self):
         sample = {"product": "p", "pct": "1", "company": "C", "type_phrase": "Industrial", "stars": 5, "office": "Presidente", "winner": "J", "where": "",
                   "seats": 5, "office_phrase": "presidencial", "deposed": "A", "new": "B", "law": "L", "what": "alteração em", "what_short": "alteração",
-                  "what_the": "a alteração", "yes": 3, "required": 3, "in_force_text": "t", "faction": "F", "target": "T"}
+                  "what_the": "a alteração", "yes": 3, "required": 3, "in_force_text": "t", "faction": "F", "target": "T", "government": "União"}
         for key in texts.keys():
             for i in range(texts.variant_count(key)):
                 headline, body = texts._TEMPLATES[key][i]

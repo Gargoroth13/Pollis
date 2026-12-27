@@ -28,6 +28,9 @@ from politics import rules as politics, services as politics_services
 from politics.constants import Office
 from core.prepared import first, prepared
 
+from budget import debt
+from budget.constants import Level
+
 from . import params
 from .constants import DischargeReason, LeaderChange, MembershipEnd, Rank, RequestStatus
 from .models import Barracks, JoinRequest, LeadershipEvent, Membership, Militia, RankChange, Soldier
@@ -108,9 +111,14 @@ def vacancies_refusal(player_id: Any, target: Any, now: Optional[int] = None) ->
         return refuse("BARRACKS_NOT_FOUND", barracks=target["barracks"])
     open_elsewhere = sum(Barracks.objects.exclude(pk=target["barracks"]).values_list("vacancies", flat=True))
     cost = daily_payroll_cents() + (open_elsewhere + target["quantity"]) * pay_of(Rank.SOLDIER)
-    cash = ledger.available_of(ledger.union_account().pk)
-    if target["quantity"] and cost > cash:
-        return refuse("BUDGET_CAPACITY_EXCEEDED", daily_payroll_cents=cost, union_cash_cents=cash)      # 19.1.1: limitado pela capacidade orçamentária
+    now = game_clock.now() if now is None else now
+    if target["quantity"]:                                                                   # 19.1.1: limitado pela capacidade orçamentária; 7 dias de soldo (D-18b)
+        blocked = debt.discretionary_refusal(Level.UNION, 0)
+        if blocked is not None:
+            return blocked
+        needed, cash = cost * params.VACANCY_PAY_DAYS, ledger.available_of(ledger.union_account().pk) - debt.due_soon(Level.UNION, 0, params.VACANCY_PAY_DAYS, now)
+        if needed > cash:
+            return refuse("BUDGET_CAPACITY_EXCEEDED", daily_payroll_cents=cost, days=params.VACANCY_PAY_DAYS, required=needed, union_cash_cents=cash)
     return None
 
 
