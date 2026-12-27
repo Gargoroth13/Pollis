@@ -51,7 +51,7 @@ def specs() -> List[LawSpec]:
     from budget.constants import Area
     from companies import params as companies
     from contracts import params as contracts
-    from market import params as market
+    from market import params as market, subsidy
     from politics import params as politics
     from properties import params as properties
     from schools import params as schools
@@ -86,6 +86,7 @@ def specs() -> List[LawSpec]:
     laws += [LawSpec(f"price_margin_category:{key}", f"Margens de preço: {labels[key]}", (ParamSpec("lower_percent", "decimal", *map(str, market.LOWER_MARGIN_RANGE), str(low)),
                                                                                          ParamSpec("upper_percent", "decimal", *map(str, market.UPPER_MARGIN_RANGE), str(high))), source="GD 2026-12-27 (2.5)")
              for key, (low, high) in market.PRICE_MARGINS.items()]
+    laws += [LawSpec(f"{subsidy.LAW}:{key}", f"Subsídio setorial: {labels[key]}", percent(0, 75, 0), source="11 §11.1; 09 §29", newsworthy=True) for key in subsidy.CATEGORIES]
     names = {Area.EDUCATION: "Educação", Area.HEALTH: "Saúde", Area.INFRASTRUCTURE: "Infraestrutura"}
     laws += [LawSpec(f"budget_floor_{area.value}", f"Piso de orçamento: {name}", percent(*budget.FLOOR_RANGE[area], budget.FLOOR_PCT[area]), source="11 §11.2.1")
              for area, name in names.items()]

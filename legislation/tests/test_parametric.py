@@ -42,6 +42,8 @@ class CatalogTests(SimpleTestCase):
         for name, high in (("food", "80"), ("material", "100"), ("equipment", "100"), ("durable", "150"), ("military", "100")):
             expected[(f"price_margin_category:{name}", "lower_percent")] = ("10", "90", "50")
             expected[(f"price_margin_category:{name}", "upper_percent")] = ("10", "300", high)
+        for name in ("food", "material", "equipment", "durable"):
+            expected[(f"sector_subsidy:{name}", "percent")] = ("0", "75", "0")                     # 11 §11.1
         for key, limits in expected.items():
             low, high, default = table.pop(key)
             self.assertEqual((low, high, str(int(Decimal(default)))), limits, key)

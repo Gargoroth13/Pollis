@@ -31,7 +31,7 @@ from insolvency.models import Bankruptcy, LiquidationLot
 from ledger import services as ledger
 from ledger.models import Account, Entry, Obligation
 from ledger.money import competence_day_of
-from market import pricing, stats
+from market import pricing, stats, subsidy
 from market.models import Offer
 from market.rollup import day_bounds
 from military import operations
@@ -243,6 +243,7 @@ def product(key: str) -> Optional[Page]:
     price = pricing.view(item, DAYS, now)
     return {"title": item.name, "subtitle": "Sem preço-base" if item.base_price is None else f"Preço-base {reais(int(item.base_price * 100))}", "blocks": {
         **({} if price is None else {"Preço de referência": _reference(price)}),
+        **({} if not (share := subsidy.percent_of(item)) else {"Subsídio": f"A União paga {float(share):g}% do preço de cada unidade comprada no Varejo, até o preço de referência e enquanto tiver caixa livre"}),
         "Mercado, últimas 24 horas": {"preço médio": cents(s["avg_price"]), "menor": cents(s["min_price"]), "maior": cents(s["max_price"]), "à venda agora": count(s["available_stock"]),
                                       "produção": count(s["production"]), "consumo": count(s["consumption"]), "tendência": "sem dados" if trend is None else f"{float(trend):+.1f}%".replace(".", ",")},
         "Receita": [{"insumo": catalog.get_product(i.key).name, "quantidade": _units(float(i.quantity))} for i in recipe.inputs] if recipe is not None else "Não é produzido por receita",

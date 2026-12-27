@@ -30,7 +30,7 @@ from players.models import Player
 from players.services import ActionResult
 from core.prepared import prepared
 
-from . import pricing, recording, rollup
+from . import pricing, recording, rollup, subsidy
 from .constants import MAX_QUANTITY, MAX_UNIT_PRICE_CENTS, Channel, OfferStatus
 from .models import Offer
 
@@ -166,6 +166,9 @@ def buy_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Option
         return problem
     total = target["quantity"] * o.unit_price_cents
     available = ledger.available_of(account.pk)
+    if available < total and buyer["kind"] == "player":
+        help_ = subsidy.quote(o.product, target["quantity"], o.unit_price_cents, buyer["id"], o.company_id)
+        total -= 0 if help_ is None else int(help_.value)
     return None if available >= total else refuse("INSUFFICIENT_FUNDS", required=total, available=available)
 
 
@@ -192,7 +195,7 @@ def buy_offer(actor_id: Any, target: Any) -> ActionResult:
                 return refusal
             if target["buyer"]["kind"] == "company":
                 delegation.record(actor_id, target["buyer"]["id"], Permission.PURCHASES, "buy_offer", cents=target["quantity"] * offer.unit_price_cents, reference=offer.pk)
-            return _settle(actor_id, offer, target["quantity"], target["buyer"], game_clock.now())
+            return _settle(actor_id, offer, target["quantity"], target["buyer"], game_clock.now(), subsidised=True)
     except _Undo as undo:
         return undo.result
 
@@ -217,14 +220,17 @@ def buy_for_government(account_pk: int, offer_id: int, quantity: int, *, destina
         return undo.result
 
 
-def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], now: int) -> ActionResult:
+def _settle(actor_id: int, offer: Offer, quantity: int, buyer: Dict[str, Any], now: int, *, subsidised: bool = False) -> ActionResult:
     key = f"market_offer:{offer.pk}:sale:{offer.sales + 1}"
     offer.remaining, offer.sales = offer.remaining - quantity, offer.sales + 1               # primeiro solta a reserva destas unidades; depois elas saem do estoque
     if offer.remaining == 0:
         offer.status, offer.closed_at = OfferStatus.SOLD_OUT.value, now
     offer.save(update_fields=["remaining", "sales", "status", "closed_at"])
+    paid_by_union = subsidy.quote(offer.product, quantity, offer.unit_price_cents, buyer["id"], offer.company_id) if subsidised and buyer["kind"] == "player" else None
+    if paid_by_union is not None:                                                           # antes do pagamento, para que quem só alcança o preço reduzido consiga comprar
+        _step(subsidy.grant(paid_by_union, buyer["id"], key, (REFERENCE_KIND, offer.pk), now))
     done = deliver(offer.company_id, offer.product, quantity, offer.unit_price_cents, buyer, key=key, reference=(REFERENCE_KIND, offer.pk), actor=actor_id, now=now)
-    return ActionResult(True, "OK", {"offer": offer.pk, **done, "remaining": offer.remaining})
+    return ActionResult(True, "OK", {"offer": offer.pk, **done, "remaining": offer.remaining, **({} if paid_by_union is None else {"subsidy_cents": int(paid_by_union.value), "subsidy": paid_by_union})})
 
 
 def deliver(seller_id: int, product, quantity: int, unit_price: int, buyer: Dict[str, Any], *, key: str, reference: tuple, actor: Optional[int], now: int, uses=()) -> Dict[str, Any]:
