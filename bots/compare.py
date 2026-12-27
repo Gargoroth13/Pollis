@@ -29,7 +29,7 @@ def summary(name: str, report: Dict[str, Any]) -> Dict[str, Any]:
     states = last["companies"]["states"]
     behaviour = report["behaviour"][-LAST_DAYS:]
     return {
-        "name": name, "bots": report["bots"], "days": facts["days_effective"], "integrity": facts, "seed": p["seed"], "learning": p["learning"], "build": p["build"], "experiment": p["experiment"], "balance": p["balance"],
+        "name": name, "bots": report["bots"], "days": facts["days_effective"], "integrity": facts, "seed": p["seed"], "learning": p["learning"], "build": p["build"], "experiment": p["experiment"], "balance": p["balance"], "laws": p.get("laws", {}), "numbers": p.get("numbers", {}),
         "shocks": report["shocks"], "decisions": report["decisions"], "errors": report["errors"], "decisions_per_second": report["decisions_per_second"], "latency_ms": report["latency_ms"],
         "audit_findings": sum(len(v) for v in report["audits"].values()), "vacant_offices": len(report["vacant_offices"]),
         "outcome": outcome, "crisis_day": outcome["first_crisis_day"], "collapse_day": outcome["first_collapse_day"], "kind": outcome["kind"], "sustainable": outcome["sustainable"], "public_costs": costs, "need_at_end": need,

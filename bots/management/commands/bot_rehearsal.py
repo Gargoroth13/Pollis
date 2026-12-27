@@ -29,6 +29,8 @@ class Command(BaseCommand):
         parser.add_argument("--experiment", default=None, help="objeto JSON de parâmetros experimentais (`core.experimental`)")
         parser.add_argument("--balance", default=None, help="objeto JSON que troca números de `players.balance` SÓ neste ensaio, ex. '{\"health_nutrition_penalty_max\": 6}'")
         parser.add_argument("--agent", default=None, help="objeto JSON com botões técnicos do agente (`bots.tuning`), ex. '{\"discount\": 0.9}'")
+        parser.add_argument("--laws", default=None, help='leis diferentes no dia zero (`bots.variants`), ex. \'{"sales_tax": {"percent": 5}}\'')
+        parser.add_argument("--numbers", default=None, help='tabelas provisórias trocadas SÓ neste ensaio (`bots.variants`), ex. \'{"automatic_sales_per_star": {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}}\'')
         parser.add_argument("--no-learning", action="store_true", help="mantém o modelo neutro do começo ao fim (grupo de controle)")
         parser.add_argument("--shock", default=None, help='objeto JSON com choques: [{"day": n, "kind": "..."}] (`bots.shocks`)')
         parser.add_argument("--bots", type=int, default=40)
@@ -41,7 +43,7 @@ class Command(BaseCommand):
         parser.add_argument("--disk", action="store_true", help="SQLite: banco descartável em arquivo, não na memória (ensaios longos: 100 Bots por 80 dias passaram de 6 GB)")
 
     def handle(self, *args, **o):
-        from bots import population, rehearsal, scenario, tuning
+        from bots import population, rehearsal, scenario, tuning, variants
         from core import clock as game_clock
         from bots import experiments, shocks
         from catalog.loader import sync_catalog
@@ -49,6 +51,7 @@ class Command(BaseCommand):
         experiment = json.loads(o["experiment"]) if o["experiment"] else {}
         balance = json.loads(o["balance"]) if o["balance"] else {}
         agent = json.loads(o["agent"]) if o["agent"] else {}
+        laws, numbers = (json.loads(o[k]) if o[k] else {} for k in ("laws", "numbers"))
         planned = shocks.parse(json.loads(o["shock"]) if o["shock"] else [])
         original = connection.settings_dict["NAME"]
         partial = Path(o["out"] + ".parcial") if o["out"] else None
@@ -58,11 +61,12 @@ class Command(BaseCommand):
             connection.settings_dict["TEST"]["NAME"] = str(Path(folder.name) / "ensaio.sqlite3")
         connection.creation.create_test_db(verbosity=0, autoclobber=True, serialize=False)          # a conexão passa a apontar para o banco descartável
         try:
-            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), _balance(balance):
+            with game_clock.use_clock(game_clock.ManualClock(1_750_000_000)), experimental.experiment(experiment), tuning.override(agent), _balance(balance), contextlib.ExitStack() as stack:
                 from core.models import WorldClock
                 WorldClock.load()
                 WorldClock.objects.update(world_processed_until=game_clock.now())
                 sync_catalog()
+                stack.enter_context(variants.override(laws, numbers))             # depois do catálogo: há leis por produto
                 config = json.loads(Path(o["scenario"]).read_text(encoding="utf-8")) if o["build"] is None else experiments.config(o["bots"], **json.loads(o["build"]))
                 run = population.start_run("ensaio", target_population=o["bots"], creation_interval_real_seconds=1, global_seed=o["seed"])
                 self.stdout.write(json.dumps(scenario.apply(run, config), ensure_ascii=False))
@@ -74,7 +78,7 @@ class Command(BaseCommand):
                 connection.settings_dict["TEST"]["NAME"] = None
                 folder.cleanup()
         report["parameters"] = {"bots": o["bots"], "days": o["days"], "step": o["step"], "seed": o["seed"], "train_every": o["train_every"], "learning": not o["no_learning"], "build": o["build"],
-                                "experiment": experiment, "balance": balance, "agent": {**tuning.DEFAULTS, **agent}, "shocks": o["shock"], "scenario": config}
+                                "experiment": experiment, "balance": balance, "laws": laws, "numbers": numbers, "agent": {**tuning.DEFAULTS, **agent}, "shocks": o["shock"], "scenario": config}
         from bots import assessment
         report["integrity"], report["outcome"], report["public_costs"] = assessment.integrity(report), assessment.classify(report["series"]), assessment.public_costs(report["series"])
         if o["out"]:
