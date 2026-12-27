@@ -206,3 +206,10 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 
 ### PV-40 · Imposto por cidade — PROVISÓRIA
 - **Origem:** 09 §45.5; 19.16. O imposto de vendas e o de salário passaram a ser atribuídos à cidade onde a empresa opera (antes, a nenhuma). Só muda o destino durante uma ação de milícia; fora dela tudo continua indo à União.
+
+## K. Circulação do dinheiro público
+
+### PV-41 · Subsídio setorial — PROVISÓRIA
+- **Origem:** 11 §11.1 (0% a 75%, padrão 0%) e 09 §29; P-17 pede caminhos de volta para o dinheiro público. A D-14 mantinha a lei fora do catálogo **porque o sistema não existia**: agora existe. Enquanto a Câmara não aprovar um percentual, nada muda.
+- **Escolha do Dev:** uma lei por categoria (alimentos, materiais, equipamentos, duráveis). Vale só na compra de um jogador no Varejo: a União transfere a parte dela ao comprador, e a loja vende pelo preço cheio. Não vale para o Dono comprando da própria loja, nem acima do preço de referência, nem sem caixa livre, nem com a União inadimplente. Encomendas (ordens de compra) ficam de fora.
+- **Onde muda:** `market/subsidy.py`. **Alternativa:** estender a compras entre empresas.

@@ -5,6 +5,7 @@ Auditoria da Transparência de Mercado (design/17; 24). Só LÊ. Invariantes (nu
      entidades diferentes; canal/tipos de parte dentro do domínio
   2  agregado diário: cada dia fechado (`RollupMark`) tem exatamente o que o histórico bruto produz hoje (vendas, produção, consumo
      e custos da empresa), sem linha a mais nem a menos; nenhum agregado de dia sem marca ou de dia ainda não terminado
+  6  subsídio: cada um acompanha uma venda do Varejo ao mesmo jogador, na mesma chave, e nunca passa de 75% do valor dela
   3  oferta registrada (`available_stock`) nunca negativa; a produção e o consumo agregados nunca são negativos
 """
 from __future__ import annotations
@@ -24,8 +25,16 @@ from .recording import find_payment, party_account_id
 from .models import CompanyCostDay, DailyProductStat, MarketTransaction, RollupMark
 
 
+def _subsidies(report: AuditReport) -> None:
+    for e in Entry.objects.select_related("transaction", "to_account", "from_account").filter(nature=Nature.SUBSIDY.value):
+        sale = MarketTransaction.objects.filter(ledger_key=e.transaction.key.removesuffix(":subsidy"), channel=Channel.RETAIL.value, buyer_kind="player").first()
+        if sale is None or e.from_account.kind != "union" or (e.to_account.kind, e.to_account.owner_id) != ("player", sale.buyer_id) or e.amount * 100 > sale.total_cents * 75:
+            report.add(6, "SUBSIDY_WITHOUT_SALE", entry=e.pk, amount=e.amount)
+
+
 def audit_market() -> AuditReport:
     report = AuditReport()
+    _subsidies(report)
     n = 0
     for tx in MarketTransaction.objects.order_by("id").iterator():
         n += 1
