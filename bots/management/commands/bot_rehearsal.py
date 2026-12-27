@@ -37,6 +37,7 @@ class Command(BaseCommand):
         parser.add_argument("--seed", type=int, default=1)
         parser.add_argument("--train-every", type=int, default=2000, help="experiências por treino")
         parser.add_argument("--out", default=None, help="grava o relatório JSON completo aqui; a cada dia de jogo, os indicadores até ali vão para o mesmo nome com .parcial")
+        parser.add_argument("--max-seconds", type=float, default=None, help="tempo real máximo: para inteiro, roda as auditorias e registra a interrupção")
         parser.add_argument("--disk", action="store_true", help="SQLite: banco descartável em arquivo, não na memória (ensaios longos: 100 Bots por 80 dias passaram de 6 GB)")
 
     def handle(self, *args, **o):
@@ -66,7 +67,7 @@ class Command(BaseCommand):
                 run = population.start_run("ensaio", target_population=o["bots"], creation_interval_real_seconds=1, global_seed=o["seed"])
                 self.stdout.write(json.dumps(scenario.apply(run, config), ensure_ascii=False))
                 run.refresh_from_db()
-                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], learn=not o["no_learning"], planned=planned, checkpoint=save, progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
+                report = rehearsal.rehearse(run, days=o["days"], step_seconds=o["step"], train_every=o["train_every"], learn=not o["no_learning"], planned=planned, max_seconds=o["max_seconds"], checkpoint=save, progress=lambda t: (self.stdout.write(t), self.stdout.flush()))
         finally:
             connection.creation.destroy_test_db(original, verbosity=0)
             if folder is not None:
@@ -74,7 +75,9 @@ class Command(BaseCommand):
                 folder.cleanup()
         report["parameters"] = {"bots": o["bots"], "days": o["days"], "step": o["step"], "seed": o["seed"], "train_every": o["train_every"], "learning": not o["no_learning"], "build": o["build"],
                                 "experiment": experiment, "balance": balance, "agent": {**tuning.DEFAULTS, **agent}, "shocks": o["shock"], "scenario": config}
+        from bots import assessment
+        report["integrity"], report["outcome"], report["public_costs"] = assessment.integrity(report), assessment.classify(report["series"]), assessment.public_costs(report["series"])
         if o["out"]:
             Path(o["out"]).write_text(json.dumps(report, ensure_ascii=False, indent=1, default=str), encoding="utf-8")
             partial.unlink(missing_ok=True)
-        self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "hardship", "vacant_offices", "audits")}, ensure_ascii=False, indent=1))
+        self.stdout.write(json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "hardship", "vacant_offices", "integrity", "outcome", "public_costs", "audits")}, ensure_ascii=False, indent=1))
