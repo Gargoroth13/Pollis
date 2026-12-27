@@ -419,3 +419,5 @@ OPERATION_KINDS = {"peaceful": "pacífica", "violent": "violenta"}
 OPERATION_STATUS = {"active": "em curso", "victory": "vitória da milícia", "decisive_victory": "vitória decisiva da milícia", "repressed": "reprimida", "defeat": "o prazo acabou: a milícia não alcançou o objetivo",
                     "abandoned": "abandonada", "withdrawn": "a milícia desistiu", "settled": "encerrada pela renúncia do Presidente"}
 REQUISITION_STATUS = {"open": "aberta", "closed": "a caminho", "delivered": "entregue", "cancelled": "cancelada", "expired": "ninguém atendeu"}
+AREAS = {"education": "Educação", "health": "Saúde", "infrastructure": "Infraestrutura", "administration": "Administração", "social_programs": "Programas sociais", "military": "Militar",
+         "uncategorized": "Sem área"}

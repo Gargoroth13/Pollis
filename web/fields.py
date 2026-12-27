@@ -10,7 +10,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from budget import bonds
-from budget.constants import Level
+from budget.constants import MUNICIPAL_AREAS, Level
 from budget.govs import account_of, gov_of
 from django.db.models import Q
 
@@ -45,7 +45,7 @@ from schools import expansion, staff as school_staff, university
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
 
-from .texts import CARGOS, FACILITIES, OFFICES, PARAM_SIDE, RANKS, law_value
+from .texts import AREAS, CARGOS, FACILITIES, OFFICES, PARAM_SIDE, RANKS, law_value
 
 Option = Tuple[Any, str]
 MAX_OPTIONS = 300
@@ -94,11 +94,14 @@ def _companies(p):
 
 
 def _stocked(p):
-    out = {}
-    for c in my_companies(p):
-        for r in stock.stock_of(c.pk):
-            out[r["product"]] = r["name"]
-    return sorted(out.items(), key=lambda kv: kv[1])
+    keys = {r["product"] for c in my_companies(p) for r in stock.stock_of(c.pk)}
+    return [(x.key, _priced(x)) for x in Product.objects.filter(key__in=keys).order_by("name")]
+
+
+def _priced(product) -> str:
+    """O produto com a faixa de preço que o Mercado aceita agora (P-03): o jogador sabe antes de tentar."""
+    limits = pricing.limits_of(product)
+    return product.name if limits is None else f"{product.name} · de {reais(limits.lowest)} a {reais(limits.highest)} (referência {reais(int(limits.reference))})"
 
 
 def _my_orders(p):
@@ -565,7 +568,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "reactivate_owner_pay": (C("company", "Empresa", _companies),),
     "distribute_profit": (C("company", "Empresa", _companies), M("amount_cents", "Valor (R$)")),
     "open_position": (C("company", "Empresa", _companies), C("kind", "Cargo", KINDS), M("salary_cents", "Salário por Trabalhar (R$)"),
-                      Field("requirements", "Requisitos", "json", required=False, help='Ex.: {"physical": 10}. Vazio = sem requisitos')),
+                      *(Field(f"needs_{k}", f"{name} mínimo", required=False) for k, name in (("intelligence", "Inteligência"), ("physical", "Físico"), ("charisma", "Carisma")))),
     "close_position": (C("position", "Vaga", _positions(PositionStatus.OPEN.value)),),
     "dismiss_employee": (C("position", "Funcionário", _positions(PositionStatus.FILLED.value)),),
     "apply_position": (C("position", "Vaga", _mural),), "withdraw_application": (C("application", "Candidatura", _my_applications),),
@@ -623,7 +626,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "take_public_work": (C("work", "Obra", _open_works), C("company", "Construtora", _builders)), "cancel_public_work": (C("work", "Obra", _active_works),),
     "open_public_auction": (C("lot", "Terreno público", _auctionable_lots),),
     "budget_transfer": (C("from", "De", _governments), C("to", "Para", _governments), M("amount", "Valor (R$)"), Field("reason", "Motivo", "text", required=False)),
-    "set_budget_plan": (C("city", "Cidade", _cities), Field("lines", "Linhas", "json", help="Centavos por área, em JSON")),
+    "set_budget_plan": (C("city", "Cidade", _cities), *(M(f"area_{a.value}", f"{AREAS[a.value]} (R$)", required=False) for a in MUNICIPAL_AREAS)),
     "confirm_budget_plan": (C("city", "Cidade", _cities),),
     "issue_bond": (C("government", "Governo", _governments), M("principal_cents", "Valor (R$)"), Field("interest_rate", "Juros totais (%)", "text"), Field("term_days", "Prazo (dias)")),
     "withdraw_bond": (C("bond", "Título", _bonds),), "buy_bond": (C("bond", "Título", _bonds),),
@@ -675,7 +678,7 @@ def _read(f: Field, raw: Optional[str]) -> Any:
         return None
     raw = raw.strip()
     try:
-        if f.kind in ("choice", "json"):
+        if f.kind == "choice":
             return json.loads(raw)
         if f.kind == "money":
             cents = Decimal(raw.replace("R$", "").strip().replace(".", "").replace(",", ".") if "," in raw else raw) * 100
@@ -715,6 +718,10 @@ def _shape(form_id: str, out: Dict[str, Any], player_id: int) -> Dict[str, Any]:
         except InvalidOperation:
             raise BadInput("“Juros totais (%)” não é um valor válido.") from None
         return {"type": "loan", "proposer": {"kind": "player", "id": player_id}, "terms": terms, **out}
+    if form_id == "set_budget_plan":
+        return {"city": out["city"], "lines": {k[5:]: v for k, v in out.items() if k.startswith("area_")}}
+    if form_id == "open_position":
+        return {**{k: v for k, v in out.items() if not k.startswith("needs_")}, "requirements": {k[6:]: v for k, v in out.items() if k.startswith("needs_")}}
     if form_id == "grant_administrator":
         return {**{k: v for k, v in out.items() if not k.startswith("may_")}, "permissions": [k[4:] for k, v in out.items() if k.startswith("may_") and v == "yes"]}
     if form_id == "issue_bond":
@@ -742,8 +749,6 @@ def target_from(action_id: str, data, player_id: int) -> Any:
         value = _read(f, data.get(f.name))
         blank = not (data.get(f.name) or "").strip()
         if value is None and not f.required and blank:
-            if action_id == "open_position":
-                out[f.name] = {}
             continue
         out[f.name] = value
     return _shape(action_id, out, player_id)

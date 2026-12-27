@@ -13,6 +13,7 @@ urlpatterns = [
     path("jogo/<slug:slug>/agir/<str:form_id>/", views.act, name="act"),
     path("empresa/<int:pk>/", views.company, name="company"), path("produto/<slug:key>/", views.product, name="product"), path("jogador/<int:pk>/", views.player, name="player"),
     path("governo/<slug:level>/<int:territory>/", views.government, name="government"), path("contrato/<int:pk>/", views.contract, name="contract"),
+    path("avisos/", views.notices, name="notices"),
     path("acao/<int:pk>/", views.operation, name="operation"),
     path("falencias/", views.bankruptcies, name="bankruptcies"), path("extrato/", views.statement, name="statement"), path("busca/", views.search, name="search"),
 ]

@@ -18,7 +18,9 @@ from players.models import Player
 from ledger import services as ledger
 from players.services import create_player, get_snapshot
 
-from . import details, fields, market, nav, panels
+from core import clock as game_clock
+
+from . import details, fields, journal, market, nav, panels
 from .texts import reason
 
 
@@ -53,6 +55,11 @@ def signup(request):
     return render(request, "web/signup.html", {"form": form})
 
 
+def _state(request, player_id):
+    """O topo de todas as páginas; os avisos novos contam desde a última visita à página deles, guardada na sessão."""
+    return {**panels.state(player_id), "unseen": journal.unseen(player_id, request.session.get("notices_seen_at", 0))}
+
+
 def index(request):
     return redirect("web:section", slug="inicio")
 
@@ -72,7 +79,7 @@ def section(request, player_id, slug):
     current = nav.BY_SLUG.get(slug)
     if current is None:
         raise Http404("área inexistente")
-    status = panels.state(player_id)
+    status = _state(request, player_id)
     available = {a.action_id: a for a in registry.available_actions(player_id)} if current.actions else {}
     cards = [_card(player_id, f, available) for f in current.actions]
     return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
@@ -128,7 +135,15 @@ def _detail(request, player_id, page):
     """Página de detalhe. Conteúdo ausente e conteúdo que o jogador não pode ver dão a MESMA resposta."""
     if page is None:
         raise Http404("não encontrado")
-    return render(request, "web/detail.html", {"sections": nav.SECTIONS, "state": panels.state(player_id), "page": page})
+    return render(request, "web/detail.html", {"sections": nav.SECTIONS, "state": _state(request, player_id), "page": page})
+
+
+@require_GET
+@with_player
+def notices(request, player_id):
+    response = _detail(request, player_id, journal.page(player_id))
+    request.session["notices_seen_at"] = game_clock.now()
+    return response
 
 
 @require_GET
