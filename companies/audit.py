@@ -401,10 +401,10 @@ def _audit_construction(report: AuditReport) -> None:
                 report.add(13, "CONSTRUCTION_PROGRESS_MISMATCH", job=j.pk, progress=str(j.progress), works=str(total))
     consumed_rows = {}
     for m in StockMovement.objects.filter(operation="input_consumption", reference_kind="construction_work").select_related("product").order_by("id").iterator():
-        consumed_rows.setdefault((m.company_id, m.reference_id), {})[m.product.key] = -m.delta           # materiais da obra (G5): saída do estoque por Trabalhar
+        consumed_rows.setdefault((m.company_id, m.reference_id, m.actor), {})[m.product.key] = -m.delta           # materiais da obra (G5): saída do estoque por Trabalhar
     for j in ConstructionJob.objects.exclude(materials={}).order_by("id").iterator():                     # 10b: o total retirado é o que o progresso pede, nem mais nem menos
         used = {}
-        for (_, reference), row in consumed_rows.items():
+        for (_, reference, _), row in consumed_rows.items():
             if reference.startswith(f"{j.pk}:"):
                 for k, q in row.items():
                     used[k] = used.get(k, 0) + q
@@ -414,12 +414,12 @@ def _audit_construction(report: AuditReport) -> None:
     seen_works = set()
     for w in ConstructionWork.objects.select_related("job").order_by("id").iterator():
         booked = (w.explained or {}).get("materials_consumed", {})
-        registered = consumed_rows.get((w.job.company_id, f"{w.job_id}:{w.sequence}"), {})
-        seen_works.add((w.job.company_id, f"{w.job_id}:{w.sequence}"))
+        registered = consumed_rows.get((w.job.company_id, f"{w.job_id}:{w.sequence}", w.player_id), {})              # o nº é do salário de CADA jogador: dois operários podem ter o mesmo
+        seen_works.add((w.job.company_id, f"{w.job_id}:{w.sequence}", w.player_id))
         if booked != registered:
             report.add(13, "CONSTRUCTION_MATERIALS_MISMATCH", construction_work=w.pk, booked=booked, registered=registered)
     for orphan in sorted(set(consumed_rows) - seen_works):
-        report.add(13, "CONSTRUCTION_MATERIALS_WITHOUT_WORK", company=orphan[0], reference=orphan[1])
+        report.add(13, "CONSTRUCTION_MATERIALS_WITHOUT_WORK", company=orphan[0], reference=orphan[1], player=orphan[2])
     for w in ConstructionWork.objects.select_related("job").order_by("id").iterator():
         wage = WorkWage.objects.select_related("position").filter(player_id=w.player_id, sequence=w.sequence).first()
         if (wage is None or wage.company_id != w.job.company_id or wage.position.kind not in (PositionKind.WORKER.value, PositionKind.ARCHITECT.value) or wage.at != w.at

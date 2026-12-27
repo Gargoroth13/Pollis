@@ -23,6 +23,7 @@ from ledger.constants import Nature
 from ledger.models import Entry
 from ledger.money import competence_day_of
 from market.models import MarketTransaction, Offer, PurchaseOrder
+from works.models import PublicWork
 
 TO_SELL = 10                # unidades livres que já valem um anúncio
 LOW_STOCK = 20              # abaixo disto o Dono pensa em repor
@@ -40,7 +41,7 @@ def inputs_of(company_id: int) -> Set[str]:
     return {i.key for i in recipe.inputs} if recipe is not None else set()
 
 
-ESSENTIAL = {CompanyType.RETAIL.value: PositionKind.SALESPERSON.value, CompanyType.MATRIX.value: PositionKind.WORKER.value, CompanyType.INDUSTRIAL.value: PositionKind.WORKER.value}
+ESSENTIAL = {CompanyType.RETAIL.value: PositionKind.SALESPERSON.value, CompanyType.MATRIX.value: PositionKind.WORKER.value, CompanyType.INDUSTRIAL.value: PositionKind.WORKER.value, CompanyType.CONSTRUCTION.value: PositionKind.WORKER.value}
 
 
 class Needs(NamedTuple):
@@ -48,6 +49,7 @@ class Needs(NamedTuple):
     supply: Set[int]                # equipe sem insumo, ou loja com Vendedor e prateleira vazia
     hire: Set[int]                  # sem ninguém que produza ou venda, e sem vaga aberta para isso
     choose: Set[int]                # o mesmo, mas já há candidato esperando resposta
+    build: Set[int] = frozenset()   # Construtora parada com obra pública aberta que ela pode assumir
 
 
 def needs(owned: List[int]) -> Needs:
@@ -76,7 +78,9 @@ def needs(owned: List[int]) -> Needs:
     if choose:
         waiting = set(Application.objects.filter(position__company_id__in=choose, position__status=PositionStatus.OPEN.value, status=ApplicationStatus.PENDING.value).values_list("position__company_id", flat=True))
         choose &= waiting
-    return Needs(idle, short, hire, choose)
+    builders = {pk for pk in owned if kinds[pk] == CompanyType.CONSTRUCTION.value and construction.active_job(pk) is None}
+    build = builders if builders and PublicWork.objects.filter(status="open").exists() else set()
+    return Needs(idle, short, hire, choose, build)
 
 
 @memo

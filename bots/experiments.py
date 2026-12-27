@@ -19,7 +19,7 @@ DEFAULTS: Dict[str, Any] = {
     "min_companies": 2,                        # por etapa da cadeia: com uma só, a decisão de UM Dono (trocar de produto, falir) deixa todos sem comida
     "food_economy": True, "forces": False, "states": 2, "cities_per_state": 2, "world_seed": 7, "credit_mandates": 1,
     "auction_min_bid_cents": 50_000,
-    "material_companies": 0, "material_workers": 2, "raw_material_cents": 500, "cement_cents": 1_500,       # cadeia dos materiais de obra simples (madeira e cimento): empresas por etapa; 0 = nenhuma no dia zero
+    "builder_companies": 0, "builder_workers": 4, "material_companies": 0, "material_workers": 2, "raw_material_cents": 500, "cement_cents": 1_500,       # cadeia dos materiais de obra simples (madeira e cimento): empresas por etapa; 0 = nenhuma no dia zero
     "established_percent": 60, "max_account_days": 360,                # cidadãos de antes do dia zero (P-16); 0 = todos começam do nada
 }
 WORKERS_PER_COMPANY = 9                        # Dono + 9 = 10 pessoas: a capacidade administrativa plena de 1 estrela (25 §25.1)
@@ -69,10 +69,13 @@ def config(population: int, **changes: Any) -> Dict[str, Any]:
         out["citizens"] = {"established_percent": p["established_percent"], "max_account_days": p["max_account_days"]}
     if p["food_economy"]:
         rows = stages(population, p) + (material_stages(p) if p["material_companies"] else [])
+        if p["builder_companies"]:                                              # Construtoras: é por elas que o dinheiro das obras públicas chega a salários e materiais
+            rows.append({"type": "construction", "product": "Construtora", "companies": p["builder_companies"], "workers": p["builder_workers"], "salary_cents": p["salary_cents"], "price_cents": 1,
+                         "stock": {"cement": 50, "wood": 50}})
         out["food_economy"] = {"owner_salary_cents": 0, "stages": rows}
         # Capital: folha de `company_capital_days` dias no teto diário de piso salarial, mais o mesmo prazo de insumos.
         biggest = max(r["workers"] for r in rows)
-        for kind in ("matrix", "industrial", "retail"):
+        for kind in ("matrix", "industrial", "retail", *(["construction"] if p["builder_companies"] else [])):
             grants[f"{kind}_company"] = p["company_capital_days"] * biggest * company_params.MIN_WAGE_PER_DAY_CENTS
     if p["forces"]:
         grants["militia_bank"] = 1_000_000

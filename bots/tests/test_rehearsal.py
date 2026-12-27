@@ -63,3 +63,13 @@ class MaterialChainTests(TestCase):
         self.assertEqual({i.key for i in catalog.recipe_of("cement").inputs} | {"cement"}, set(added["cement"]["stock"]))
         full = experiments.config(60, material_companies=1)
         self.assertEqual(economy.problems(full["food_economy"], full["grants"]), [])
+
+    def test_a_builder_can_be_part_of_the_starting_economy(self):
+        """A Construtora é o caminho do dinheiro público até os salários: ela nasce com gente e materiais, sem linha de produção."""
+        from bots import economy, experiments
+        from catalog.loader import sync_catalog
+        sync_catalog()
+        full = experiments.config(60, material_companies=1, builder_companies=1)
+        self.assertEqual(economy.problems(full["food_economy"], full["grants"]), [])
+        self.assertEqual(full["food_economy"]["stages"][-1]["type"], "construction")
+        self.assertNotIn("construction_company", experiments.config(60)["grants"])

@@ -93,6 +93,12 @@ def reserved_of(company_id: int, product_id: int) -> int:
     return sum(_reservations[name](company_id, product_id) for name in sorted(_reservations))
 
 
+def free_of(company_id: int, product_key: str) -> int:
+    """O que não está anunciado nem prometido: é o que pode ser usado ou vendido agora."""
+    row = StockItem.objects.filter(company_id=company_id, product__key=product_key).values_list("product_id", "quantity").first()
+    return 0 if row is None else max(0, row[1] - reserved_of(company_id, row[0]))
+
+
 def apply_locked(company: Company, product: Product, delta: int, operation: StockOperation, *, origin: str, destination: str,
                  key: str, reference_kind: str, reference_id, at: int, actor: Optional[int] = None,
                  quality: Optional[Decimal] = None, explained: Optional[Dict[str, Any]] = None) -> ActionResult:
