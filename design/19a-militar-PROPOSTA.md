@@ -1,6 +1,8 @@
 # 19a — Militar: números e fórmulas de combate (PROPOSTA)
 
 Status: PROPOSTA. **Nada aqui está aprovado nem ligado no jogo.** Complementa o `19` (REVIEW), que já decidiu a estrutura. Pedida pelo GD em D-07 (A) e D-08 (A), 2026-12-24.
+
+> **2026-12-27:** uso provisório autorizado pelo GD e implementado, com as diferenças registradas em PV-34 a PV-40 de `DECISOES_PROVISORIAS.md`.
 Código e simulação: `simulations/military.py`. Resultados: `docs/simulacoes/propostas.json` (`python -m simulations.run` refaz tudo; 20.000 combates por cenário, semente 1).
 
 ## 1. Fórmulas

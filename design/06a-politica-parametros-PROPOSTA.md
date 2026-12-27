@@ -2,6 +2,8 @@
 
 Status: PROPOSTA (D-13). **Desligado no jogo.** O `06` §06.13 e §06.27 já decidiu a regra; faltam os números. Simulação: `simulations/politics.py`, 10.000 mandatos de 30 dias por linha.
 
+> **2026-12-27:** uso provisório autorizado pelo GD e implementado, com as diferenças registradas em PV-30 e PV-31 de `DECISOES_PROVISORIAS.md`.
+
 ## 1. Ganho diário por cargo
 
 | Cargo | Inteligência | Carisma |

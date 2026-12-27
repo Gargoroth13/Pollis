@@ -941,3 +941,11 @@ A arquitetura do registro monetário (contas, lançamentos, reservas, obrigaçõ
 - Cada governo compra só o que tem uso definido para ele: União, equipamento do Exército; Município, Materiais escolares. O Estado ainda não tem produto com uso definido.
 - Gastos por área: soldo conta em Militar, salário político em Administração, hospital em Saúde, equipe de escola em Educação.
 - Limites dos títulos públicos: proposta em `09b`.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Limite da dívida, juros, prazo, oferta pública, conflito de interesse e inadimplência. **Provisório:** PV-06 a PV-11.
+- §29, subsídio: por lei e categoria, na compra do jogador no Varejo (PV-41).
+- §45.5: o imposto de vendas e o de salário são atribuídos à cidade da empresa (PV-40).

@@ -351,3 +351,10 @@ Essas ideias podem ser reavaliadas depois do Bot Test quando os sistemas corresp
 5. Projetos temporários passam pelo mesmo processo político das leis, mas possuem expiração automática.
 6. Constituição permanece acima das leis ordinárias.
 7. O catálogo é a fonte de quais parâmetros políticos podem ser alterados; jogadores não criam novos tipos de lei livremente.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Entraram no catálogo: margens de preço por categoria e por produto, teto de preço por produto, limite da dívida, juros e prazo dos títulos, preço dos cursos, teto de mensalidade, subsídio setorial. Todas com faixa constitucional que a Câmara não ultrapassa.
+- Continuam fora, por falta de sistema: IPTU, controle de aluguel, campanhas.

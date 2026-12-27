@@ -489,3 +489,9 @@ O Bot Test deve verificar, no mínimo:
 - **Mercado de ofertas:** preço definido pelo vendedor, estoque anunciado reservado, imposto do vendedor, compra atômica, recusa sem entrega parcial, liberação da reserva em cancelamento e falência.
 - **Pesquisa:** nome, categoria, subcategoria, produto, finalidade, faixa de preço, quantidade, localização; ordenação por preço, quantidade e data; paginação. O filtro vem **antes** de qualquer limite. Humanos e Bots usam a mesma pesquisa. A classificação é a do catálogo (`22`) e não cria propriedade econômica.
 - **Ordens de compra:** com reserva monetária (decisão de 2026-11-27, confirmada).
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Cada produto tem preço de referência diário, calculado de vendas entre partes não relacionadas, com limite por par de negociantes e variação máxima por dia; a página do produto mostra a conta e o histórico. **Provisório:** PV-03 a PV-05.

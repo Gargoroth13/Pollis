@@ -1277,3 +1277,9 @@ As decisões de design deste documento foram aprovadas pelo Game Director. Perma
 
 - Fluxo B (§19.11) implementado sobre o motor de Contratos, com entrega no estoque público da União e sem encomenda de produção. O cenário pode dotar itens com origem explícita (§19.46).
 - Números e fórmulas do restante: proposta em `19a`, não aprovada.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Implementados §19.8 a §19.42 com os números de `19a`: melhorias, produção, requisição, ações, mobilização, combate, hospitalização, deposição, treinamento, prontidão. **Provisório:** PV-34 a PV-40. Falta a conversa entre as partes da requisição (§19.11).

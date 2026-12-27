@@ -397,3 +397,10 @@ O sistema deve ser parametrizado para permitir balanceamento posterior.
 As três skills devem possuir caminhos economicamente relevantes.
 Algum mecanismo anti-abuso deve impedir transferências artificiais de riqueza
 que destruam a progressão econômica.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- A qualidade da escola passou a mudar o ganho de Estudar, no modelo B do GD (0,5 a 1,5); os modelos A, C e D existem para comparação. **Provisório:** PV-25.
+- Quem ocupa cargo político ganha Inteligência e Carisma uma vez por dia. **Provisório:** PV-31.

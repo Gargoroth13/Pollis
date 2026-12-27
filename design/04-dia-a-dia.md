@@ -759,3 +759,9 @@ Esses sistemas podem utilizar a estrutura criada pelo Dia a Dia futuramente sem 
 
 - **Cesta alimentar inicial:** todo novo jogador recebe uma única vez o equivalente a 3 dias de alimentação básica, em um saldo pessoal separado: intransferível, incomercializável, não vira insumo nem aporte. Serve ao consumo manual e ao automático.
 - **Alimentação hospitalar:** o internado por desnutrição recebe subsistência suficiente para voltar às atividades, sem item no inventário e sem bônus de QoL. As consequências da internação permanecem e o custo é real e registrado. A internação não pode compensar mais do que se alimentar.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- A internação guarda a cidade, pode vir de outro sistema (combate) com duração própria e é alimentada pelo estoque do hospital. **Provisório:** PV-15 a PV-17.

@@ -2,6 +2,8 @@
 
 Status: PROPOSTA (D-04). O motor já existe e está desligado (`CONSTRUCTION_CONSUMES_MATERIALS = False`). O GD aprovou que obras consumam materiais; as quantidades abaixo não estão aprovadas.
 
+> **2026-12-27:** uso provisório autorizado pelo GD e implementado, com as diferenças registradas em PV-33 de `DECISOES_PROVISORIAS.md`.
+
 ## Regra
 
 - A obra retira do estoque da Construtora, a cada Trabalho, a parte proporcional ao progresso: depois de cada Trabalho, o total consumido é `⌈total × progresso⌉`. A soma fecha exata com qualquer eficiência.

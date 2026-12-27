@@ -4,6 +4,24 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-27 — Terceiro mandato autônomo: o que foi implementado
+
+Mandato: `docs/mandatos/2026-12-27-terceiro-mandato.md`. **As escolhas do Dev são provisórias** e estão uma a uma em `DECISOES_PROVISORIAS.md` (PV-01 a PV-41). Pendências: `DECISOES_PENDENTES.md`. Relatório: `docs/relatorios/2026-12-27-terceiro-mandato.md`.
+
+- **Comércio e empresas (#65):** capacidade automática das lojas (P-15); taxa de troca de produção para o Município (P-01); o Dono volta a receber depois de 30 dias (P-04); capital nacional explícita (P-06); preços dinâmicos com margens por lei, na categoria e no produto (P-03); empresa inadimplente não vende barato a parte relacionada.
+- **Dívida pública (#65):** limite pela receita de 90 dias, juros e prazo por lei, conflito de interesse, inadimplência com bloqueios, responsabilidade separada entre quem contratou e quem administrou (D-19).
+- **Saúde e educação (#66):** hospital com estoque próprio, coparticipação, pagador por nível de governo e benefício de QoL (P-02); orçamento de 30 dias por escola (P-10); sete cursos com preço municipal (P-08, P-12); escola particular (P-09); quatro modelos de aprendizado (P-11); fim da fase escolar; ampliação da escola; administrador com permissões; arquiteto.
+- **Política (#67):** administração provisória de Município e Estado vagos; Presidência provisória escolhida pela Câmara; perda do cargo por inatividade com avisos (D-13b); ganho diário de skill por cargo (D-13a); cidadãos com idade e história antes do dia zero (P-16); histórico fiscal por mandato.
+- **Obras (#68):** consumo de materiais na proporção do progresso, com soma exata e sem dependência circular (D-04).
+- **Militar (#69):** ações pacíficas e violentas, mobilização, cadeia de comando e reforço, combate reproduzível, hospitalização, deposição, treinamento, produção, melhorias e Requisição Especial (D-07, D-08); o imposto de vendas e de salário passou a ter cidade, e o da cidade sob ação fica retido.
+- **Ensaios, Bots e interface (#70):** ver `docs/simulacoes/2026-12-25-ensaios.md` (errata) e `bots/assessment.py`. Reward de estudo relativo, reserva de comida, respostas a contratos. Primeiros passos, avisos, faixa de preço no anúncio, nenhum formulário em JSON.
+- **Desempenho (#71):** 61 → 108 decisões por segundo com 1.000 Bots em 2 núcleos.
+- **Subsídio setorial (#72):** lei federal por categoria, 0% por padrão. A D-14 a deixava fora porque o sistema não existia.
+- **Defeitos corrigidos:** dia do colapso contado a mais nos relatórios; "sem saída" que não via quem tinha dinheiro e nenhuma loja; militares dispensados contados como ocupados; a auditoria recusava Trabalho de arquiteto; imposto que não era atribuído a cidade nenhuma, contra o `09` §45.5.
+- **Naturezas monetárias novas:** `professional_fee` (honorário). Passaram a ser usadas: `subsidy`, `reimbursement`, `militia_founding`, `militia_upgrade`.
+
+---
+
 ## 2026-12-24 — Segundo mandato autônomo: o que foi implementado
 
 Decisões: ver "DECISÕES DO GAME DIRECTOR (segundo mandato autônomo)", abaixo. Pendências: `DECISOES_PENDENTES.md`. Auditoria: `docs/auditoria/2026-12-24-conformidade-39-48.md`. Relatório: `docs/relatorios/2026-12-24-segundo-mandato.md`.

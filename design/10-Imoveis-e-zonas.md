@@ -642,3 +642,10 @@ Escopo mínimo: locais institucionais vinculados a lotes existentes: uma Sede do
 
 - **Leilão de terreno público:** o Prefeito determina a abertura no próprio Município. O lance mínimo vem de avaliação objetiva e auditável, nunca escolhida pelo governante. O processo é público. Não há oferta periódica automática.
 - **Materiais de construção:** a obra consome materiais em proporção ao progresso; receitas e quantidades dependem de aprovação.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Leilão de terreno público ligado, com avaliação objetiva e sem participação do governante responsável (PV-12).
+- Materiais das obras pela tabela de `10b` (PV-33); o preço-teto da obra pública passou a somá-los.

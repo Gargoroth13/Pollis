@@ -68,3 +68,9 @@ Testar limites temporais, pagamento parcial e integral, contratação concorrent
 - **Avaliação na liquidação:** referência de mercado válida; senão, avaliação parametrizada do imóvel com as edificações atuais; produtos sem referência usam o preço-base do catálogo. O último preço pago não é avaliação automática. Prazos, percentuais e destinos não mudam.
 - **Salário do Dono:** segue como obrigação e pode contribuir para a falência; a renúncia vale só para remunerações futuras.
 - **Varejo insolvente:** não gera capacidade de venda nova; a liquidação legítima do estoque é preservada.
+
+## Complemento de implementação — 2026-12-27
+
+> Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
+
+- Empresa inadimplente não vende a parte relacionada abaixo da referência (P-03). A liquidação encerra projetos de arquiteto e ampliações de escola em andamento.
