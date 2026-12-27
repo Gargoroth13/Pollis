@@ -17,6 +17,7 @@ na consulta. Argumento que não seja exatamente `int` ou `str` cai no ORM comum.
 from __future__ import annotations
 
 import functools
+import weakref
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from django.db import DatabaseError, connections, transaction
@@ -29,6 +30,40 @@ _INT_MARK = 2_100_000_000          # cabe num inteiro de 32 bits: acima disso o 
 
 class NotPreparable(TypeError):
     """A consulta não cabe no contrato: use o ORM normal."""
+
+
+# --- o banco também guarda (só PostgreSQL) -------------------------------------------------------------------------------------
+#
+# `PREPARE` faz o servidor analisar cada forma uma vez por conexão; `EXECUTE` só manda os valores. Metade do tempo por decisão de um Bot era do servidor relendo o mesmo SQL. O texto, os valores e o
+# resultado são os mesmos. A lista de formas pertence à conexão física: outra conexão (ou a mesma, reaberta) prepara de novo. Forma que o servidor não aceite preparar segue pelo caminho comum.
+
+_names: Dict[str, str] = {}                                     # SQL → nome da forma, igual em todas as conexões do processo
+_refused: set = set()                                           # SQL que o servidor não prepara (tipo de parâmetro indeterminado)
+_known: "weakref.WeakKeyDictionary[Any, set]" = weakref.WeakKeyDictionary()          # conexão física → nomes já preparados nela
+
+
+def execute(cursor, connection, sql: str, params) -> None:
+    if connection.vendor != "postgresql" or sql in _refused or not params:
+        cursor.execute(sql, params)
+        return
+    name = _names.get(sql)
+    ready = _known.setdefault(connection.connection, set())
+    if name is None or name not in ready:
+        name = name or f"polis_{len(_names)}"
+        parts = sql.split("%s")
+        text = f"PREPARE {name} AS " + "".join(p + (f"${i}" if i < len(parts) else "") for i, p in enumerate(parts, 1))
+        try:
+            with transaction.atomic(using=connection.alias, savepoint=sql not in _names):         # a primeira vez no processo pode falhar sem estragar a transação de quem chamou
+                cursor.execute(text.replace("%%", "%"))
+        except DatabaseError:
+            if sql in _names:
+                raise
+            _refused.add(sql)
+            cursor.execute(sql, params)
+            return
+        _names[sql] = name
+        ready.add(name)
+    cursor.execute(f"EXECUTE {name} ({', '.join(['%s'] * len(params))})" + (f" /* {sql.replace('%', '%%')} */" if connection.queries_logged else ""), params)
 
 
 class _Plan:
@@ -64,7 +99,7 @@ class _Plan:
 
     def run(self, args: tuple) -> List[Any]:
         with connections[self.using].cursor() as cursor:
-            cursor.execute(self.sql, tuple(args[v] if used else v for used, v in self.params))
+            execute(cursor, connections[self.using], self.sql, tuple(args[v] if used else v for used, v in self.params))
             rows = cursor.fetchall()
         if not rows:
             return []
@@ -148,7 +183,7 @@ def update_row(obj: Model, fields: Optional[Tuple[str, ...]] = None) -> None:
     """O mesmo que `obj.save()` (ou `save(update_fields=...)`) numa linha que já existe. Se ela não existe mais, é erro, nunca uma linha nova."""
     sql, chosen = _writable(type(obj), fields, False)
     with transaction.mark_for_rollback_on_error(using="default"), connections["default"].cursor() as cursor:
-        cursor.execute(sql, [*_values(obj, chosen, False), obj.pk])
+        execute(cursor, connections["default"], sql, [*_values(obj, chosen, False), obj.pk])
         if cursor.rowcount != 1:
             raise DatabaseError(f"{type(obj).__name__} {obj.pk} não existe")
 
@@ -159,7 +194,7 @@ def insert_row(obj: Model) -> Model:
         raise NotPreparable("insert_row é para chave automática")
     sql, chosen = _writable(type(obj), None, True)
     with transaction.mark_for_rollback_on_error(using="default"), connections["default"].cursor() as cursor:
-        cursor.execute(sql, _values(obj, chosen, True))
+        execute(cursor, connections["default"], sql, _values(obj, chosen, True))
         obj.pk = cursor.fetchone()[0]
     obj._state.adding, obj._state.db = False, "default"
     return obj

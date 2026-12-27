@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Callable, Dict, Optional
 
+from core.readscope import steady
 from players.services import ActionResult
 
 from .models import Company
@@ -61,6 +62,7 @@ def register_city_provider(name: str, fn: CityProvider) -> None:
     _city_provider[name] = fn
 
 
+@steady
 def city_of(company_id: int) -> Optional[int]:
     """Município onde a empresa opera; None se ninguém sabe responder (e então nada é cobrado em nome dele)."""
     return next((fn(company_id) for fn in _city_provider.values()), None)

@@ -26,7 +26,7 @@ from catalog.models import FoodProfile
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from core.prepared import first, prepared
-from core.readscope import once
+from core.readscope import steady_once
 from geography.models import City
 from ledger import services as ledger
 from ledger.constants import ObligationStatus
@@ -234,8 +234,8 @@ def bonus_row(city: int, at: int) -> Optional[CityHealth]:
 
 def qol_bonus(player: Player, at: int) -> Optional[Decimal]:
     from politics.rules import residence_city
-    city = once(("residence_city", player.pk), lambda: residence_city(player.pk))
+    city = residence_city(player.pk)
     if city is None:
         return None
-    found = once(("city_health", city, at // DAY), lambda: first([b for b, in _bonus(city, at)]))
+    found = steady_once(("city_health", city, at // DAY), lambda: first([b for b, in _bonus(city, at)]))
     return found or None

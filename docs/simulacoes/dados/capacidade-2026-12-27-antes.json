@@ -1,0 +1,56 @@
+{
+ "bots": 1000,
+ "rounds": 3,
+ "step": 1200,
+ "seed": 1,
+ "database": "postgresql",
+ "cpus": 2,
+ "results": [
+  {
+   "workers": 1,
+   "decisions": 2056,
+   "errors": 0,
+   "decisions_per_second": 30.3,
+   "latency_ms": {
+    "n": 2056,
+    "mean": 33.0,
+    "p50": 25.7,
+    "p95": 77.3,
+    "p99": 91.4,
+    "max": 113.5
+   },
+   "queries_per_decision": 97.6,
+   "db_share": 0.55,
+   "cpu_seconds_per_decision_ms": 18.6,
+   "machine_cpu": 0.47,
+   "rss_mb": 138,
+   "world_tick_seconds": 2.02,
+   "wall_seconds": 74.0,
+   "real_seconds_available": 25.0,
+   "clock_ratio": 2.96
+  },
+  {
+   "workers": 2,
+   "decisions": 1989,
+   "errors": 0,
+   "decisions_per_second": 61.2,
+   "latency_ms": {
+    "n": 1989,
+    "mean": 31.4,
+    "p50": 24.6,
+    "p95": 71.6,
+    "p99": 88.1,
+    "max": 149.3
+   },
+   "queries_per_decision": 97.5,
+   "db_share": 0.48,
+   "cpu_seconds_per_decision_ms": 18.7,
+   "machine_cpu": 0.87,
+   "rss_mb": 138,
+   "world_tick_seconds": 2.68,
+   "wall_seconds": 40.5,
+   "real_seconds_available": 25.0,
+   "clock_ratio": 1.62
+  }
+ ]
+}

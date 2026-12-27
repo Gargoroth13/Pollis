@@ -34,7 +34,7 @@ from companies.services import owner_of
 from core import clock as game_clock
 from core.breakdown import Calc, Explained
 from core.prepared import first, prepared
-from core.readscope import memo
+from core.readscope import steady
 from ledger import remuneration, services as ledger
 from ledger.constants import Nature, Policy
 from ledger.money import competence_day_of
@@ -68,7 +68,7 @@ def _job(player_id):
     return StaffPosition.objects.select_related("school__neighborhood").filter(holder_id=player_id, status=StaffStatus.FILLED.value)[:1]
 
 
-@memo
+@steady
 def job_of(player_id: int) -> Optional[StaffPosition]:
     return first(_job(player_id))
 

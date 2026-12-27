@@ -1,4 +1,31 @@
-# Desempenho do Bot Test (2026-12-24)
+# Desempenho do Bot Test
+
+**Resposta curta (2026-12-27):** com 1.000 Bots e o relógio acelerado (1 dia de jogo = 10 minutos reais), a mesma máquina de **2 núcleos, divididos entre os Bots e o PostgreSQL**, faz **108 decisões por segundo** e gasta 0,81 segundo real para cada segundo disponível. Acompanha o relógio com cerca de 20% de folga, já com todos os sistemas novos ligados. O processador fica 93% ocupado: uma máquina com 4 núcleos ainda é recomendada.
+
+## Medição de 2026-12-27
+
+Mesmo comando da medição anterior: `bot_benchmark --bots 1000 --workers 1 2 --rounds 3 --warmup 2 --seed 1`, PostgreSQL 16 local. Dados em `dados/capacidade-2026-12-27-*.json`.
+
+| Medida (2 processos) | 24/12 | Com os sistemas novos, antes de otimizar | Leituras repetidas cortadas | Formas preparadas no servidor |
+|---|---|---|---|---|
+| Decisões por segundo | 85,0 | 61,2 | 74,0 | **108,1** |
+| Latência média | 23,1 ms | 31,4 ms | 26,4 ms | 18,0 ms |
+| P95 | 50,0 ms | 71,6 ms | 63,2 ms | 50,5 ms |
+| Consultas por decisão | 73,3 | 97,5 | 85,9 | 86,2 |
+| CPU do processo por decisão | 12,7 ms | 18,7 ms | 14,6 ms | 11,8 ms |
+| Avanço do mundo por rodada | 0,8 s | 2,7 s | 0,9 s | 0,6 s |
+| Tempo real gasto ÷ disponível | 1,03 | 1,62 | 1,18 | **0,81** |
+
+Os sistemas novos (política, militar, saúde, escolas, materiais) tinham custado 28% da vazão. O que devolveu isso, sem mudar nenhuma regra (as três medições tomaram exatamente as mesmas 1.989 decisões):
+
+- **Escopo estável** (`core.readscope.steady_scope`): emprego, cargo, residência, lei em vigor, capital e ações militares não mudam no meio de um Trabalhar ou Estudar; são lidos uma vez por ação. O retrato de QoL lê uma vez por lote o que é igual para todos.
+- **Formas preparadas no PostgreSQL** (`core.prepared.execute`): cada consulta e gravação frequente é analisada uma vez por conexão (`PREPARE`) e depois só recebe valores. Forma que o servidor não aceite segue pelo caminho comum. Exige conexão direta ou pool por sessão: um pool **por transação** (PgBouncer `transaction`) não serve.
+
+**Não medido:** mais de 2 núcleos; um mundo com meses de história nesta versão.
+
+---
+
+# Medição anterior (2026-12-24)
 
 **Resposta curta:** com 1.000 Bots e o relógio acelerado (1 dia de jogo = 10 minutos reais), a máquina de medição, com **2 núcleos divididos entre os Bots e o PostgreSQL**, faz **85 decisões por segundo** e gasta 1,03 segundo real para cada segundo disponível. Fica no limite, sem folga. O Bot Test de 1.000 Bots precisa de uma máquina maior do que esta.
 

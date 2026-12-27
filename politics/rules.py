@@ -5,7 +5,7 @@ sucessão usam as mesmas funções.
 from __future__ import annotations
 
 from datetime import datetime
-from core.readscope import memo
+from core.readscope import steady
 from decimal import Decimal
 from typing import Any, Callable, Dict, FrozenSet, List, Optional
 
@@ -15,7 +15,8 @@ from companies import legal
 from contracts.constants import Frequency
 from contracts.schedule import shift
 from core.timeline import game_tz, local_dt
-from geography.models import City, Lot, State
+from geography.models import City, State
+from geography.services import national_capital
 from legislation.laws import in_force_value
 from players.models import Player
 from players.services import ActionResult
@@ -67,8 +68,18 @@ def territory_exists(office: Office, territory: Any) -> bool:
 
 def residence_city(player_id: int) -> Optional[int]:
     """Cidade onde o jogador RESIDE: a do imóvel da residência ativa; sem ela, a da moradia inicial garantida (a capital; 11 §11.5.2)."""
-    lot_id = ActiveResidence.objects.filter(player_id=player_id).values_list("unit__building__lot_id", flat=True).first()
-    lot = Lot.objects.filter(pk=lot_id).select_related("neighborhood").first() if lot_id is not None else default_initial_lot()
+    from properties.housing import residence_row
+    row = residence_row(player_id)
+    return row.unit.building.lot.neighborhood.city_id if row is not None else initial_city()
+
+
+@steady
+def initial_city() -> Optional[int]:
+    """A cidade de `travel.default_initial_lot`: a capital do país. Só um mundo sem capital precisa procurar o lote."""
+    capital = national_capital()
+    if capital is not None:
+        return capital
+    lot = default_initial_lot()
     return None if lot is None else lot.neighborhood.city_id
 
 
@@ -178,7 +189,7 @@ def _mandate(player_id):
     return Mandate.objects.filter(holder_id=player_id, ended_at__isnull=True).order_by("pk")[:1]
 
 
-@memo
+@steady
 def mandate_of(player_id: int) -> Optional[Mandate]:
     return first(_mandate(player_id))
 

@@ -6,7 +6,7 @@ Melhorias, produção, Requisição Especial e treinamento: `supply`. Ações, m
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
-from core.readscope import memo
+from core.readscope import memo, steady
 
 from django.db import transaction
 from django.db.models import Count, Q
@@ -65,7 +65,7 @@ def _membership(player_id):
     return Membership.objects.select_related("militia").filter(player_id=player_id, ended_at__isnull=True)[:1]
 
 
-@memo
+@steady
 def soldier_of(player_id: int) -> Optional[Soldier]:
     return first(_soldier(player_id))
 
@@ -366,8 +366,13 @@ def request_join(player_id: Any, target: Any) -> ActionResult:
         return ActionResult(True, "OK", {"request": r.pk})
 
 
+@prepared
+def _led(player_id):
+    return Militia.objects.filter(leader_id=player_id)[:1]
+
+
 def _led_by(player_id: int) -> Optional[Militia]:
-    return Militia.objects.filter(leader_id=player_id).first()
+    return first(_led(player_id))
 
 
 def decide_refusal(player_id: Any, target: Any, now: Optional[int] = None) -> Optional[ActionResult]:

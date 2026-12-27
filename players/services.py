@@ -21,7 +21,7 @@ from django.db import transaction
 
 from core import clock as game_clock
 from core.breakdown import D, Explained
-from core.readscope import once, read_scope
+from core.readscope import once, read_scope, steady_scope
 from core.ticks import catch_up
 from core.prepared import first, prepared, update_row
 
@@ -265,40 +265,41 @@ def perform_action(player_id: int, action: Action, *, burnout_risk=None,
     bal = get_balance()
     player = _locked(player_id)
     now = game_clock.now()
-    _catch_up(player, now)
-    risk, risk_detail = burnout_risk_for(player, action, now, burnout_risk)
-    if activity is None:
-        activity = hooks.resolve_activity(player, action, now)      # o cargo/curso informa a atividade (design/02 §6)
+    with steady_scope():                                 # emprego, residência, leis e capital não mudam no meio de um Trabalho, Estudo ou Lazer
+        _catch_up(player, now)
+        risk, risk_detail = burnout_risk_for(player, action, now, burnout_risk)
+        if activity is None:
+            activity = hooks.resolve_activity(player, action, now)      # o cargo/curso informa a atividade (design/02 §6)
 
-    if effect is not None and action is not Action.LEISURE:
-        raise ValueError("Só a ação de Lazer aplica efeito de QoL próprio (04 §19).")
-    refusal = action_refusal(player, action, now, bal, activity)
-    if refusal is not None:
-        _save(player)
-        return refusal
-    cost = rules.energy_cost(action, bal)
+        if effect is not None and action is not Action.LEISURE:
+            raise ValueError("Só a ação de Lazer aplica efeito de QoL próprio (04 §19).")
+        refusal = action_refusal(player, action, now, bal, activity)
+        if refusal is not None:
+            _save(player)
+            return refusal
+        cost = rules.energy_cost(action, bal)
 
-    _save(player)                                        # o catch-up já feito fica gravado mesmo se um hook recusar adiante
-    savepoint = transaction.savepoint()
-    player.energy = q(player.energy - cost)
-    change = rules.burnout_change(action, risk, bal, risk_detail)
-    rules.apply_burnout_change(player, change.value, bal)
-    if action is Action.WORK:
-        player.last_work_at = now
-    if effect is not None:
-        _apply_effect(player, LEISURE, effect, now)
-    try:
-        hook_results = hooks.run_action_hooks(ActionHookContext(player, action, now, bal, activity))
-    except hooks.ActionHookRefusal as refused:           # recusa sob lock: nada do que a ação e os hooks fizeram permanece
-        transaction.savepoint_rollback(savepoint)
-        player.refresh_from_db()
-        return _refuse(refused.code, **refused.detail)
-    transaction.savepoint_commit(savepoint)
-    update_row(player)
-    return ActionResult(True, "OK", {
-        "energy": player.energy, "energy_spent": cost, "burnout": player.burnout,
-        "burnout_active": player.burnout_active, "burnout_change": change, "hooks": hook_results,
-    })
+        _save(player)                                        # o catch-up já feito fica gravado mesmo se um hook recusar adiante
+        savepoint = transaction.savepoint()
+        player.energy = q(player.energy - cost)
+        change = rules.burnout_change(action, risk, bal, risk_detail)
+        rules.apply_burnout_change(player, change.value, bal)
+        if action is Action.WORK:
+            player.last_work_at = now
+        if effect is not None:
+            _apply_effect(player, LEISURE, effect, now)
+        try:
+            hook_results = hooks.run_action_hooks(ActionHookContext(player, action, now, bal, activity))
+        except hooks.ActionHookRefusal as refused:           # recusa sob lock: nada do que a ação e os hooks fizeram permanece
+            transaction.savepoint_rollback(savepoint)
+            player.refresh_from_db()
+            return _refuse(refused.code, **refused.detail)
+        transaction.savepoint_commit(savepoint)
+        update_row(player)
+        return ActionResult(True, "OK", {
+            "energy": player.energy, "energy_spent": cost, "burnout": player.burnout,
+            "burnout_active": player.burnout_active, "burnout_change": change, "hooks": hook_results,
+        })
 
 
 def apply_food_locked(player: Player, nutrition_gain, effect: Optional[EffectSpec], now: int) -> None:

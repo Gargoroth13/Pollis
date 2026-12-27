@@ -23,7 +23,7 @@ from django.db.models import Q, Sum
 from core import clock as game_clock, ticks
 from core.breakdown import Explained
 from core.prepared import first, prepared
-from core.readscope import memo
+from core.readscope import steady
 from core.timeline import TickKind
 from geography.models import City
 from geography.services import national_capital
@@ -55,10 +55,15 @@ RESOLVER, MODIFIER, BLOCK, TICK = "militia_operations", "military_mobilization",
 
 # --- leitura ------------------------------------------------------------------------------------------------------------------------------
 
-@memo
+@prepared
+def _active():
+    return Operation.objects.filter(status=OperationStatus.ACTIVE.value).order_by("pk")
+
+
+@steady
 def active() -> Dict[int, Operation]:
     """{cidade: ação em curso}. Quase sempre vazio."""
-    return {o.city_id: o for o in Operation.objects.filter(status=OperationStatus.ACTIVE.value)}
+    return {o.city_id: o for o in _active()}
 
 
 @prepared
@@ -67,7 +72,7 @@ def _participation(player_id):
 
 
 def participation_of(player_id: int) -> Optional[Participant]:
-    return first(_participation(player_id))
+    return first(_participation(player_id)) if active() else None            # sem ação em curso ninguém está comprometido
 
 
 def city_revenue(city_id: int, at: int) -> int:
