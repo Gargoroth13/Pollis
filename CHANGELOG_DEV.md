@@ -15,7 +15,7 @@ Mandato: `docs/mandatos/2026-12-27-terceiro-mandato.md`. **As escolhas do Dev s�
 - **Obras (#68):** consumo de materiais na proporção do progresso, com soma exata e sem dependência circular (D-04).
 - **Militar (#69):** ações pacíficas e violentas, mobilização, cadeia de comando e reforço, combate reproduzível, hospitalização, deposição, treinamento, produção, melhorias e Requisição Especial (D-07, D-08); o imposto de vendas e de salário passou a ter cidade, e o da cidade sob ação fica retido.
 - **Ensaios, Bots e interface (#70):** ver `docs/simulacoes/2026-12-25-ensaios.md` (errata) e `bots/assessment.py`. Reward de estudo relativo, reserva de comida, respostas a contratos. Primeiros passos, avisos, faixa de preço no anúncio, nenhum formulário em JSON.
-- **Desempenho (#71):** 61 → 108 decisões por segundo com 1.000 Bots em 2 núcleos.
+- **Desempenho (#71):** 61 → 108 decisões por segundo com 1.000 Bots em 2 núcleos no mesmo dia; de 81 a 89 no dia seguinte, com o mesmo código (a máquina varia).
 - **Subsídio setorial (#72):** lei federal por categoria, 0% por padrão. A D-14 a deixava fora porque o sistema não existia.
 - **Defeitos corrigidos:** dia do colapso contado a mais nos relatórios; "sem saída" que não via quem tinha dinheiro e nenhuma loja; militares dispensados contados como ocupados; a auditoria recusava Trabalho de arquiteto; imposto que não era atribuído a cidade nenhuma, contra o `09` §45.5.
 - **Achados pelos ensaios finais, corrigidos (#74):**

@@ -1,5 +1,7 @@
 # Desempenho do Bot Test
 
+> **Atualização de 2026-12-28:** a folga abaixo não se confirmou. Quatro medidas no dia seguinte, alternando o código daquele dia (`5076b8a`) e o final (`36ae3a5`), deram de 81 a 89 decisões por segundo e razão de 0,99 a 1,09 nos dois códigos. A diferença é da máquina virtual, que varia cerca de 20%. Trate 2 núcleos como o limite para 1.000 Bots, sem margem.
+
 **Resposta curta (2026-12-27):** com 1.000 Bots e o relógio acelerado (1 dia de jogo = 10 minutos reais), a mesma máquina de **2 núcleos, divididos entre os Bots e o PostgreSQL**, faz **108 decisões por segundo** e gasta 0,81 segundo real para cada segundo disponível. Acompanha o relógio com cerca de 20% de folga, já com todos os sistemas novos ligados. O processador fica 93% ocupado: uma máquina com 4 núcleos ainda é recomendada.
 
 ## Medição de 2026-12-27
