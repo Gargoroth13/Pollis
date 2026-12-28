@@ -229,6 +229,11 @@ class TreasuryTests(RetailBase):
         self.assertEqual(tuning.instinct({"orders_to_drop": 1}, "cancel_order"), tuning.get("business"))
         self.assertIn({"order": order}, targets._cancel_order(self.view()))
 
+    def test_a_mayor_with_an_empty_hospital_thinks_of_buying_food(self):
+        short = {"hospital_short": True}
+        self.assertEqual([tuning.instinct(short, a) for a in ("buy_hospital_food", "propose_contract", "study")], [tuning.get("business"), tuning.get("business"), 0.0])
+        self.assertEqual(tuning.instinct({}, "buy_hospital_food"), 0.0)
+
     def test_the_break_even_price_covers_goods_wages_and_tax(self):
         self.assertIsNone(business.break_even(self.shop, "bread", self.clk.now()))              # ainda não comprou: nada a comparar
         bread, day = Product.objects.get(key="bread"), competence_day_of(self.clk.now())

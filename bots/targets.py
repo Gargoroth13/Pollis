@@ -580,17 +580,19 @@ def _public_purchases(v):
     out = []
     for party in _government_party(v):
         city = _own_city(v)
-        short = 0 if city is None else hospital.indicators(city, v.now)["missing_units"]
+        seen = None if city is None else hospital.indicators(city, v.now)
+        short = 0 if seen is None else seen["missing_units"]
+        buying = set() if not short else {c.terms.get("product") for c in Contract.objects.filter(party_b_kind="government", party_b_id=party["id"], status__in=("proposed", "active"))}
         for product in BUYS[_own_government(v)[0]]:
-            if product in HOSPITAL_FOODS and not short:
-                continue                                                       # a reserva está coberta
+            if product in HOSPITAL_FOODS and (not short or product in buying):
+                continue                                                       # a reserva está coberta, ou já há um contrato a caminho
             makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
             for maker in v.pick(makers, 2):
                 limits = pricing.limits_of(catalog.get_product(product))
                 price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
                 price = price if limits is None else max(limits.lowest, min(limits.highest, price))
                 out.append({"type": "government", "role": "buyer", "proposer": party, "counterparty": {"kind": "company", "id": maker},
-                            "terms": {"product": product, "quantity": max(1, -(-short // 7)) if product in HOSPITAL_FOODS else v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
+                            "terms": {"product": product, "quantity": max(1, -(-short // 7) + int(seen["demand_per_day"])) if product in HOSPITAL_FOODS else v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
     return out
 
 

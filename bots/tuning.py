@@ -13,6 +13,7 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
   provision       heurística auxiliar: despensa vazia, comprar comida antes de a fome apertar; e dinheiro guardado para alguns dias de comida antes de gastar com o que pode esperar (`RESERVE_DAYS`)
   rescue          heurística auxiliar: empresa própria devendo e dinheiro no bolso, pensar em aportar
   answer          heurística auxiliar: proposta de contrato esperando resposta, pensar em responder; equipe sem insumo e nenhum contrato, pensar em propor um
+                  O Prefeito com o hospital sem reserva pensa em comprar comida no Varejo ou em propor um contrato a quem produz (peso de `business`)
   waste           heurística auxiliar: bem alimentado, comer só desperdiça comida
   margin          heurística auxiliar: com 1, o Dono não anuncia abaixo do que a unidade custou a ele (material, salários e imposto). Com 0, só o sorteio e o aprendizado decidem o preço
   job             heurística auxiliar: quem tem emprego pensa em Trabalhar. O salário de um Trabalhar (R$ 5) é pequeno perto do que o Bot já tem, e o reward mal o distinguia de zero
@@ -64,6 +65,8 @@ def instinct(observation: Mapping[str, Any], action: str) -> float:
         return get("rescue") * bool(observation.get("companies_in_default") and int(observation.get("money_cents") or 0) > 0)
     if action in ANSWERS:
         return get("answer") * bool(observation.get("contracts_waiting")) * (1.0 if action == "accept_contract" else 0.5)
+    if action in ("buy_hospital_food", "propose_contract") and observation.get("hospital_short"):
+        return get("business")
     if action == "propose_contract":
         return get("answer") * 0.5 * bool(observation.get("companies_to_supply") and not observation.get("contracts_active"))
     if action not in ("consume", "buy_offer"):

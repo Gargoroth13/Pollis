@@ -19,6 +19,7 @@ from ledger.audit import audit_ledger, ledger_metrics
 from ledger.constants import Nature
 from ledger.models import Entry, Obligation
 from market.audit import audit_market
+from market.models import Offer
 from players import registry
 from players.balance import get_balance
 from players.models import Player
@@ -194,6 +195,19 @@ class MayorTests(HospitalBase):
                                     product=Product.objects.get(key="bread"), stock_key="x", payer_account=self.treasury)
         self.assertEqual(self.decide(reserve_days=6).code, "RESERVE_ABOVE_STORAGE")                              # 100 por dia: 6 dias não cabem em 500... e a reserva não pode prometer
         HospitalStay.objects.all().delete()
+
+    def test_who_was_not_served_counts_as_demand(self):
+        """Com tudo vazio e ninguém servido, a reserva desejada era zero e o Prefeito via "nada a repor"."""
+        self.assertEqual(policy.indicators(self.city.pk)["missing_units"], 0)
+        self.starve()
+        Offer.objects.update(status="cancelled")
+        services.feeding_round(self.clk.now())
+        self.clk.advance(hours=25)
+        services.feeding_round(self.clk.now())
+        HospitalStay.objects.update(feeding="unserved")
+        seen = policy.indicators(self.city.pk)
+        self.assertEqual((seen["flow"]["served"], seen["flow"]["missed"], seen["risk"]), (0, HospitalStay.objects.count(), "critical"))
+        self.assertGreater(seen["missing_units"], 0)
 
     def test_the_mayor_buys_real_food_for_the_stock(self):
         self.rich_city()
