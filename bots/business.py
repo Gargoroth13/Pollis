@@ -25,6 +25,7 @@ from ledger.models import Entry
 from ledger.money import competence_day_of
 from market.models import MarketTransaction, Offer, PurchaseOrder
 from works.models import PublicWork
+from contracts.models import Contract
 
 TO_SELL = 10                # unidades livres que já valem um anúncio
 LOW_STOCK = 20              # abaixo disto o Dono pensa em repor
@@ -146,6 +147,26 @@ def tied_up(player_id: int, owned: Iterable[int], short: Set[int]) -> List[Tuple
         if tied and tied > ledger.available_of(company_account(pk).pk) and (pk in short or finance.state_of(pk) is finance.FinancialState.DEFAULT):
             out.append(("company", pk))
     return out
+
+
+PROMISED_DAYS = 2                   # entregas de contrato que o Dono separa antes de anunciar o resto
+
+
+def promised(company_ids: Iterable[int]) -> Dict[Tuple[int, str], int]:
+    """(empresa, produto) → unidades das próximas entregas que ela prometeu em contrato."""
+    out: Dict[Tuple[int, str], int] = defaultdict(int)
+    for pk, terms in Contract.objects.filter(party_a_kind="company", party_a_id__in=list(company_ids), type__in=("supply", "government"), status="active").values_list("party_a_id", "terms"):
+        out[(pk, terms["product"])] += int(terms["quantity"]) * PROMISED_DAYS
+    return dict(out)
+
+
+def blocking_offers(company_ids: Iterable[int]) -> List[int]:
+    """Anúncios que seguram a mercadoria prometida em contrato: sem cancelar algum, a entrega falha com o armazém cheio."""
+    found: List[int] = []
+    for (pk, key), units in promised(company_ids).items():
+        if stock.free_of(pk, key) < min(units, stock.quantity_of(pk, key)):
+            found += Offer.objects.filter(company_id=pk, product__key=key, status="open").order_by("-remaining").values_list("pk", flat=True)[:3]
+    return found
 
 
 COST_DAYS = 3                       # dias de contas que o Dono olha para saber quanto custa uma unidade

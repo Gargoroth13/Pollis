@@ -251,6 +251,18 @@ class TreasuryTests(RetailBase):
         self.assertEqual([tuning.instinct(short, a) for a in ("buy_hospital_food", "propose_contract", "study")], [tuning.get("business"), tuning.get("business"), 0.0])
         self.assertEqual(tuning.instinct({}, "buy_hospital_food"), 0.0)
 
+    def test_goods_promised_in_a_contract_are_not_locked_in_offers(self):
+        """Ensaio de 2026-12-28: 40 internados, o Município com contrato e dinheiro, a padaria com 486 pães... todos presos nos próprios anúncios."""
+        bread = Product.objects.get(key="bread")
+        offer = Offer.objects.create(company_id=self.shop, product=bread, unit_price_cents=1_500, quantity=300, remaining=300, created_by=self.boss.pk, created_at=0)
+        self.assertEqual(business.blocking_offers([self.shop]), [])
+        with mock.patch.object(business, "promised", return_value={(self.shop, "bread"): 100}):
+            self.assertEqual(business.blocking_offers([self.shop]), [offer.pk])
+            self.assertEqual(targets._cancel_offer(self.view()), [{"offer": offer.pk}])
+            Offer.objects.filter(pk=offer.pk).update(quantity=100, remaining=100)
+            self.assertEqual(business.blocking_offers([self.shop]), [])
+            self.assertEqual([t["quantity"] for t in targets._create_offer(self.view()) if t["company"] == self.shop and t["product"] == "bread"], [100])
+
     def test_the_break_even_price_covers_goods_wages_and_tax(self):
         self.assertIsNone(business.break_even(self.shop, "bread", self.clk.now()))              # ainda não comprou: nada a comparar
         bread, day = Product.objects.get(key="bread"), competence_day_of(self.clk.now())

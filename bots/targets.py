@@ -442,13 +442,13 @@ def _bid_liquidation(v):
 @_for("create_offer")
 def _create_offer(v):
     """Anuncia o que a empresa tem livre, entre os limites públicos de preço (P-03): o Bot aprende que margem vende."""
-    out = []
+    out, kept = [], business.promised([c.pk for c in v.companies])
     for c in v.companies:
         inputs = business.inputs_of(c.pk)
         for item in StockItem.objects.filter(company=c).select_related("product"):
             if item.product.key in inputs:
                 continue                                   # é o que a própria equipe vai usar
-            free = item.quantity - stock.reserved_of(c.pk, item.product_id)
+            free = item.quantity - stock.reserved_of(c.pk, item.product_id) - kept.get((c.pk, item.product.key), 0)
             price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
             if price is not None:
                 floor = business.break_even(c.pk, item.product.key, v.now) if tuning.get("margin") else None
@@ -470,7 +470,8 @@ def _price(v, product, positions) -> Optional[int]:
 
 @_for("cancel_offer")
 def _cancel_offer(v):
-    return [{"offer": o} for o in Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
+    """Primeiro o anúncio que segura a mercadoria de um contrato; sem isso, qualquer um."""
+    return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies]) or Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
 
 
 def _wanted(v) -> List[Dict[str, Any]]:
