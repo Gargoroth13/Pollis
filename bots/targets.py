@@ -38,7 +38,7 @@ from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
 from market import pricing, orders, search
 from market.models import Offer
-from military import operations, services as military, supply
+from military import operations, params as military_params, services as military, supply
 from military.constants import Facility
 from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
 from players import registry
@@ -157,7 +157,8 @@ def _auto(v):
 
 @_for("enroll_course")
 def _enroll_course(v):
-    return [{"course": k} for k in university.COURSES]
+    city = university.university_city(v.player_id)
+    return [{"course": k} for k in university.COURSES if city is None or university.price_of(city, k) <= v.spare]              # estudar é investimento, mas não com o dinheiro da comida
 
 
 def _city_schools(v):
@@ -965,6 +966,8 @@ def _appoint(v):
 
 @_for("found_militia")
 def _found_militia(v):
+    if v.spare < 2 * military_params.MILITIA_FOUNDING_COST_CENTS:
+        return []                                          # custa 100 dias de salário mínimo: quem gasta tudo nisso no primeiro dia passa fome no quinto (num ensaio, 17 de 40 fizeram isso)
     return [{"name": f"Milícia {v.player_id}-{v.day}"}]
 
 
