@@ -105,7 +105,7 @@ class ProvisionalTests(ContinuityBase):
         provisional.advance(self.clk.now())
         self.assertTrue(ProvisionalPresidency.objects.filter(ended_at=None).exists())
         self.clk.advance(seconds=61)
-        services._take_office(self.people[4].pk, Office.PRESIDENT, 0, 0, MandateKind.DEPOSITION, self.clk.now(), self.clk.now() + 90 * 86_400)
+        services._take_office(self.people[4].pk, Office.PRESIDENT, 0, 0, MandateKind.DEPOSITION, self.clk.now(), self.clk.now() + 90 * 86_400, event="teste")
         self.assertEqual(ProvisionalPresidency.objects.get().ended_at, self.clk.now())
         self.assertTrue(audit_politics().ok, audit_politics().findings)
 
