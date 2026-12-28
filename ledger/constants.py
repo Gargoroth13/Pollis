@@ -38,6 +38,7 @@ GRANT_ROLE_KINDS = {
     "matrix_company": frozenset({AccountKind.COMPANY}),
     "industrial_company": frozenset({AccountKind.COMPANY}),
     "retail_company": frozenset({AccountKind.COMPANY}),
+    "construction_company": frozenset({AccountKind.COMPANY}),          # só quando o cenário declara Construtoras iniciais
 }
 
 

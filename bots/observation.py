@@ -31,13 +31,14 @@ from schools.services import current_enrollment
 from skills.services import get_levels
 from core.prepared import prepared
 from companies.jobs import current_job
+from hospital import policy as hospital
 
 from . import business, masking
 
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "orders_to_drop", "works_to_take", "hospital_short", "companies_to_trim", "offers_to_drop", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -82,6 +83,11 @@ def _energy(player_id):
     return Player.objects.filter(pk=player_id).values_list("energy")
 
 
+def _hospital_short(mandate) -> bool:
+    """Só o Prefeito olha: falta comida para a reserva que ele mesmo definiu, contando quem ficou sem ser servido (a página do Governo mostra)."""
+    return mandate is not None and mandate.office == "mayor" and hospital.indicators(mandate.territory)["missing_units"] > 0
+
+
 def observe(player_id: int) -> Dict[str, Any]:
     """Estado PRÓPRIO do jogador. Valores decimais viram texto exato (determinístico, serializável)."""
     return perceive(player_id, with_mask=False)[0]
@@ -114,7 +120,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "company_staff": 0 if not owned else Position.objects.filter(company_id__in=owned, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).count(),
         "companies_in_default": sum(s is finance.FinancialState.DEFAULT for s in states),
         "companies_insolvent": sum(s in finance.SUSPENDED_STATES for s in states),
-        "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose),
+        "companies_to_sell": len(needs.sell), "companies_to_supply": len(needs.supply), "companies_to_hire": len(needs.hire), "companies_to_choose": len(needs.choose), "orders_to_drop": len(business.tied_up(player_id, owned, needs.supply)), "works_to_take": len(needs.build), "companies_to_trim": len(needs.trim), "offers_to_drop": len(business.blocking_offers(owned)) if owned else 0, "hospital_short": _hospital_short(mandate),
         "properties": len(_titles(player_id)) + sum(len(_company_titles(pk)) for pk in owned), "contracts_active": len(set(chain(_contracts("player", player_id), *(_contracts("company", pk) for pk in owned)))),
         "contracts_waiting": len(set(chain(_asked("player", player_id), *(_asked("company", pk) for pk in owned)))),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),

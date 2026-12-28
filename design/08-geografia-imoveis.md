@@ -462,4 +462,4 @@ Em especial:
 
 > Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
 
-- A capital do país é um campo explícito do mundo (`Nation`), escolhido no cenário (P-06).
+- A capital do país é um campo explícito do mundo (`Nation`), escolhido no cenário (P-06). **Provisório:** PV-11.

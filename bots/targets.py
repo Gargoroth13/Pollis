@@ -38,7 +38,7 @@ from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
 from market import pricing, orders, search
 from market.models import Offer
-from military import operations, services as military, supply
+from military import operations, params as military_params, services as military, supply
 from military.constants import Facility
 from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
 from players import registry
@@ -60,6 +60,7 @@ from works.models import PublicWork
 from . import business, tuning
 
 MAX_CANDIDATES = 6
+ORDER_SHARE = 0.25                                     # parte do dinheiro que pode ficar presa em ordens de compra: o resto paga salários, estoque e comida
 FULL_PANTRY = 8                                        # com ~3 dias de comida em casa, não compra mais: estocar 50 pães deixava o vizinho sem
 SWITCH_WORKING_LINE = 0.001                            # heurística auxiliar (21 §21.59): trocar o que já funciona é raro, não proibido (empresa parada pode trocar sempre)
 FOLLOW_SHORTAGE = 0.8                                  # com que frequência quem vai escolher um produto olha primeiro o que falta no Mercado
@@ -156,7 +157,8 @@ def _auto(v):
 
 @_for("enroll_course")
 def _enroll_course(v):
-    return [{"course": k} for k in university.COURSES]
+    city = university.university_city(v.player_id)
+    return [{"course": k} for k in university.COURSES if city is None or university.price_of(city, k) <= v.spare]              # estudar é investimento, mas não com o dinheiro da comida
 
 
 def _city_schools(v):
@@ -372,6 +374,10 @@ def _close_position(v):
 
 @_for("dismiss_employee")
 def _dismiss(v):
+    """Empresa sem caixa para os salários: alguém da função repetida. Fora isso, qualquer um."""
+    tight = business.needs([c.pk for c in v.owned]).trim
+    if tight:
+        return [{"position": p} for p in Position.objects.filter(company_id__in=tight, status=PositionStatus.FILLED.value, kind__in=set(business.ESSENTIAL.values())).values_list("pk", flat=True)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value)
             .exclude(kind=PositionKind.OWNER.value).values_list("pk", flat=True)]
 
@@ -436,15 +442,17 @@ def _bid_liquidation(v):
 @_for("create_offer")
 def _create_offer(v):
     """Anuncia o que a empresa tem livre, entre os limites públicos de preço (P-03): o Bot aprende que margem vende."""
-    out = []
+    out, kept = [], business.promised([c.pk for c in v.companies])
     for c in v.companies:
         inputs = business.inputs_of(c.pk)
         for item in StockItem.objects.filter(company=c).select_related("product"):
             if item.product.key in inputs:
                 continue                                   # é o que a própria equipe vai usar
-            free = item.quantity - stock.reserved_of(c.pk, item.product_id)
+            free = item.quantity - stock.reserved_of(c.pk, item.product_id) - kept.get((c.pk, item.product.key), 0)
             price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
             if price is not None:
+                floor = business.break_even(c.pk, item.product.key, v.now) if tuning.get("margin") else None
+                price = price if floor is None else min(max(price, floor), pricing.limits_of(item.product).highest)
                 out.append({"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": price})
     return out
 
@@ -462,15 +470,16 @@ def _price(v, product, positions) -> Optional[int]:
 
 @_for("cancel_offer")
 def _cancel_offer(v):
-    return [{"offer": o} for o in Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
+    """Primeiro o anúncio que segura a mercadoria de um contrato; sem isso, qualquer um."""
+    return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies]) or Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
 
 
 def _wanted(v) -> List[Dict[str, Any]]:
     """O que o jogador e as empresas dele podem encomendar: comida para si; insumos da receita ou mercadoria para a empresa."""
-    out = [({"kind": "player", "id": v.player_id}, key, v.money) for key in _foods()]
+    out = [({"kind": "player", "id": v.player_id}, key, v.spare) for key in _foods()]
     for c in v.companies:
         if c.type == CompanyType.RETAIL.value:
-            keys = _foods()
+            keys = [k for k in _foods() if business.on_sale().get(k)]                                # loja só encomenda o que alguém já vende: ordem que ninguém atende prende o caixa
         else:
             keys = sorted(business.inputs_of(c.pk))
         out += [({"kind": "company", "id": c.pk}, key, v.cash(c)) for key in keys]
@@ -488,7 +497,8 @@ def _create_order(v):
     out = []
     for buyer, key, cash in v.pick(_wanted(v)):
         price = _price(v, catalog.get_product(key), (-80, -40, -10, 10))
-        units = min(8 if buyer["kind"] == "player" else 50, cash // (2 * price))
+        tied = business.tied_cents(buyer["kind"], buyer["id"])
+        units = min(8 if buyer["kind"] == "player" else 50, (int((cash + tied) * ORDER_SHARE) - tied) // price)
         if units > 0 and (buyer["kind"], buyer["id"], key) not in already:
             out.append({"buyer": buyer, "product": key, "quantity": units, "unit_price_cents": price})
     return out
@@ -496,7 +506,10 @@ def _create_order(v):
 
 @_for("cancel_order")
 def _cancel_order(v):
-    return [{"order": o.pk} for o in (*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies]))]
+    """Com dinheiro preso e fazendo falta, as ordens de quem está apertado; senão, qualquer uma."""
+    mine = [*orders.own("player", [v.player_id]), *orders.own("company", [c.pk for c in v.companies])]
+    tight = set(business.tied_up(v.player_id, [c.pk for c in v.owned], business.needs([c.pk for c in v.owned]).supply))
+    return [{"order": o.pk} for o in ([o for o in mine if (o.buyer_kind, o.buyer_id) in tight] or mine)]
 
 
 @_for("fill_order")
@@ -572,17 +585,20 @@ def _public_purchases(v):
     out = []
     for party in _government_party(v):
         city = _own_city(v)
-        short = 0 if city is None else hospital.indicators(city, v.now)["missing_units"]
+        seen = None if city is None else hospital.indicators(city, v.now)
+        short = 0 if seen is None else seen["missing_units"]
+        buying = set() if not short else {c.terms.get("product") for c in Contract.objects.filter(party_b_kind="government", party_b_id=party["id"], status__in=("proposed", "active"))}
         for product in BUYS[_own_government(v)[0]]:
-            if product in HOSPITAL_FOODS and not short:
-                continue                                                       # a reserva está coberta
-            makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
-            for maker in v.pick(makers, 2):
+            if product in HOSPITAL_FOODS and (not short or product in buying):
+                continue                                                       # a reserva está coberta, ou já há um contrato a caminho
+            makers = set(ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True))
+            makers |= set(Offer.objects.filter(status="open", product__key=product, company__type=CompanyType.INDUSTRIAL.value).values_list("company_id", flat=True))              # quem tem para vender, mesmo sem produzir mais
+            for maker in v.pick(sorted(makers), 2):
                 limits = pricing.limits_of(catalog.get_product(product))
                 price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
                 price = price if limits is None else max(limits.lowest, min(limits.highest, price))
                 out.append({"type": "government", "role": "buyer", "proposer": party, "counterparty": {"kind": "company", "id": maker},
-                            "terms": {"product": product, "quantity": max(1, -(-short // 7)) if product in HOSPITAL_FOODS else v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
+                            "terms": {"product": product, "quantity": max(1, -(-short // 7) + int(seen["demand_per_day"])) if product in HOSPITAL_FOODS else v.rng.choice((10, 30)), "unit_price_cents": price}, "frequency": "daily", "starts_on": v.day + 1, "ends_on": v.day + 7})
     return out
 
 
@@ -907,7 +923,7 @@ def _issue_bond(v):
     out = []
     for term, share in ((budget_params.BOND_MIN_TERM_DAYS, 60), (30, 40), (budget_params.bond_max_term(), 80)):
         rate = (budget_params.bond_max_rate(term) * share / 100).quantize(Decimal("0.0001"))
-        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(room * share / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
+        out.append({"government": {"level": level.value, "id": ident}, "principal_cents": int(Decimal(room * share) / 100 / (1 + rate)), "interest_rate": str(rate), "term_days": term})
     return out
 
 
@@ -958,6 +974,8 @@ def _appoint(v):
 
 @_for("found_militia")
 def _found_militia(v):
+    if v.spare < 2 * military_params.MILITIA_FOUNDING_COST_CENTS:
+        return []                                          # custa 100 dias de salário mínimo: quem gasta tudo nisso no primeiro dia passa fome no quinto (num ensaio, 17 de 40 fizeram isso)
     return [{"name": f"Milícia {v.player_id}-{v.day}"}]
 
 

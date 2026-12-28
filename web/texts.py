@@ -166,6 +166,7 @@ REASONS.update({
     "NOT_LOCATED": "A empresa já está sem local.",
     "NOT_LOT_OWNER": "Só o proprietário do lote pode fazer isto.",
     "NOT_MARSHAL": "Só o Marechal pode fazer isto.",
+    "CANNOT_APPOINT": "O Presidente nomeia o Marechal; o Marechal, os Generais; cada General, os Capitães do seu Estado.",
     "NOT_OFFICE_HOLDER": "Só quem ocupa o cargo deste governo pode fazer isto.",
     "NOT_PARTY_REPRESENTATIVE": "Você não pode agir em nome desta parte.",
     "NOT_PROPOSED": "Esta proposta já foi decidida.",
@@ -339,7 +340,7 @@ FACTORS: Dict[str, str] = {
     "engineering_bonus": "bônus de Engenheiro", "engineering_bonus_base": "sem Engenheiro", "food_nutrition": "Nutrição do alimento", "founding_cost": "custo de fundação", "gain_per_work": "ganho por Trabalhar",
     "gross_balance": "saldo total", "land_days": "terreno, em dias de salário", "lawyer_reduction_today": "Advogados que trabalharam hoje", "leisure_change": "Lazer", "limited_margin": "margem limitada",
     "mail_fee_min": "taxa mínima do correio", "mail_fee_rate": "taxa do correio", "market_reference": "referência de mercado", "materials_snapshot": "materiais", "median_of_city_deals": "mediana dos negócios da cidade",
-    "median_of_neighborhood_deals": "mediana dos negócios do bairro", "median_of": "mediana dos negócios", "minimum_wage_day": "salário mínimo do dia", "minutes_per_unit": "minutos por unidade de distância", "modifier": "modificador",
+    "median_of_neighborhood_deals": "mediana dos negócios do bairro", "median_of": "mediana dos negócios", "minimum_wage_day": "salário mínimo do dia", "minimum_wage_law": "salário mínimo por dia", "wage_ceiling_law": "teto salarial", "skill_wage_cap": "teto da skill", "minutes_per_unit": "minutos por unidade de distância", "modifier": "modificador",
     "modifier_max": "limite do modificador", "modifier_min": "limite do modificador", "neighborhood_residences": "moradias do bairro", "neutral": "sem bônus nem perda", "neutral_multiplier": "sem bônus nem perda",
     "new_commitment_360": "novo compromisso em um ano", "new_hire": "novo contratado", "no_curve": "skill ainda não muda a produção", "no_negative": "nunca menos que zero", "nutrition_max": "Nutrição máxima",
     "nutrition_room": "quanto falta para a Nutrição encher", "open_obligations": "dívidas em aberto", "operating_expenses": "gastos da operação", "operating_revenue": "receitas da operação", "payroll_base": "começa em zero",
@@ -372,10 +373,10 @@ def law_value(kind: str, value: Any, law: str = "") -> str:
     """Valor de um parâmetro de lei, com a unidade. `None` é "sem limite" (na margem de um produto, "segue a categoria"), nunca zero."""
     if value is None:
         return "segue a categoria" if law.startswith("price_margin_product:") else "sem limite"
-    if kind == "cents":
+    if kind in ("cents", "floor_cents", "ceiling_cents"):
         return "R$ " + f"{int(value) / 100:,.2f}".translate(str.maketrans(",.", ".,"))
     number = f"{value}".replace(".", ",")
-    return {"percent": f"{number}%", "lower_percent": f"até {number}% abaixo", "upper_percent": f"até {number}% acima", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandatos", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
+    return {"percent": f"{number}%", "lower_percent": f"até {number}% abaixo", "upper_percent": f"até {number}% acima", "days": f"{number} dias", "months": f"{number} meses", "terms": f"{number} mandato{'' if number == '1' else 's'}", "multiplier": f"{number} salários mínimos", "level": f"nível {number}"}.get(kind, number)
 
 
 CARGOS = {"teacher": "Professor", "administrator": "Administrador", "economist": "Economista", "architect": "Arquiteto", "owner": "Dono", "worker": "Funcionário", "salesperson": "Vendedor", "engineer": "Engenheiro", "lawyer": "Advogado"}

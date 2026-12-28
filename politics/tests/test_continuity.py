@@ -12,7 +12,7 @@ from players import registry
 from players.models import Player
 from politics import activity, params, provisional, rules, services
 from politics.audit import audit_politics
-from politics.constants import EndReason, Office
+from politics.constants import EndReason, MandateKind, Office
 from politics.models import Election, Mandate, MandateSkillGain, MandateWarning, PoliticalAct, ProvisionalPresidency
 from skills.models import PlayerSkill
 
@@ -93,6 +93,20 @@ class ProvisionalTests(ContinuityBase):
         self.seat(self.people[4], Office.PRESIDENT)
         provisional.advance(self.clk.now())
         self.assertIsNotNone(ProvisionalPresidency.objects.get().ended_at)
+        self.assertTrue(audit_politics().ok, audit_politics().findings)
+
+    def test_a_president_who_takes_office_between_two_calendar_steps_ends_it_at_once(self):
+        """Achado pela auditoria num ensaio (2026-12-28): a posse vinda de uma renúncia deixava o provisório aberto até o passo seguinte."""
+        president, deputies = self.people[0], self.people[1:3]
+        self.seat(president, Office.PRESIDENT)
+        for i, d in enumerate(deputies, 1):
+            self.seat(d, Office.DEPUTY, seat=i)
+        services._lose(Mandate.objects.get(holder=president), EndReason.RESIGNED, self.clk.now())
+        provisional.advance(self.clk.now())
+        self.assertTrue(ProvisionalPresidency.objects.filter(ended_at=None).exists())
+        self.clk.advance(seconds=61)
+        services._take_office(self.people[4].pk, Office.PRESIDENT, 0, 0, MandateKind.DEPOSITION, self.clk.now(), self.clk.now() + 90 * 86_400, event="teste")
+        self.assertEqual(ProvisionalPresidency.objects.get().ended_at, self.clk.now())
         self.assertTrue(audit_politics().ok, audit_politics().findings)
 
     def test_silence_is_decided_by_a_recorded_draw_and_qualified_deputies_come_first(self):

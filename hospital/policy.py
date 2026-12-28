@@ -101,13 +101,16 @@ def indicators(city: int, now: Optional[int] = None) -> Dict[str, Any]:
     stock, flow, rule, capacity = food_stock(city), city_flow(city, now), policy_of(city), storage_capacity(city)
     units, per_day = sum(r.quantity for r in stock), Decimal(flow["units"]) / params.WINDOW_DAYS
     coverage = None if not per_day else (Decimal(units) / per_day).quantize(Decimal("0.1"), rounding=ROUND_FLOOR)
-    target = int((per_day * rule["reserve_days"]).to_integral_value(rounding=ROUND_CEILING))
+    # Quem ficou sem comida também é demanda: sem isto, o hospital que não serviu ninguém na semana aparecia com "nada a repor" (ensaio de 2026-12-28, com 40 internados e um pão na fábrica).
+    meal = Decimal(flow["units"]) / flow["served"] if flow["served"] else Decimal(1)
+    demand = (Decimal(flow["units"]) + flow["missed"] * meal) / params.WINDOW_DAYS
+    target = int((demand * rule["reserve_days"]).to_integral_value(rounding=ROUND_CEILING))
     waiting = HospitalStay.objects.filter(city_id=city, feeding=WAITING).count()
     if coverage is None:
-        risk = "no_consumption" if units or not waiting else "critical"
+        risk = "no_consumption" if units or not (waiting or flow["missed"]) else "critical"
     else:
         risk = "critical" if coverage < params.RISK_CRITICAL_DAYS else "low_reserve" if coverage < rule["reserve_days"] else "covered"
-    return {"policy": rule, "stock": [{"product": r.product.name, "quantity": r.quantity, "value_cents": r.value_cents} for r in stock], "stored": units, "capacity": capacity, "consumption_per_day": per_day.quantize(Decimal("0.1")),
+    return {"policy": rule, "stock": [{"product": r.product.name, "quantity": r.quantity, "value_cents": r.value_cents} for r in stock], "stored": units, "capacity": capacity, "consumption_per_day": per_day.quantize(Decimal("0.1")), "demand_per_day": demand.quantize(Decimal("0.1")),
             "coverage_days": coverage, "target_units": target, "missing_units": max(0, target - units), "risk": risk, "waiting": waiting, "flow": flow, "advances_owed_cents": advances_owed(city), "qol": bonus_row(city, now)}
 
 

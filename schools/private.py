@@ -199,7 +199,7 @@ def supply_refusal(actor_id: Any, target: Any, now: Optional[int] = None) -> Opt
     s, denied = _mine(actor_id, target["school"], Permission.STOCK)
     if denied is not None:
         return denied
-    have = stock.quantity_of(s.company_id, MATERIALS_PRODUCT)
+    have = stock.free_of(s.company_id, MATERIALS_PRODUCT)
     if have < target["quantity"]:
         return _refuse("INSUFFICIENT_STOCK", available=have, required=target["quantity"])
     free = materials.max_materials(s.stars) - s.materials

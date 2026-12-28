@@ -15,6 +15,9 @@ em Django.
 | `TASK.md` | Tarefa atual |
 | `TASK_QUEUE.md` | Fila priorizada |
 | `CHANGELOG_DEV.md` | Decisões e conflitos registrados |
+| `DECISOES_PROVISORIAS.md` | O que está no jogo aguardando aprovação do Game Director |
+| `DECISOES_PENDENTES.md` | O que só o Game Director pode decidir |
+| `docs/` | Mandatos, relatórios, auditorias e simulações |
 
 ## Rodando localmente
 

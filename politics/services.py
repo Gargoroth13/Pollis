@@ -42,7 +42,7 @@ from rankings.records import record_presidential_result
 
 from . import params, rules, seats
 from .constants import NORMAL_LOSS, ElectionKind, ElectionStatus, EndReason, MandateKind, Office
-from .models import Candidacy, Election, Mandate, ServiceCredit, SubstituteNomination, Vote
+from .models import Candidacy, Election, Mandate, ProvisionalPresidency, ServiceCredit, SubstituteNomination, Vote
 from .rules import refuse
 
 CALENDAR_TICK, SALARY_TICK, PROVIDER = "politics_calendar", "politics_salaries", "politics"
@@ -113,6 +113,8 @@ def _take_office(player_id: int, office: Office, territory: int, seat: int, kind
     if previous is not None:
         _lose(previous, EndReason.OTHER_OFFICE, at)
     left_job = jobs.leave_for_office(player_id, at)
+    if office is Office.PRESIDENT:                                        # a provisória acaba na posse, não no próximo passo do calendário (a posse pode vir de uma renúncia ou deposição)
+        ProvisionalPresidency.objects.filter(ended_at=None).update(ended_at=at)
     for name in sorted(_office_taken_hooks):
         _office_taken_hooks[name](player_id, at)
     return Mandate.objects.create(

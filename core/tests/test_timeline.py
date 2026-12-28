@@ -27,7 +27,7 @@ class CalendarTests(SimpleTestCase):
     def test_weekday_and_describe(self):
         self.assertEqual(weekday_of(game_ts(2026, 9, 28)), 0)   # segunda
         self.assertEqual(weekday_of(game_ts(2026, 9, 30)), 2)   # quarta
-        self.assertEqual(describe(game_ts(2026, 9, 30, 14, 30)), "2026-09-30 (quarta) 14:30")
+        self.assertEqual(describe(game_ts(2026, 9, 30, 14, 30)), "30/09/2026 (quarta) 14:30")
 
     def test_game_timezone_not_user_or_project_timezone(self):
         t = game_ts(2026, 9, 30, 23, 30)  # ainda dia 30 no fuso do jogo (São Paulo)

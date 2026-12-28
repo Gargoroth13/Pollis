@@ -2,7 +2,7 @@
 
 Status: PROPOSTA (D-19). A emissão continua **recusada** (`PARAM_UNSPECIFIED`). O `09` §19-23 decidiu a estrutura; compra, pagamento, atraso e auditoria já existem. Simulação: `simulations/bonds.py`.
 
-> **2026-12-27:** uso provisório autorizado pelo GD e implementado, com as diferenças registradas em PV-06 a PV-11 de `DECISOES_PROVISORIAS.md`.
+> **2026-12-27:** uso provisório autorizado pelo GD e implementado, com as diferenças registradas em PV-06 a PV-10 de `DECISOES_PROVISORIAS.md`.
 
 | Tema | Proposta | Motivo |
 |---|---|---|

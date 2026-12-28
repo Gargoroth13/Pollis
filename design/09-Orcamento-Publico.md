@@ -946,6 +946,6 @@ A arquitetura do registro monetário (contas, lançamentos, reservas, obrigaçõ
 
 > Terceiro mandato autônomo. Itens marcados como provisórios valem no jogo até o GD responder (`DECISOES_PROVISORIAS.md`); o estado do documento não muda.
 
-- Limite da dívida, juros, prazo, oferta pública, conflito de interesse e inadimplência. **Provisório:** PV-06 a PV-11.
+- Limite da dívida, juros, prazo, oferta pública, conflito de interesse e inadimplência. **Provisório:** PV-06 a PV-10.
 - §29, subsídio: por lei e categoria, na compra do jogador no Varejo (PV-41).
 - §45.5: o imposto de vendas e o de salário são atribuídos à cidade da empresa (PV-40).

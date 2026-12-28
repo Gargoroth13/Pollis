@@ -3,6 +3,7 @@ O que cada área mostra (só leitura, dos mesmos serviços do jogo). Um painel d
 """
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Callable, Dict, List
 
 from django.db.models import Q
@@ -10,13 +11,15 @@ from django.db.models import Q
 from budget import fiscal
 from catalog.models import Product
 from budget.constants import Level
-from companies import delegation, finance, jobs, production, stock
+from companies import delegation, finance, jobs, legal, production, stock
 from companies.constants import PositionStatus
 from companies.models import Position
 from contracts import services as contracts
 from contracts.constants import PartyKind
 from core import clock as game_clock
+from core.breakdown import Calc
 from core.timeline import describe
+from geography.constants import LABELS, Category
 from geography.models import City, State
 from history import views as history
 from insolvency import services as insolvency
@@ -33,6 +36,7 @@ from players import services as players
 from politics import activity, provisional, rules as politics, services as politics_services
 from politics.constants import Office
 from properties import public_land
+from properties.models import Auction
 from rankings.live import net_worth_of
 from schools.quality import quality_of
 from procurement import services as procurement
@@ -161,7 +165,14 @@ def _skills(snapshot) -> Dict[str, str]:
 def _skill_effects(p: int) -> Dict[str, Any]:
     """Produção e teto de salário por dia de cada skill, com a conta (01 §1.6-1.7; 20)."""
     reads = lambda v: reais(int(float(v) * 100))                                                                                # noqa: E731 - o teto das skills é calculado em reais
-    return {SKILL_NAMES[s.value]: {"produção em um cargo desta skill": explained(production.skill_factor(level)), "salário máximo por dia": explained(salary_cap_for(p, s), reads)}
+    minimum, ceiling = legal.minimum_wage(), legal.wage_ceiling()
+
+    def cap(s):
+        """O que limita o dia: o teto da skill, nunca abaixo do salário mínimo nem acima do teto legal (24 §24.12)."""
+        by_skill = salary_cap_for(p, s)
+        calc = Calc("skill_wage_cap", by_skill.value, detail=by_skill).floor("minimum_wage_law", Decimal(minimum) / 100)
+        return (calc if ceiling is None else calc.cap("wage_ceiling_law", Decimal(ceiling) / 100)).result()
+    return {SKILL_NAMES[s.value]: {"produção em um cargo desta skill": explained(production.skill_factor(level)), "salário máximo por dia": explained(cap(s), reads)}
             for s, level in get_levels(p).items()}
 
 
@@ -249,9 +260,15 @@ def market(p: int) -> Dict[str, Any]:
             "Mais vendidos em 24 horas": [{"produto": names[r["product"]], "unidades": r["volume"], "valor": reais(r["value_cents"])} for r in view["top_volume"]] or "Nenhuma venda"}
 
 
+def _open_auctions() -> List[Dict[str, Any]]:
+    rows = Auction.objects.filter(status="open", ends_at__gt=game_clock.now()).select_related("lot__neighborhood__city").order_by("ends_at", "pk")[:100]
+    return [{"lote": a.lot_id, "onde": f"{a.lot.neighborhood.name}, {a.lot.neighborhood.city.name}", "uso": LABELS[Category(a.lot.category)], "lance mínimo": reais(a.min_bid_cents),
+             "maior lance": reais(a.top_bid_cents) if a.top_bid_cents else "nenhum", "encerra": describe(a.ends_at)} for a in rows]
+
+
 def estate(p: int) -> Dict[str, Any]:
-    from .fields import _auctions, _listings, _my_lots, _rentals
-    return {"Minha residência": _residence(p), "Meus lotes": [t for _, t in _my_lots(p)], "Leilões abertos": [t for _, t in _auctions(p)],
+    from .fields import _listings, _my_lots, _rentals
+    return {"Minha residência": _residence(p), "Meus lotes": [t for _, t in _my_lots(p)], "Leilões abertos": _open_auctions(),
             "À venda": [t for _, t in _listings(False)(p)], "Para alugar": [t for _, t in _rentals(False)(p)]}
 
 
@@ -295,7 +312,7 @@ def _hospital(city: int) -> Dict[str, Any]:
     v = hospital_policy.indicators(city)
     flow, bonus = v["flow"], v["qol"]
     return {"situação": RISK[v["risk"]], "estoque": [{"alimento": r["product"], "unidades": r["quantity"], "custou": reais(r["value_cents"])} for r in v["stock"]] or "vazio",
-            "cobertura": "sem consumo" if v["coverage_days"] is None else f"{_n(v['coverage_days'])} dias", "consumo por dia": _n(v["consumption_per_day"]), "reserva desejada": f"{v['policy']['reserve_days']} dias",
+            "cobertura": "sem consumo" if v["coverage_days"] is None else f"{_n(v['coverage_days'])} dias", "consumo por dia": _n(v["consumption_per_day"]), "procura por dia (com quem ficou sem comer)": _n(v["demand_per_day"]), "reserva desejada": f"{v['policy']['reserve_days']} dias",
             "faltam para a reserva": v["missing_units"], "capacidade": explained(v["capacity"]), "parte do paciente": f"{v['policy']['copay_percent']}%", "à espera de comida": v["waiting"],
             "atendidos em 7 dias": flow["served"], "não atendidos": flow["missed"], "custo em 7 dias": reais(flow["cost_cents"]), "pago pelos pacientes": reais(flow["patient_cents"]),
             "pago pelo Município": reais(flow["municipality_cents"]), "adiantado por outros governos": reais(flow["others_cents"]), "a devolver a outros governos": reais(v["advances_owed_cents"]),

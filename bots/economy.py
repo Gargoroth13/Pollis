@@ -6,6 +6,8 @@ Configuração (`food_economy` do cenário; tudo é parâmetro experimental, nad
     {"owner_salary_cents": n,
      "stages": [{"type": "matrix|industrial|retail", "product": "...", "companies": n, "workers": n, "salary_cents": n, "price_cents": n, "stock": {"produto": unidades}}]}
 
+Uma Construtora (`construction`) não tem linha de produção: o `product` dela é só o nome, e o `stock` são os primeiros materiais.
+
 O capital de cada empresa é a dotação `<tipo>_company` de `grants`. O que o cenário dá é a partida; contratar, produzir, anunciar e repor usa o MESMO Action Registry de todos.
 `sizing` calcula quantos trabalhadores cada etapa precisa para alimentar uma população, pelas regras em vigor, para que as quantidades de um ensaio tenham origem.
 """
@@ -27,7 +29,7 @@ from . import population
 
 KEYS = frozenset({"owner_salary_cents", "stages"})
 STAGE_KEYS = frozenset({"type", "product", "companies", "workers", "salary_cents", "price_cents", "stock"})
-TYPES = (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value, CompanyType.RETAIL.value)
+TYPES = (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value, CompanyType.RETAIL.value, CompanyType.CONSTRUCTION.value)
 
 
 def _whole(v: Any, minimum: int = 0) -> bool:
@@ -72,13 +74,14 @@ def establish(run, name: str, config: Dict[str, Any], must) -> Dict[str, int]:
     for stage in config["stages"]:
         for _ in range(stage["companies"]):
             owner = population.create_bot(run, {"archetype": "entrepreneur"}).player_id
-            product = catalog.get_product(stage["product"])
+            product = catalog.get_product(stage["product"]) if stage["type"] != CompanyType.CONSTRUCTION.value else None
             row = must(establish_company(owner, stage["type"], f"{getattr(product, 'name', stage['product'])} {n + 1}", scenario=name, stock_units=stage["stock"],
                                          owner_salary=config["owner_salary_cents"]), "empresa")
             company = row.detail["company"]
-            lot = must(_lot(company, cities, n, name), "lote da empresa").detail["lot"]
-            _act(owner, "set_company_location", {"company": company, "lot": lot}, must)
-            if stage["type"] != CompanyType.RETAIL.value:
+            if stage["type"] != CompanyType.CONSTRUCTION.value:                     # a Construtora não tem sede num lote (10)
+                lot = must(_lot(company, cities, n, name), "lote da empresa").detail["lot"]
+                _act(owner, "set_company_location", {"company": company, "lot": lot}, must)
+            if stage["type"] in (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value):
                 _act(owner, "set_production", {"company": company, "product": stage["product"]}, must)
             kind = (PositionKind.SALESPERSON if stage["type"] == CompanyType.RETAIL.value else PositionKind.WORKER).value
             for _w in range(stage["workers"]):
@@ -87,7 +90,7 @@ def establish(run, name: str, config: Dict[str, Any], must) -> Dict[str, int]:
                 application = _act(worker, "apply_position", {"position": position}, must).detail["application"]
                 _act(owner, "approve_application", {"application": application}, must)
                 workers += 1
-            units = stage["stock"].get(stage["product"], 0)
+            units = stage["stock"].get(stage["product"], 0)                      # a Construtora não anuncia nada
             if units:
                 _act(owner, "create_offer", {"company": company, "product": stage["product"], "quantity": units, "unit_price_cents": stage["price_cents"]}, must)
             n += 1

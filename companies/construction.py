@@ -244,7 +244,9 @@ def used_at(total: int, progress: Decimal) -> int:
 
 
 def _in_stock(company_id: int, keys) -> Dict[str, int]:
-    have = dict(StockItem.objects.filter(company_id=company_id, product__key__in=list(keys)).values_list("product__key", "quantity")) if keys else {}
+    """Só o que está livre: o que a empresa anunciou no Mercado (ou prometeu em contrato) não é material de obra, como não é insumo de produção."""
+    rows = StockItem.objects.filter(company_id=company_id, product__key__in=list(keys)).values_list("product__key", "product_id", "quantity") if keys else ()
+    have = {key: max(0, quantity - stock.reserved_of(company_id, product_id)) for key, product_id, quantity in rows}
     return {k: have.get(k, 0) for k in keys}
 
 

@@ -55,6 +55,28 @@ class MaterialsTests(ConstructionBase):
         self.assertEqual((WorkWage.objects.filter(player=self.mason).count(), ConstructionWork.objects.count(), self.have("cement")), (0, 0, 2))
         self.assertEqual(self.state(self.mason).energy, D(100))
 
+    def test_what_is_reserved_for_a_sale_is_not_available_to_the_work(self):
+        """Achado num ensaio (2026-12-27): com o cimento todo anunciado, a obra tentava usá-lo e o Trabalhar quebrava em vez de ser recusado."""
+        self.give(cement=5, wood=5)
+        self.start()
+        stock.register_reservation_provider("teste", lambda company_id, product_id: 5)
+        self.addCleanup(stock.unregister_reservation_provider, "teste")
+        res = self.builder_work()
+        self.assertEqual((res.ok, res.code), (False, "CONSTRUCTION_NO_MATERIALS"))
+        self.assertEqual(self.have("cement"), 5)
+
+    def test_two_builders_with_the_same_wage_number_do_not_confuse_the_audit(self):
+        """O nº do salário é por jogador: a auditoria juntava o material de dois operários e acusava obra em ordem (ensaio de 2026-12-27)."""
+        second = self.new_player("pedreira")
+        self.hire(second, company=self.build, salary=1_000)
+        self.give(cement=5, wood=5)
+        self.start()
+        with mock.patch.object(construction, "progress_per_work", self._pace(D(10))):
+            for who in (self.mason, second, self.mason, second):
+                self.assertTrue((res := self.builder_work(who)).ok, res)
+        self.assertEqual(ConstructionWork.objects.values("sequence").distinct().count(), 2)
+        self.assertEqual((self.used("cement"), self.codes()), (4, set()))
+
     def test_the_whole_work_takes_exactly_its_bill_whatever_the_pace(self):
         for pace in (1, D("0.37"), D("7.3")):
             with self.subTest(pace=pace), mock.patch.object(construction, "progress_per_work", self._pace(pace)):

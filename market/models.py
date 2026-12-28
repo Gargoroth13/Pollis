@@ -46,6 +46,7 @@ class MarketTransaction(models.Model):
         ]
         indexes = [models.Index(fields=["product", "at"], name="markettx_product_at"),
                    models.Index(fields=["buyer_kind", "buyer_id", "competence_day"], name="markettx_buyer_day"),
+                   models.Index(fields=["seller_kind", "seller_id", "competence_day"], name="markettx_seller_day"),
                    models.Index(fields=["competence_day"], name="markettx_day")]
 
     def save(self, *args, **kwargs):

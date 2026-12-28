@@ -87,9 +87,9 @@ def weekday_of(t: int, tz: Optional[tzinfo] = None) -> int:
 
 
 def describe(t: int, tz: Optional[tzinfo] = None) -> str:
-    """Texto legível: '2026-09-30 (quarta) 14:30'. Só apresentação."""
+    """Texto legível: '30/09/2026 (quarta) 14:30'. Só apresentação."""
     d = local_dt(t, tz)
-    return f"{d:%Y-%m-%d} ({WEEKDAY_NAMES[d.weekday()]}) {d:%H:%M}"
+    return f"{d:%d/%m/%Y} ({WEEKDAY_NAMES[d.weekday()]}) {d:%H:%M}"
 
 
 # --- ticks ---------------------------------------------------------------

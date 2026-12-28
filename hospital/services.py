@@ -11,6 +11,7 @@ QUEM PAGA    o Município. O paciente devolve a parte que o Prefeito fixou (0% a
 """
 from __future__ import annotations
 
+from dataclasses import replace
 from decimal import ROUND_CEILING, Decimal
 from typing import Any, Dict, List, Optional
 
@@ -20,7 +21,7 @@ from budget.constants import Area, Level
 from budget.govs import account_of
 from catalog import services as catalog
 from core import clock as game_clock
-from core import ticks
+from core import experimental, ticks
 from core.breakdown import Calc, Explained
 from core.timeline import SECONDS_PER_TEN_MINUTES, TickKind
 from geography.models import City
@@ -133,18 +134,39 @@ def _from_market(stay: HospitalStay, need: Decimal) -> Any:
     return why
 
 
+# O mandato (3.3) manda comprar no Varejo. Com TODAS as lojas fechadas, isso deixou países inteiros internados para sempre ao lado de fábricas cheias de pão (ensaios de 2026-12-28): esta chave
+# mede a alternativa. No jogo normal ela está desligada; ligar é decisão do GD (R-11).
+WHOLESALE_PARAM = "hospital.emergency_wholesale"
+experimental.declare(WHOLESALE_PARAM, bool, "sem nenhuma loja vendendo comida, a compra de emergência do hospital aceita ofertas da Indústria", "mandato de 2026-12-27, 3.3; DECISOES_PENDENTES R-11")
+
+
 def _best_food(budget: Optional[int], need: Decimal):
     """A oferta com o menor custo para cobrir a necessidade, entre as que o orçamento alcança (None = qualquer uma): (custo, oferta, unidades)."""
-    best = None
-    for row in search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 50):
-        gain = catalog.food_of(row["product"]).nutrition_amount
-        if not gain:
-            continue
-        units = int((need / gain).to_integral_value(rounding=ROUND_CEILING))
-        cost = units * row["unit_price_cents"]
-        if units <= row["remaining"] and (budget is None or cost <= budget) and (best is None or (cost, row["offer"]) < (best[0], best[1]["offer"])):
-            best = (cost, row, units)
-    return best
+    for audience in ("player", *(("company",) if experimental.value(WHOLESALE_PARAM) else ())):
+        best = None
+        on_sale = search.Query(purpose="food", audience=audience, sells_now=audience == "player")
+        for cheapest in search.cheapest_per_product(on_sale, 50):
+            gain = catalog.food_of(cheapest["product"]).nutrition_amount
+            if not gain:
+                continue
+            units = int((need / gain).to_integral_value(rounding=ROUND_CEILING))
+            row = _enough(cheapest, units, on_sale)
+            if row is None:
+                continue
+            cost = units * row["unit_price_cents"]
+            if (budget is None or cost <= budget) and (best is None or (cost, row["offer"]) < (best[0], best[1]["offer"])):
+                best = (cost, row, units)
+        if best is not None:
+            return best
+    return None
+
+
+def _enough(cheapest: Dict[str, Any], units: int, on_sale: "search.Query") -> Optional[Dict[str, Any]]:
+    """A mais barata do produto que vende a refeição INTEIRA. O anúncio mais barato pode ter sobrado com uma unidade, e isso não quer dizer que falte comida nos outros."""
+    if min(cheapest["remaining"], cheapest["sells_now"]) >= units:
+        return cheapest
+    rows = search.search(replace(on_sale, purpose=None, product=cheapest["product"], min_quantity=units))["offers"]
+    return next((r for r in rows if r["sells_now"] >= units), None)
 
 
 def _fail(stay: HospitalStay, code: str, **detail) -> ActionResult:

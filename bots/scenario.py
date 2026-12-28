@@ -117,7 +117,7 @@ def seats() -> List[tuple]:
     out += [(Office.GOVERNOR, s.pk, 0, s.capital_id) for s in states]
     out += [(Office.MAYOR, c.pk, 0, c.pk) for c in City.objects.order_by("pk")]
     cities = list(City.objects.order_by("pk").values_list("pk", flat=True))
-    out += [(Office.DEPUTY, 0, i, cities[i % len(cities)]) for i in range(rules.deputies_seats())]
+    out += [(Office.DEPUTY, 0, i + 1, cities[i % len(cities)]) for i in range(rules.deputies_seats())]              # cadeiras de 1 a N, como nas eleições
     return out
 
 

@@ -14,11 +14,13 @@ from . import economy
 
 DEFAULTS: Dict[str, Any] = {
     "player_reais": 5_000, "union_reais": 5_000_000, "state_reais": 500_000, "municipality_reais": 200_000, "company_capital_days": 14,
+    "owner_salary_cents": 5_000,               # por dia: com zero, o Dono sem outra renda passava fome ao lado da própria empresa cheia de dinheiro
     "works_per_day": 15,                       # quantas vezes por dia se supõe que um empregado Trabalha (só dimensiona a economia inicial)
     "stock_days": 2, "salary_cents": 500, "wheat_cents": 500, "flour_cents": 900, "bread_cents": 1_300, "retail_cents": 1_600,
     "min_companies": 2,                        # por etapa da cadeia: com uma só, a decisão de UM Dono (trocar de produto, falir) deixa todos sem comida
     "food_economy": True, "forces": False, "states": 2, "cities_per_state": 2, "world_seed": 7, "credit_mandates": 1,
     "auction_min_bid_cents": 50_000,
+    "builder_companies": 0, "builder_workers": 4, "material_companies": 0, "material_workers": 2, "raw_material_cents": 500, "cement_cents": 1_500,       # cadeia dos materiais de obra simples (madeira e cimento): empresas por etapa; 0 = nenhuma no dia zero
     "established_percent": 60, "max_account_days": 360,                # cidadãos de antes do dia zero (P-16); 0 = todos começam do nada
 }
 WORKERS_PER_COMPANY = 9                        # Dono + 9 = 10 pessoas: a capacidade administrativa plena de 1 estrela (25 §25.1)
@@ -46,6 +48,13 @@ def stages(population: int, p: Dict[str, Any]):
     return out
 
 
+def material_stages(p: Dict[str, Any]):
+    """Pedra, areia, madeira e cimento de 1★: o bastante para uma obra simples avançar. Sem isso, nenhuma obra anda até alguém montar a cadeia inteira."""
+    raw = [("matrix", key, p["raw_material_cents"], {key: 100}) for key in ("stone", "sand", "wood")]
+    return [{"type": kind, "product": key, "companies": p["material_companies"], "workers": p["material_workers"], "salary_cents": p["salary_cents"], "price_cents": price, "stock": stock}
+            for kind, key, price, stock in (*raw, ("industrial", "cement", p["cement_cents"], {"cement": 50, "stone": 50, "sand": 50}))]
+
+
 def config(population: int, **changes: Any) -> Dict[str, Any]:
     unknown = set(changes) - set(DEFAULTS)
     if unknown:
@@ -60,11 +69,14 @@ def config(population: int, **changes: Any) -> Dict[str, Any]:
     if p["established_percent"]:
         out["citizens"] = {"established_percent": p["established_percent"], "max_account_days": p["max_account_days"]}
     if p["food_economy"]:
-        rows = stages(population, p)
-        out["food_economy"] = {"owner_salary_cents": 0, "stages": rows}
+        rows = stages(population, p) + (material_stages(p) if p["material_companies"] else [])
+        if p["builder_companies"]:                                              # Construtoras: é por elas que o dinheiro das obras públicas chega a salários e materiais
+            rows.append({"type": "construction", "product": "Construtora", "companies": p["builder_companies"], "workers": p["builder_workers"], "salary_cents": p["salary_cents"], "price_cents": 1,
+                         "stock": {"cement": 50, "wood": 50}})
+        out["food_economy"] = {"owner_salary_cents": p["owner_salary_cents"], "stages": rows}
         # Capital: folha de `company_capital_days` dias no teto diário de piso salarial, mais o mesmo prazo de insumos.
         biggest = max(r["workers"] for r in rows)
-        for kind in ("matrix", "industrial", "retail"):
+        for kind in ("matrix", "industrial", "retail", *(["construction"] if p["builder_companies"] else [])):
             grants[f"{kind}_company"] = p["company_capital_days"] * biggest * company_params.MIN_WAGE_PER_DAY_CENTS
     if p["forces"]:
         grants["militia_bank"] = 1_000_000

@@ -9,6 +9,7 @@ from django.urls import reverse
 from inventory import basket, services as inventory
 from inventory.constants import Operation
 from ledger import services as ledger
+from ledger.tests.base import fund_account, install_test_role
 from players import registry
 from players.models import Player
 from players.tests.base import PlayerTestCase
@@ -49,6 +50,34 @@ class GameTests(PlayerTestCase):
             res = self.http.get(reverse("web:section", args=[s.slug]))
             self.assertEqual(res.status_code, 200, s.slug)
             self.assertContains(res, s.title)
+
+    def test_only_what_the_player_can_do_is_offered_and_the_reason_appears_once(self):
+        """Quem não governa não vê formulário de governo (nem o de outro governo), e sabe por quê."""
+        from politics.models import Mandate
+        page = self.http.get(reverse("web:section", args=["governo"]))
+        self.assertNotIn("issue_bond", [c["id"] for c in page.context["cards"]])
+        self.assertEqual([names for why, names in page.context["blocked"] if "ocupa o cargo" in why][0].count("Emitir título da dívida pública"), 1)
+        mayor = Mandate.objects.filter(office="mayor", ended_at__isnull=True).first()
+        self.http.force_login(Player.objects.get(pk=mayor.holder_id).user)
+        cards = {c["id"]: c for c in self.http.get(reverse("web:section", args=["governo"])).context["cards"]}
+        self.assertEqual([[json.loads(v) for v, _ in f["options"]] for f in cards["issue_bond"]["fields"] if f["name"] == "government"], [[{"level": "municipality", "id": mayor.territory}]])
+        self.assertNotIn("set_army_vacancies", [c["id"] for c in self.http.get(reverse("web:section", args=["militar"])).context["cards"]])
+
+    def test_a_single_choice_only_lists_what_the_registry_would_accept(self):
+        """Quartel sem vaga não é oferecido; quem já está numa milícia não vê o formulário de fundar outra."""
+        from military.models import Barracks
+        Barracks.objects.update(vacancies=0)
+
+        def cards():
+            return {c["id"]: c for c in self.http.get(reverse("web:section", args=["militar"])).context["cards"]}
+        self.assertNotIn("enlist", cards())
+        Barracks.objects.update(vacancies=2)
+        self.assertEqual(len(cards()["enlist"]["fields"][0]["options"]), Barracks.objects.count())
+        install_test_role(self)
+        fund_account(ledger.player_account(self.ana.pk), 1_000_000)
+        self.assertIn("found_militia", cards())
+        self.assertContains(self.act("militar", "found_militia", name="Milícia da Ana"), "feito.")
+        self.assertNotIn("found_militia", cards())
 
     def test_the_game_needs_a_session(self):
         res = Client().get(reverse("web:section", args=["inicio"]))

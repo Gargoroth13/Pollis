@@ -130,6 +130,18 @@ class LimitTests(BondBase):
         self.assertTrue(self.issue(5_000, "0.05", 30).ok)
         self.assertEqual(int(debt.room(Level.MUNICIPALITY, self.city_a.pk).value), 6_000 - 5_250)       # o que está à venda já ocupa o limite
 
+    def test_a_bot_in_office_finds_issues_that_the_rules_accept(self):
+        """O enumerador só roda quando há limite, o que nenhum ensaio curto alcança: antes ele misturava float com Decimal e quebrava a decisão do Bot."""
+        from types import SimpleNamespace
+        from bots import targets
+        with mock.patch.object(debt, "room", lambda level, ident: SimpleNamespace(value=Decimal(1_000_000))), mock.patch.object(debt, "limit_refusal", lambda *a: None):
+            found = targets._issue_bond(SimpleNamespace(mandate=SimpleNamespace(office="mayor", territory=self.city_a.pk)))
+            self.assertEqual(len(found), 3)
+            res = registry.execute_action(self.mayor.pk, "issue_bond", found[0])
+        self.assertTrue(res.ok, res)
+        for t in found:
+            self.assertLessEqual(t["principal_cents"] * (1 + Decimal(t["interest_rate"])), 1_000_000)
+
     def test_mandatory_spending_shrinks_the_capacity(self):
         self.earn(self.treasury, 90_000)
         self.spend(self.treasury, 81_000, nature=Nature.PENALTY)

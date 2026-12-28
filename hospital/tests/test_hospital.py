@@ -6,6 +6,7 @@ from budget import authority
 from budget.constants import Level
 from budget.govs import account_of
 from catalog.models import Product
+from catalog.services import food_of
 from companies import services as companies
 from companies.tests.test_retail import RetailBase
 from hospital import params, policy, services
@@ -195,6 +196,17 @@ class MayorTests(HospitalBase):
         self.assertEqual(self.decide(reserve_days=6).code, "RESERVE_ABOVE_STORAGE")                              # 100 por dia: 6 dias não cabem em 500... e a reserva não pode prometer
         HospitalStay.objects.all().delete()
 
+    def test_who_was_not_served_counts_as_demand(self):
+        """Com tudo vazio e ninguém servido, a reserva desejada era zero e o Prefeito via "nada a repor"."""
+        self.assertEqual(policy.indicators(self.city.pk)["missing_units"], 0)
+        self.starve()
+        with mock.patch.object(services, "_best_food", return_value=None):                 # nenhuma loja vende comida
+            services.feeding_round(self.clk.now())
+        HospitalStay.objects.update(feeding="unserved")
+        seen = policy.indicators(self.city.pk)
+        self.assertEqual((seen["flow"]["served"], seen["flow"]["missed"], seen["risk"]), (0, HospitalStay.objects.count(), "critical"))
+        self.assertGreater(seen["missing_units"], 0)
+
     def test_the_mayor_buys_real_food_for_the_stock(self):
         self.rich_city()
         buy = lambda q, who=self.other: registry.execute_action(who.pk, "buy_hospital_food", {"city": self.city.pk, "offer": self.offer, "quantity": q})             # noqa: E731
@@ -214,6 +226,36 @@ class MayorTests(HospitalBase):
         from procurement.audit import audit_procurement
         self.assertTrue(audit_procurement().ok, audit_procurement().findings)
         self.assertAuditsClean()
+
+
+class LeftoverTests(HospitalBase):
+    def test_a_nearly_sold_out_offer_does_not_hide_the_others(self):
+        """Ensaio de 2026-12-28: o anúncio mais barato tinha 1 pão, a refeição pedia 2, e o país inteiro ficou sem comer com 486 pães anunciados."""
+        rows = [{"offer": 1, "product": "bread", "unit_price_cents": 1_000, "remaining": 1, "sells_now": 1}, {"offer": 2, "product": "bread", "unit_price_cents": 1_100, "remaining": 50, "sells_now": 1},
+                {"offer": 3, "product": "bread", "unit_price_cents": 1_200, "remaining": 50, "sells_now": 9}]
+        with mock.patch.object(services.search, "cheapest_per_product", return_value=rows[:1]), mock.patch.object(services.search, "search", return_value={"offers": rows[1:]}):
+            need = food_of("bread").nutrition_amount * 2
+            cost, offer, units = services._best_food(None, need)
+            self.assertEqual((cost, offer["offer"], units), (2_400, 3, 2))
+            self.assertIsNone(services._best_food(2_399, need))
+            self.assertEqual(services._best_food(None, need / 2)[1]["offer"], 1)
+
+
+class WholesaleTests(HospitalBase):
+    def test_the_factory_only_feeds_the_hospital_inside_an_experiment(self):
+        """Sem loja, a emergência falha no jogo normal (3.3: Varejo). A chave experimental mede a alternativa."""
+        from core import experimental
+        seen = []
+
+        def shelves(query, *a):
+            seen.append(query.audience)
+            return []
+        with mock.patch.object(services.search, "cheapest_per_product", side_effect=shelves):
+            self.assertIsNone(services._best_food(None, Decimal(10)))
+            self.assertEqual(seen, ["player"])
+            with experimental.experiment({services.WHOLESALE_PARAM: True}):
+                self.assertIsNone(services._best_food(None, Decimal(10)))
+        self.assertEqual(seen, ["player", "player", "company"])
 
 
 class NotHungryTests(HospitalBase):
