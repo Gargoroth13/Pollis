@@ -23,7 +23,7 @@ O que ainda depende do GD. O que já funciona com valor ou regra provisória **n
 | R-07 | Conversa na Requisição Especial da milícia | 19 §19.11 | A negociação funciona; as partes não conversam, porque o jogo não tem mensagens | decidir se o jogo terá mensagens entre jogadores |
 | R-08 | Aluguel comercial: empresa pode ser inquilina? | 10 §29; `10a` H3 | Só pessoas alugam moradia | permitir, um inquilino por prédio |
 
-| R-11 | Compra de emergência do hospital quando **nenhuma** loja vende comida | mandato 3.3 ("Mercado varejista"); ensaios de 2026-12-28 | Sem loja aberta, ninguém é alimentado, ninguém tem alta de verdade e o país não sai mais do hospital, com pão nas fábricas e dinheiro nos cofres | aceitar oferta da Indústria só nesse caso; já existe como chave de ensaio (`hospital.emergency_wholesale`), desligada no jogo |
+| R-11 | Compra de emergência do hospital quando **nenhuma** loja vende comida | mandato 3.3 ("Mercado varejista"); ensaios de 2026-12-28 | Sem loja aberta, só um contrato do Município com uma fábrica alimenta os internados. Num país inteiro internado, isso levou de 1 a 2 dias; aceitando a Indústria, foi no mesmo dia | aceitar oferta da Indústria só nesse caso. Já existe como chave de ensaio (`hospital.emergency_wholesale`), desligada no jogo |
 
 ## C. Sem urgência
 

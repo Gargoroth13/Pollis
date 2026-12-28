@@ -6,6 +6,7 @@ from budget import authority
 from budget.constants import Level
 from budget.govs import account_of
 from catalog.models import Product
+from catalog.services import food_of
 from companies import services as companies
 from companies.tests.test_retail import RetailBase
 from hospital import params, policy, services
@@ -225,6 +226,19 @@ class MayorTests(HospitalBase):
         from procurement.audit import audit_procurement
         self.assertTrue(audit_procurement().ok, audit_procurement().findings)
         self.assertAuditsClean()
+
+
+class LeftoverTests(HospitalBase):
+    def test_a_nearly_sold_out_offer_does_not_hide_the_others(self):
+        """Ensaio de 2026-12-28: o anúncio mais barato tinha 1 pão, a refeição pedia 2, e o país inteiro ficou sem comer com 486 pães anunciados."""
+        rows = [{"offer": 1, "product": "bread", "unit_price_cents": 1_000, "remaining": 1, "sells_now": 1}, {"offer": 2, "product": "bread", "unit_price_cents": 1_100, "remaining": 50, "sells_now": 1},
+                {"offer": 3, "product": "bread", "unit_price_cents": 1_200, "remaining": 50, "sells_now": 9}]
+        with mock.patch.object(services.search, "cheapest_per_product", return_value=rows[:1]), mock.patch.object(services.search, "search", return_value={"offers": rows[1:]}):
+            need = food_of("bread").nutrition_amount * 2
+            cost, offer, units = services._best_food(None, need)
+            self.assertEqual((cost, offer["offer"], units), (2_400, 3, 2))
+            self.assertIsNone(services._best_food(2_399, need))
+            self.assertEqual(services._best_food(None, need / 2)[1]["offer"], 1)
 
 
 class WholesaleTests(HospitalBase):

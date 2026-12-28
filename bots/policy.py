@@ -87,12 +87,12 @@ class HybridPolicy:
         left: List[str] = []                       # ainda não consultadas: só se nada mais servir (senão o Bot ficaria parado com uma ação útil logo adiante)
         for position, action in enumerate(chain(order, left)):
             target = None
-            if position and action in CAUTION:
-                continue                           # só se desfaz algo por escolha (primeira da lista), nunca por falta de outra ação
+            asked = tuning.instinct(observation, action) > 0
+            if position and action in CAUTION and not asked:
+                continue                           # só se desfaz algo por escolha (primeira da lista) ou porque a situação pede, nunca por falta de outra ação
             if mask[action]["target_required"]:
                 # Ação nunca feita não tem nota ruim: num aperto, as quatro consultas iam sempre para as que nem têm alvo (candidatar-se sem eleição, distribuir lucro que não existe) e o Bot
                 # com fome ia estudar sem chegar a "comprar comida". O que a situação pede (heurísticas de `tuning`) é sempre consultado.
-                asked = tuning.instinct(observation, action) > 0
                 if position < len(order) and not asked and (len(consulted) >= self.TARGET_TRIES or now - empty.get(action, -self.EMPTY_SECONDS) < self.EMPTY_SECONDS):
                     left.append(action)
                     continue
