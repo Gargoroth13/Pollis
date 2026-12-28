@@ -4,7 +4,7 @@
 >
 > **What this is not:** it is **subordinate to `CLAUDE.md` and to the `design/` documents**. It is **not a source of gameplay rules**, not a task queue (`TASK.md` / `TASK_QUEUE.md`), and not a decision log (`CHANGELOG_DEV.md`). Whenever this guide mentions a mechanic, it only *points* to where the rule lives; the rule itself is whatever `CLAUDE.md`, the design document or an explicit GD decision says. If this guide ever disagrees with any of them, **they win and this guide must be corrected**.
 >
-> **Last reconciled:** 2026-12-27 (third extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
+> **Last reconciled:** 2026-12-28 (third extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
 
 ## 1. Order of authority and how to use this guide
 
@@ -80,6 +80,8 @@ Every system planned for the first Bot Test is implemented: economy (companies, 
 **Still absent, on purpose:** property tax, rent control, public campaigns, player messages, commercial rent (R-04 to R-08 in `DECISOES_PENDENTES.md`).
 
 **Experimental keys** (`core/experimental.py`) are only for rehearsals: `schools.phase_days`, `schools.learning_model`.
+
+**Latest evidence (2026-12-28):** 40 bots survive 90 days and 100 bots 70, but food prices climb without limit (PV-03) and money pools in governments: `docs/simulacoes/2026-12-28-ensaios-finais.md`. Compare options with `bot_rehearsal --disk --laws/--numbers`; run long ones in SQLite on disk (twice as fast as local PostgreSQL).
 
 **Reading a rehearsal.** `bots/assessment.py` decides days, crisis type, sustainability, public costs and run integrity. "No technical error" is never "sustainable". Reports from before 2026-12-27 counted the collapse day one too high.
 

@@ -8,9 +8,9 @@ O que ainda depende do GD. O que já funciona com valor ou regra provisória **n
 
 | Id | Decisão | Situação hoje | Recomendação do Dev |
 |---|---|---|---|
-| R-01 | Aprovar, modificar ou rejeitar PV-01 a PV-41 | Todas em vigor, provisórias | começar pelas que mais pesam: PV-01 (venda automática), PV-06 (limite da dívida), PV-18 (orçamento das escolas), PV-25 (modelo de aprendizado), PV-30 (perda de mandato), PV-33 (materiais), PV-34 e PV-35 (combate) |
-| D-05 | Valores do cenário oficial: dinheiro por jogador, empresas, estoques, governos, tamanho do mundo | R$ 5.000 por jogador nos ensaios; o resto sai de `bots/experiments.py` | ver o relatório de simulações mais novo em `docs/simulacoes/` |
-| R-02 | Máquina do Bot Test | 1.000 Bots acompanham o relógio com cerca de 20% de folga em 2 núcleos, num mundo novo | 4 núcleos; repetir `bot_benchmark` nela |
+| R-01 | Aprovar, modificar ou rejeitar PV-01 a PV-41 | Todas em vigor, provisórias | começar pela PV-03, PV-05 e PV-41 (preço e subsídio): os ensaios mostraram que o preço da comida sobe sem parar. Depois PV-06 (dívida), PV-18 (escolas), PV-30 (perda de mandato), PV-33 (materiais), PV-34 e PV-35 (combate) |
+| D-05 | Valores do cenário oficial: dinheiro por jogador, empresas, estoques, governos, tamanho do mundo | R$ 5.000 por jogador nos ensaios; o resto sai de `bots/experiments.py` | manter R$ 5.000; incluir uma Construtora e a cadeia de materiais; duas empresas por etapa da comida, no mínimo; Dono com salário. Medições em `docs/simulacoes/2026-12-28-ensaios-finais.md` |
+| R-02 | Máquina do Bot Test | 1.000 Bots ficam no limite em 2 núcleos: de 81 a 108 decisões por segundo conforme o dia, para cerca de 90 necessárias | 4 núcleos; repetir `bot_benchmark` nela |
 | R-03 | Autorizar o início do Bot Test | Não autorizado | depois de R-01 e D-05 |
 
 ## B. Regras que faltam, com parte do sistema parada

@@ -29,6 +29,7 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Escolha do Dev:** um passo por dia; mediana ponderada das vendas de 7 dias; confiança pelo volume (50 unidades = plena; menos de 5 = nenhuma), por 3 compradores e por 2 vendedores (um só vale metade); pressão de oferta e procura de até 5% por dia; variação máxima de 5% por dia; faixa de 25% a 400% do preço-base; sem mercado, volta 2% por dia ao preço-base. Partes do mesmo Dono e negócios circulares têm influência **zero**; um par comprador-vendedor pesa no máximo 25%.
 - **Onde muda:** `market/params.py`; fórmula e motivos em `market/pricing.py`. **Afeta:** Mercado, contratos, compras públicas, Bots, páginas.
 - **Consequência:** ninguém muda a referência em mais de 5% num dia, nem sozinho.
+- **Medido (2026-12-28):** o mercado inteiro muda. Em 90 dias com 40 Bots, o pão foi de R$ 16 a mais de R$ 100: a referência segue as vendas, as vendas ficam acima dela por causa da margem, e o ciclo só para em 4 vezes o preço-base (7,2 com a margem de +80%). Recomendo rever junto com a PV-05 e a PV-41. **Alternativas:** teto de 2 a 2,5 vezes o preço-base **com** subsídio de alimentos ligado (só o teto de 1,5, sem subsídio, fechou as lojas no 29º dia); ou margem de alimentos de +20%, que segurou o preço em R$ 27 no dia 30. Nenhuma das combinações foi testada com mais de uma semente.
 
 ### PV-04 · Quando o limite de preço vale — PROVISÓRIA
 - **Origem:** mandato 2.4 (contratos legítimos preservados; regimes especiais explícitos).
@@ -94,6 +95,7 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 ### PV-16 · Estoque, capacidade e reserva — PROVISÓRIA
 - **Origem:** mandato 3.3 e 3.4. **Escolha do Dev:** o estoque do hospital é o estoque público do Município, com o custo médio de cada unidade. Capacidade: 200 unidades, mais 1.000 por hospital público construído. Reserva desejada de 0 a 30 dias (3 enquanto o Prefeito não decide), recusada se não couber. A reserva é uma **meta visível**: ninguém compra sozinho pelo Prefeito. Refeição sai do estoque; faltando, compra de emergência no Varejo na hora.
 - **Consequência:** contrato que entrega além da capacidade falha por culpa do Município.
+- **Corrigido (2026-12-28):** a reserva desejada conta também quem ficou sem ser servido, e a compra de emergência procura a oferta mais barata que cobre a refeição inteira, não só a mais barata de todas.
 
 ### PV-17 · Benefício de QoL da saúde — PROVISÓRIA
 - **Origem:** mandato 3.1 e 3.2. **Escolha do Dev:** até +0,10 de QoL Base para quem mora na cidade (o melhor apartamento dá +0,40), vezes a parte do custo que o Município pagou de fato, vezes a parte dos internados que foi atendida, nos últimos 7 dias. Ninguém atendido = sem benefício. Dívida por adiantamento em aberto = zero.
@@ -213,3 +215,4 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Origem:** 11 §11.1 (0% a 75%, padrão 0%) e 09 §29; P-17 pede caminhos de volta para o dinheiro público. A D-14 mantinha a lei fora do catálogo **porque o sistema não existia**: agora existe. Enquanto a Câmara não aprovar um percentual, nada muda.
 - **Escolha do Dev:** uma lei por categoria (alimentos, materiais, equipamentos, duráveis). Vale só na compra de um jogador no Varejo: a União transfere a parte dela ao comprador, e a loja vende pelo preço cheio. Não vale para o Dono comprando da própria loja, nem acima do preço de referência, nem sem caixa livre, nem com a União inadimplente. Encomendas (ordens de compra) ficam de fora.
 - **Onde muda:** `market/subsidy.py`. **Alternativa:** estender a compras entre empresas.
+- **Medido (2026-12-28):** com 50% nos alimentos desde o começo, 40 Bots passaram 29 dias sem ninguém internado, com o pão a R$ 20 no 20º dia (R$ 25 a R$ 29 sem subsídio) e dinheiro mediano de R$ 3.794 (R$ 688 a R$ 2.739 sem subsídio). Uma semente só.

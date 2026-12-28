@@ -398,7 +398,7 @@ Usar `SITEMAP-REVIEW.md` para construir a navegação principal sem bloquear aju
 
 ## [~] P1.18 — Bot Test: infraestrutura  *(infraestrutura e cenário implementados)*
 
-> **Situação (2026-12-27, terceiro mandato):** capacidade medida em 2 núcleos: 108 decisões/s, cerca de 20% de folga para 1.000 Bots. **Falta:** cenário oficial (D-05).
+> **Situação (2026-12-27, terceiro mandato):** capacidade medida em 2 núcleos: 81 a 108 decisões/s, o limite para 1.000 Bots. **Falta:** cenário oficial (D-05).
 
 > **Situação (2026-12-24):** ferramenta de cenário e ensaio prontos. **Falta:** valores do cenário oficial (D-05) e medir a capacidade na máquina do teste (em 2 núcleos: 85 decisões/s, no limite para 1.000 Bots).
 
