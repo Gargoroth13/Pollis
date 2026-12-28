@@ -141,6 +141,23 @@ class OwnerTests(PlayerTestCase):
                          [tuning.get("business")] * 3 + [0.0])
         self.assertEqual((tuning.instinct({"employed": True}, "work"), tuning.instinct({"employed": False}, "work")), (tuning.get("job"), 0.0))
 
+    def test_a_company_without_cash_for_wages_trims_the_repeated_role(self):
+        second = self.new_player("outro")
+        with mock.patch.object(business, "_bleeding", return_value=True):
+            self.assertEqual(business.needs([self.mill.pk]).trim, set())                 # um operário só: sem ele a empresa para
+            extra = Position.objects.create(company=self.mill, kind="worker", status="filled", holder=second, salary=1, created_at=0, hired_at=0)
+            self.assertEqual(business.needs([self.mill.pk]).trim, {self.mill.pk})
+            found = targets._dismiss(targets.View(self.owner.pk, random.Random(1), self.clk.now()))
+        self.assertIn({"position": extra.pk}, found)
+        self.assertEqual(business.needs([self.mill.pk]).trim, set())                     # nunca pagou salário: não está sangrando
+
+    def test_a_full_warehouse_is_not_an_idle_company(self):
+        """Num ensaio de 40 Bots, a única padaria do país trocou pão por cimento com 497 pães no estoque e 40 pessoas internadas com fome."""
+        ProductionLine.objects.filter(company=self.mill).update(selected_at=self.clk.now() - 10 * 86_400)
+        self.assertTrue(business.idle(self.mill.pk, self.clk.now()))
+        self.put(self.mill, "flour", 400)
+        self.assertFalse(business.idle(self.mill.pk, self.clk.now()))
+
     def test_inputs_are_not_offered_for_sale(self):
         self.put(self.mill, "wheat", 100)
         self.put(self.mill, "flour", 30)

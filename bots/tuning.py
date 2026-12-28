@@ -30,7 +30,7 @@ FULL_ABOVE = 80.0                          # comer daqui para cima joga fora par
 PROVISION_BELOW = 90.0
 RESERVE_DAYS = 5
 ANSWERS = ("accept_contract", "decline_contract")
-OWNER_CUES = {"cancel_order": "orders_to_drop", "take_public_work": "works_to_take", "create_offer": "companies_to_sell", "open_position": "companies_to_hire", "approve_application": "companies_to_choose"}      # e buy_offer, junto com a fome
+OWNER_CUES = {"cancel_order": "orders_to_drop", "take_public_work": "works_to_take", "dismiss_employee": "companies_to_trim", "create_offer": "companies_to_sell", "open_position": "companies_to_hire", "approve_application": "companies_to_choose"}      # e buy_offer, junto com a fome
 
 
 def get(name: str) -> float:

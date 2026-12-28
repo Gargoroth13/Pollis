@@ -374,6 +374,10 @@ def _close_position(v):
 
 @_for("dismiss_employee")
 def _dismiss(v):
+    """Empresa sem caixa para os salários: alguém da função repetida. Fora isso, qualquer um."""
+    tight = business.needs([c.pk for c in v.owned]).trim
+    if tight:
+        return [{"position": p} for p in Position.objects.filter(company_id__in=tight, status=PositionStatus.FILLED.value, kind__in=set(business.ESSENTIAL.values())).values_list("pk", flat=True)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value)
             .exclude(kind=PositionKind.OWNER.value).values_list("pk", flat=True)]
 
@@ -586,8 +590,9 @@ def _public_purchases(v):
         for product in BUYS[_own_government(v)[0]]:
             if product in HOSPITAL_FOODS and (not short or product in buying):
                 continue                                                       # a reserva está coberta, ou já há um contrato a caminho
-            makers = ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True)
-            for maker in v.pick(makers, 2):
+            makers = set(ProductionLine.objects.filter(product__key=product, company__status=CompanyStatus.OPERATING.value).values_list("company_id", flat=True))
+            makers |= set(Offer.objects.filter(status="open", product__key=product, company__type=CompanyType.INDUSTRIAL.value).values_list("company_id", flat=True))              # quem tem para vender, mesmo sem produzir mais
+            for maker in v.pick(sorted(makers), 2):
                 limits = pricing.limits_of(catalog.get_product(product))
                 price = int(procurement.price_ceiling(product).value * v.rng.choice((80, 90, 100)) / 100)
                 price = price if limits is None else max(limits.lowest, min(limits.highest, price))

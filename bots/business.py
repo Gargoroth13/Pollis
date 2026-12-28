@@ -16,6 +16,7 @@ from companies import construction, finance, legal, production, stock
 from companies.services import company_account
 from companies.constants import ApplicationStatus, CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, StockItem, StockMovement
+from core import clock as game_clock
 from core.prepared import prepared
 from core.readscope import memo
 from ledger import services as ledger
@@ -49,7 +50,18 @@ class Needs(NamedTuple):
     supply: Set[int]                # equipe sem insumo, ou loja com Vendedor e prateleira vazia
     hire: Set[int]                  # sem ninguém que produza ou venda, e sem vaga aberta para isso
     choose: Set[int]                # o mesmo, mas já há candidato esperando resposta
+    trim: Set[int] = frozenset()    # mais de uma pessoa na mesma função e caixa para menos de `RUNWAY_DAYS` dias de salários
     build: Set[int] = frozenset()   # Construtora parada com obra pública aberta que ela pode assumir
+
+
+RUNWAY_DAYS = 3
+
+
+def _bleeding(company_id: int) -> bool:
+    """O caixa livre não paga nem `RUNWAY_DAYS` dias dos salários que a empresa vem pagando: cortar gente é melhor do que falir com todos."""
+    account, today = company_account(company_id).pk, competence_day_of(game_clock.now())
+    paid = Entry.objects.filter(from_account_id=account, nature__in=(Nature.WAGE.value, Nature.TAX_INCOME.value), competence_day__gte=today - RUNWAY_DAYS, competence_day__lt=today).aggregate(s=Sum("amount"))["s"] or 0
+    return paid > 0 and ledger.available_of(account) < paid
 
 
 def needs(owned: List[int]) -> Needs:
@@ -58,8 +70,10 @@ def needs(owned: List[int]) -> Needs:
     kinds = dict(Company.objects.filter(pk__in=owned).values_list("pk", "type"))
     staff: Dict[int, Set[str]] = defaultdict(set)
     vacancies: Dict[int, Set[str]] = defaultdict(set)
+    essential_staff: Dict[int, int] = defaultdict(int)
     for pk, kind, status in Position.objects.filter(company_id__in=owned, status__in=(PositionStatus.FILLED.value, PositionStatus.OPEN.value)).values_list("company_id", "kind", "status"):
         (staff if status == PositionStatus.FILLED.value else vacancies)[pk].add(kind)
+        essential_staff[pk] += status == PositionStatus.FILLED.value and kind == ESSENTIAL.get(kinds[pk])
     have: Dict[int, Dict[str, Tuple[int, int]]] = defaultdict(dict)
     for pk, key, product_id, quantity in StockItem.objects.filter(company_id__in=owned, quantity__gt=0).values_list("company_id", "product__key", "product_id", "quantity"):
         have[pk][key] = (product_id, quantity)
@@ -80,7 +94,8 @@ def needs(owned: List[int]) -> Needs:
         choose &= waiting
     builders = {pk for pk in owned if kinds[pk] == CompanyType.CONSTRUCTION.value and construction.active_job(pk) is None}
     build = builders if builders and PublicWork.objects.filter(status="open").exists() else set()
-    return Needs(idle, short, hire, choose, build)
+    trim = {pk for pk in owned if essential_staff[pk] > 1 and _bleeding(pk)}
+    return Needs(idle, short, hire, choose, trim, build)
 
 
 @memo
@@ -158,8 +173,10 @@ def break_even(company_id: int, product_key: str, now: int) -> Optional[int]:
 
 
 def idle(company_id: int, now: int) -> bool:
-    """A empresa escolheu um produto há mais de dois dias e não produziu nada nesse tempo."""
+    """A empresa escolheu um produto há mais de dois dias e não produziu nada nesse tempo. Armazém cheio não é empresa parada: falta vender, não trocar de produto."""
     line = production.line_of(company_id)
     if line is None or line.selected_at is None or now - line.selected_at < IDLE_SECONDS:
+        return False
+    if line.product_id and stock.quantity_of(company_id, line.product.key) >= TO_SELL:
         return False
     return not StockMovement.objects.filter(company_id=company_id, operation="production", at__gt=now - IDLE_SECONDS).exists()
