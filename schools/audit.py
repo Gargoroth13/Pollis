@@ -92,7 +92,7 @@ def _audit_quality(report: AuditReport, s: School) -> None:
         if row.base_quality != base.quantize(Decimal("0.000001")) or row.quality != explained.value.quantize(Decimal("0.000001")):
             report.add(4, "QUALITY_MISMATCH", school=s.pk, day=row.day, recorded=str(row.quality), expected=str(explained.value))
         worked = staff.bonus_of(s.pk, row.day) if row.day != competence_day_of(s.created_at) else 0
-        if row.teacher_bonus != worked:
+        if row.teacher_bonus != Decimal(worked).quantize(Decimal("0.000001")):                                   # o campo guarda seis casas
             report.add(4, "TEACHER_BONUS_MISMATCH", school=s.pk, day=row.day, recorded=str(row.teacher_bonus), expected=str(worked))
         if row.teacher_bonus < 0:
             report.add(4, "NEGATIVE_BONUS", school=s.pk, day=row.day)

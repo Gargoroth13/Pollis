@@ -13,6 +13,15 @@ class VariantTests(TestCase):
             self.assertEqual((rate(), params.AUTOMATIC_SALES_PER_STAR[1]), ("5", 0))
         self.assertEqual((rate(), params.AUTOMATIC_SALES_PER_STAR[1]), ("10", 5))
 
+    def test_a_single_number_is_restored_too(self):
+        from market import params as market
+        before = market.REFERENCE_CEILING
+        with variants.override({}, {"reference_ceiling": 1.5}):
+            self.assertEqual(str(market.REFERENCE_CEILING), "1.5")
+        self.assertEqual(market.REFERENCE_CEILING, before)
+        with self.assertRaises(ValueError), variants.override({}, {"reference_ceiling": 0}):
+            pass
+
     def test_what_the_law_would_refuse_is_refused(self):
         for bad in ({"sales_tax": {"percent": 51}}, {"sales_tax": {"cents": 5}}, {"nothing": {"percent": 5}}, {"sales_tax": {}}, {"sales_tax": 5}):
             with self.assertRaises(ValueError), variants.override(bad, {}):
