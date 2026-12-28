@@ -24,6 +24,7 @@ Mandato: `docs/mandatos/2026-12-27-terceiro-mandato.md`. **As escolhas do Dev s�
   - Fundar milícia e pagar curso consumiam toda a poupança do primeiro dia: agora só saem do que sobra depois da reserva de comida.
   - O Dono do cenário tinha salário zero e passava fome ao lado da própria empresa: o cenário experimental passou a R$ 50 por dia (`owner_salary_cents`).
   - **Hospital sem ninguém servido aparecia com "nada a repor"**: a reserva desejada só olhava o que tinha sido consumido. Agora quem ficou sem comer também conta como procura, e a página mostra os dois números. O Prefeito Bot passou a comprar no Varejo ou a propor contrato a quem produz.
+  - A Presidência provisória ficava aberta até 10 minutos depois da posse, quando o Presidente assumia por renúncia ou deposição. Agora acaba na posse.
   - Trabalhar na obra quebrava quando o material estava anunciado no Mercado. Agora é recusado (`CONSTRUCTION_NO_MATERIALS`): só o estoque livre conta, como já era na produção.
   - A auditoria acusava obra em ordem quando dois operários tinham o mesmo número de salário.
   - O governante Bot que tentava emitir título quebrava a própria decisão.

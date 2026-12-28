@@ -227,6 +227,23 @@ class MayorTests(HospitalBase):
         self.assertAuditsClean()
 
 
+class WholesaleTests(HospitalBase):
+    def test_the_factory_only_feeds_the_hospital_inside_an_experiment(self):
+        """Sem loja, a emergência falha no jogo normal (3.3: Varejo). A chave experimental mede a alternativa."""
+        from core import experimental
+        seen = []
+
+        def shelves(query, *a):
+            seen.append(query.audience)
+            return []
+        with mock.patch.object(services.search, "cheapest_per_product", side_effect=shelves):
+            self.assertIsNone(services._best_food(None, Decimal(10)))
+            self.assertEqual(seen, ["player"])
+            with experimental.experiment({services.WHOLESALE_PARAM: True}):
+                self.assertIsNone(services._best_food(None, Decimal(10)))
+        self.assertEqual(seen, ["player", "player", "company"])
+
+
 class NotHungryTests(HospitalBase):
     def test_someone_hospitalized_but_well_fed_is_not_fed(self):
         Player.objects.filter(pk=self.patient.pk).update(nutrition=90, health=0, hospitalized_until=self.clk.now() + 6 * 3600, processed_until=self.clk.now())

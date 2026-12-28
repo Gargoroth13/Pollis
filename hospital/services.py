@@ -20,7 +20,7 @@ from budget.constants import Area, Level
 from budget.govs import account_of
 from catalog import services as catalog
 from core import clock as game_clock
-from core import ticks
+from core import experimental, ticks
 from core.breakdown import Calc, Explained
 from core.timeline import SECONDS_PER_TEN_MINUTES, TickKind
 from geography.models import City
@@ -133,10 +133,19 @@ def _from_market(stay: HospitalStay, need: Decimal) -> Any:
     return why
 
 
+# O mandato (3.3) manda comprar no Varejo. Com TODAS as lojas fechadas, isso deixou países inteiros internados para sempre ao lado de fábricas cheias de pão (ensaios de 2026-12-28): esta chave
+# mede a alternativa. No jogo normal ela está desligada; ligar é decisão do GD (R-11).
+WHOLESALE_PARAM = "hospital.emergency_wholesale"
+experimental.declare(WHOLESALE_PARAM, bool, "sem nenhuma loja vendendo comida, a compra de emergência do hospital aceita ofertas da Indústria", "mandato de 2026-12-27, 3.3; DECISOES_PENDENTES R-11")
+
+
 def _best_food(budget: Optional[int], need: Decimal):
     """A oferta com o menor custo para cobrir a necessidade, entre as que o orçamento alcança (None = qualquer uma): (custo, oferta, unidades)."""
+    rows = search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 50)
+    if not rows and experimental.value(WHOLESALE_PARAM):
+        rows = search.cheapest_per_product(search.Query(purpose="food", audience="company"), 50)
     best = None
-    for row in search.cheapest_per_product(search.Query(purpose="food", audience="player", sells_now=True), 50):
+    for row in rows:
         gain = catalog.food_of(row["product"]).nutrition_amount
         if not gain:
             continue
