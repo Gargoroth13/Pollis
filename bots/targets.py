@@ -444,6 +444,8 @@ def _apply(v):
 
 @_for("withdraw_application")
 def _withdraw_application(v):
+    if purpose.on() and not Position.objects.filter(holder_id=v.player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).exists():
+        return []                                              # quem procura emprego não retira a própria candidatura
     return [{"application": a} for a in Application.objects.filter(applicant_id=v.player_id, status=ApplicationStatus.PENDING.value).values_list("pk", flat=True)]
 
 
