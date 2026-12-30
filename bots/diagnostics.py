@@ -9,6 +9,7 @@ Regras de medida, valem para tudo:
 from __future__ import annotations
 
 from collections import defaultdict
+from datetime import date, datetime, time
 from statistics import median
 from typing import Any, Dict, List, Optional
 
@@ -25,7 +26,7 @@ from insolvency.models import Bankruptcy
 from inventory.models import InventoryItem
 from ledger.constants import AccountKind as K, HoldStatus, Nature as N, ObligationStatus
 from ledger.models import Account, Entry, Hold, Obligation
-from ledger.money import competence_day_of
+from ledger.money import competence_day_of, local_dt
 from market import pricing
 from market.models import MarketTransaction, Offer, ReferencePrice
 from players.models import Player
@@ -42,6 +43,11 @@ WORKING_DAYS = 7                        # caixa além de tantos dias de contas c
 
 def _ratio(a, b, places: int = 4) -> Optional[float]:
     return round(float(a) / float(b), places) if b else None
+
+
+def _instant(day: int) -> int:
+    """O começo de um dia de competência (24): o inverso de `competence_day_of`."""
+    return int(datetime.combine(date.fromordinal(day), time(), local_dt(0).tzinfo).timestamp())
 
 
 def _entries(**filters):
@@ -336,7 +342,7 @@ def chain(product: str, since: int, until: int) -> List[Dict[str, Any]]:
         row["margin"] = None if price is None or row["material"] is None else round(price - row["material"] - row["tax"] - row["wages"] - row["owner_salary"], 2)
         row["minimum_price"] = None if row["margin"] is None else round(price - row["margin"], 2)
         row["margin_share"] = _ratio(row["margin"], price) if price and row["margin"] is not None else None
-        moves = StockMovement.objects.filter(product__key=s["product"], operation="production", company__type__in=s["types"], at__gte=since * DAY, at__lt=until * DAY)
+        moves = StockMovement.objects.filter(product__key=s["product"], operation="production", company__type__in=s["types"], at__gte=_instant(since), at__lt=_instant(until))
         row["units_made"] = int(moves.aggregate(v=Sum("delta"))["v"] or 0)
         row["units_per_work"] = _ratio(row["units_made"], moves.count(), 2)
         row["stock_now"] = int(StockItem.objects.filter(product__key=s["product"], company__type__in=s["types"], company__status=CompanyStatus.OPERATING.value).aggregate(v=Sum("quantity"))["v"] or 0)

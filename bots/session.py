@@ -74,4 +74,4 @@ def write(report: Dict[str, Any], out: Path, partial: Optional[Path] = None) -> 
 
 
 def headline(report: Dict[str, Any]) -> str:
-    return json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "interrupted", "hardship", "vacant_offices", "integrity", "outcome", "public_costs", "audits")}, ensure_ascii=False, indent=1)
+    return json.dumps({k: report[k] for k in ("bots", "decisions", "errors", "seconds", "decisions_per_second", "interrupted", "reconciliation", "hardship", "vacant_offices", "integrity", "outcome", "public_costs", "audits")}, ensure_ascii=False, indent=1)
