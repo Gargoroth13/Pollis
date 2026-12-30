@@ -32,6 +32,27 @@ LOWER_MARGIN_RANGE, UPPER_MARGIN_RANGE = (Decimal(10), Decimal(90)), (Decimal(10
 CEILING_MIN_SHARE = Decimal("0.25")              # o teto de preço de um produto (11 §11.1.1) não desce abaixo disto do preço-base
 
 
+# Regras por categoria (mandato do GD de 2026-12-30, seção 9). Vazio = a categoria segue os números gerais acima, que são os que valem hoje para todas. As margens mínima e máxima já são por categoria
+# (`PRICE_MARGINS`), e quem as muda é a lei. Nenhum valor aqui pode sair da faixa constitucional da referência.
+RULES = {"reference_floor": "REFERENCE_FLOOR", "reference_ceiling": "REFERENCE_CEILING", "max_daily_move": "MAX_DAILY_MOVE", "window_days": "WINDOW_DAYS", "pressure_strength": "PRESSURE_STRENGTH"}
+CATEGORY_RULES: Dict[str, Dict[str, object]] = {k: {} for k in ("food", "material", "equipment", "durable", "military")}
+
+
+def rule(category: str, name: str):
+    """O número que vale para uma categoria: o dela, ou o geral."""
+    own = CATEGORY_RULES.get(category, {}).get(name)
+    return globals()[RULES[name]] if own is None else own
+
+
+def rule_problem(category: str, name: str, value) -> str:
+    """Vazio se o valor serve. Regra única para o jogo e para os ensaios."""
+    if category not in CATEGORY_RULES or name not in RULES:
+        return f"categoria ou regra desconhecida: {category}.{name}"
+    ok = {"reference_floor": lambda v: Decimal("0.25") <= v <= 1, "reference_ceiling": lambda v: 1 <= v <= 4, "max_daily_move": lambda v: 0 < v <= Decimal("0.5"), "window_days": lambda v: 1 <= v <= 60 and v == int(v),
+          "pressure_strength": lambda v: 0 <= v <= 1}[name]
+    return "" if ok(Decimal(str(value))) else f"fora da faixa: {category}.{name} = {value}"
+
+
 def provisional_table() -> List[ProvisionalRow]:
     return [ProvisionalRow("market", "reference_min_sales", str(REFERENCE_MIN_SALES), "vendas mínimas para o preço de mercado valer como avaliação", "D-12, GD 2026-12-24 [PROV]"),
             ProvisionalRow("market", "reference_min_buyers", str(REFERENCE_MIN_BUYERS), "compradores distintos mínimos", "D-12, GD 2026-12-24 [PROV]"),
@@ -43,4 +64,5 @@ def provisional_table() -> List[ProvisionalRow]:
                 ("max_daily_move", MAX_DAILY_MOVE, "variação diária máxima da referência"), ("reversion_rate", REVERSION_RATE, "volta diária ao preço-base sem mercado"),
                 ("reference_corridor", f"{REFERENCE_FLOOR}..{REFERENCE_CEILING}", "faixa da referência, × preço-base"), ("ceiling_min_share", CEILING_MIN_SHARE, "menor teto de preço que uma lei pode fixar, × preço-base"),
                 ("margin_ranges", f"{LOWER_MARGIN_RANGE};{UPPER_MARGIN_RANGE}", "faixas constitucionais das margens"))),
+            *(ProvisionalRow("market", f"category_rule.{k}.{n}", str(v), "regra própria da categoria", "seção 9, GD 2026-12-30 [PROV]") for k, rules in CATEGORY_RULES.items() for n, v in sorted(rules.items())),
             *(ProvisionalRow("market", f"price_margins.{k}", f"-{a}%/+{b}%", "margem padrão da categoria; alterável por lei", "2.5, GD 2026-12-27 [PROV]") for k, (a, b) in PRICE_MARGINS.items())]

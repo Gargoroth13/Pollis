@@ -216,26 +216,27 @@ def weighted_median(rows: Sequence[Tuple[Any, Any, int, int]]) -> Optional[Decim
     return None
 
 
-def step(base: Decimal, previous: Decimal, market: Optional[Decimal], confidence: Decimal, pressure: Decimal) -> Explained:
-    """Função pura: a referência de hoje a partir da de ontem."""
+def step(base: Decimal, previous: Decimal, market: Optional[Decimal], confidence: Decimal, pressure: Decimal, category: str = "") -> Explained:
+    """Função pura: a referência de hoje a partir da de ontem, com as regras da categoria (sem categoria, as gerais)."""
+    move, strength = params.rule(category, "max_daily_move"), params.rule(category, "pressure_strength")
     calc = Calc("previous_reference", previous)
     if market is not None and confidence > 0:
         calc.add("move_to_market", (market - previous) * confidence)
     if pressure:
-        calc.mul("demand_pressure", 1 + params.PRESSURE_STRENGTH * pressure)
+        calc.mul("demand_pressure", 1 + strength * pressure)
     if (market is None or confidence == 0) and not pressure:
         calc.add("back_to_base", (base - previous) * params.REVERSION_RATE)
-    calc.floor("daily_drop_limit", previous * (1 - params.MAX_DAILY_MOVE)).cap("daily_rise_limit", previous * (1 + params.MAX_DAILY_MOVE))
-    return calc.floor("reference_floor", base * params.REFERENCE_FLOOR).cap("reference_ceiling", base * params.REFERENCE_CEILING).result()
+    calc.floor("daily_drop_limit", previous * (1 - move)).cap("daily_rise_limit", previous * (1 + move))
+    return calc.floor("reference_floor", base * params.rule(category, "reference_floor")).cap("reference_ceiling", base * params.rule(category, "reference_ceiling")).result()
 
 
-def signals(fair: Sequence[Tuple[Any, Any, int, int]], stock: int, orders: int, order_buyers: int) -> Dict[str, Decimal]:
+def signals(fair: Sequence[Tuple[Any, Any, int, int]], stock: int, orders: int, order_buyers: int, window: Optional[int] = None) -> Dict[str, Decimal]:
     """Confiança e pressão, de 0 a 1 e de −1 a 1."""
     units, buyers, sellers = sum(r[2] for r in fair), len({r[1] for r in fair}), len({r[0] for r in fair})
     confidence = D(0)
     if units >= params.MIN_UNITS:
         confidence = min(D(1), D(units) / params.FULL_UNITS) * min(D(1), D(buyers) / params.FULL_BUYERS) * (D(1) if sellers >= 2 else params.SINGLE_SELLER_WEIGHT)
-    demand = D(units) / params.WINDOW_DAYS * params.COVER_DAYS + D(orders) / 2
+    demand = D(units) / (window or params.WINDOW_DAYS) * params.COVER_DAYS + D(orders) / 2
     trusted = confidence if units >= params.MIN_UNITS else min(D(1), D(orders) / params.FULL_UNITS) if order_buyers >= params.FULL_BUYERS else D(0)
     pressure = (demand - stock) / (demand + stock) * trusted if trusted > 0 and demand + stock > 0 else D(0)
     return {"units": D(units), "buyers": D(buyers), "sellers": D(sellers), "confidence": confidence.quantize(Q4), "demand": demand.quantize(Q4), "pressure": pressure.quantize(Q4)}
@@ -248,9 +249,11 @@ def close_day(day: int, at: int) -> int:
     if not products:
         return 0
     sales: Dict[int, List[Sale]] = defaultdict(list)
-    for r in MarketTransaction.objects.filter(competence_day__gt=day - params.WINDOW_DAYS, competence_day__lte=day).exclude(channel=Channel.LIQUIDATION.value) \
-            .order_by("pk").values_list("product_id", "buyer_kind", "buyer_id", "seller_kind", "seller_id", "quantity", "unit_price_cents"):
-        sales[r[0]].append(r[1:])
+    window = {p.pk: int(params.rule(p.category, "window_days")) for p in products}
+    for r in MarketTransaction.objects.filter(competence_day__gt=day - max(window.values()), competence_day__lte=day).exclude(channel=Channel.LIQUIDATION.value) \
+            .order_by("pk").values_list("product_id", "buyer_kind", "buyer_id", "seller_kind", "seller_id", "quantity", "unit_price_cents", "competence_day"):
+        if r[0] in window and r[7] > day - window[r[0]]:
+            sales[r[0]].append(r[1:7])
     stock = dict(StockItem.objects.filter(company__status=CompanyStatus.OPERATING.value).order_by().values_list("product_id").annotate(s=Sum("quantity")))
     waiting: Dict[int, List[Tuple[str, int, int]]] = defaultdict(list)
     for pid, kind, ident, left in PurchaseOrder.objects.filter(status=OrderStatus.OPEN.value, created_at__lte=at - params.ORDER_MIN_AGE).order_by("pk").values_list("product_id", "buyer_kind", "buyer_id", "remaining"):
@@ -264,9 +267,9 @@ def close_day(day: int, at: int) -> int:
         fair, dropped = eligible(sales.get(p.pk, ()))
         orders = waiting.get(p.pk, ())
         who = controllers([(k, i) for k, i, _ in orders])
-        s = signals(fair, stock.get(p.pk, 0), sum(o[2] for o in orders), len(set(who.values())))
+        s = signals(fair, stock.get(p.pk, 0), sum(o[2] for o in orders), len(set(who.values())), window[p.pk])
         market = weighted_median(fair) if s["confidence"] > 0 else None
-        out = step(base, base if previous is None else previous, market, s["confidence"], s["pressure"])
+        out = step(base, base if previous is None else previous, market, s["confidence"], s["pressure"], p.category)
         rows.append(ReferencePrice(product_id=p.pk, day=day, price_cents=out.value.quantize(Q4), previous_cents=(base if previous is None else previous).quantize(Q4), base_cents=base.quantize(Q4),
                                    market_cents=market, units=int(s["units"]), buyers=int(s["buyers"]), sellers=int(s["sellers"]), confidence=s["confidence"], pressure=s["pressure"], stock=stock.get(p.pk, 0),
                                    ordered=sum(o[2] for o in orders), excluded_related=dropped["related"], excluded_circular=dropped["circular"], computed_at=at, explained=out.to_dict()))
@@ -292,14 +295,16 @@ def view(product: Product, days: int = 30, now: Optional[int] = None) -> Optiona
 def audit(report) -> None:
     """21: a cadeia diária bate (o anterior é o dia anterior gravado), o passo respeita o limite diário e a referência fica na faixa constitucional."""
     last: Dict[int, ReferencePrice] = {}
+    category = dict(Product.objects.values_list("pk", "category"))
     for r in ReferencePrice.objects.order_by("product_id", "day").iterator():
         prev = last.get(r.product_id)
         if r.previous_cents != (r.base_cents if prev is None else prev.price_cents):
             report.add(21, "REFERENCE_CHAIN_BROKEN", product=r.product_id, day=r.day)
         slack = Q4 * 2
-        if not r.previous_cents * (1 - params.MAX_DAILY_MOVE) - slack <= r.price_cents <= r.previous_cents * (1 + params.MAX_DAILY_MOVE) + slack:
+        move, low, high = (params.rule(category[r.product_id], n) for n in ("max_daily_move", "reference_floor", "reference_ceiling"))
+        if not r.previous_cents * (1 - move) - slack <= r.price_cents <= r.previous_cents * (1 + move) + slack:
             report.add(21, "REFERENCE_MOVED_TOO_MUCH", product=r.product_id, day=r.day)
-        if not r.base_cents * params.REFERENCE_FLOOR - slack <= r.price_cents <= r.base_cents * params.REFERENCE_CEILING + slack:
+        if not r.base_cents * low - slack <= r.price_cents <= r.base_cents * high + slack:
             report.add(21, "REFERENCE_OUTSIDE_CORRIDOR", product=r.product_id, day=r.day)
         last[r.product_id] = r
     report.stats["reference_prices"] = len(last)
