@@ -19,7 +19,7 @@ import random
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
 
-from django.db.models import Sum
+from django.db.models import Min, Sum
 
 from budget.constants import Level
 from budget.fiscal import account_of
@@ -36,7 +36,8 @@ from ledger.money import competence_day_of
 from legislation import campaigns, catalog as laws_catalog, laws
 from legislation.constants import ACTIVE as OPEN_PROPOSALS
 from legislation.models import Proposal, Suggestion, VoteRecord, VoteRound
-from market import search
+from market import subsidy
+from market.models import Offer
 from players.models import Player
 from properties import valuation
 
@@ -209,9 +210,13 @@ TRIP_DAYS = 3                            # um passeio de curiosidade a cada tant
 
 @memo
 def day_of_food() -> int:
-    """O que custa um dia da comida mais barata à venda, já com o subsídio; 0 quando não há comida à venda."""
-    rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
-    return int(min((r["net_unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows), default=0) * float(daily_nutrition_need().value))
+    """
+    O que custa um dia da comida mais barata à venda, já com o subsídio; 0 quando não há comida à venda. O mesmo número de `search.cheapest_per_product`, numa consulta só: cada Bot pergunta isto a cada
+    avaliação, e a pesquisa completa levava um quarto do tempo de decidir.
+    """
+    rows = Offer.objects.filter(status="open", company__status="operating", company__type="retail", product__food__nutrition_amount__gt=0).order_by().values_list("product__key").annotate(price=Min("unit_price_cents"))
+    costs = [subsidy.net_unit(catalog.get_product(key), price) / float(catalog.food_of(key).nutrition_amount) for key, price in rows]
+    return int(min(costs, default=0) * float(daily_nutrition_need().value))
 
 
 def food_days(money_cents: int) -> int:

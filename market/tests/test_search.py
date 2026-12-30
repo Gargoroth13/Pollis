@@ -35,7 +35,7 @@ class SearchTests(OfferBase):
         self.assertEqual(self.ids(purpose="food"), [bread])
         self.assertEqual(search.search(Query(audience="player"))["total"], 5_001)
         view = View(self.worker.pk, random.Random(1), self.clk.now())
-        with mock.patch.object(retail, "selling_now", return_value={self.shop: 10}), catalog.static_catalog(), steady_scope(), read_scope(), self.assertNumQueries(16):                    # custo fixo (5 são da reserva para comida): não cresce com o número de ofertas
+        with mock.patch.object(retail, "selling_now", return_value={self.shop: 10}), catalog.static_catalog(), steady_scope(), read_scope(), self.assertNumQueries(14):                    # custo fixo (3 são da reserva para comida): não cresce com o número de ofertas
             targets = ENUMERATORS["buy_offer"](view)
         self.assertIn(bread, {t["offer"] for t in targets})             # o Bot com fome acha o pão
 

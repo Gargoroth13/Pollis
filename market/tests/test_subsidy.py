@@ -149,3 +149,16 @@ class ReachTests(SubsidyTests):
         self.buy(self.poor, self.offer_id, 1)
         got = indicators.prices_of("bread", start, circulation.last_seq())
         self.assertEqual((got["announced_cents"], got["paid_cents"], got["paid_after_subsidy_cents"], got["units_sold"]), (2_000, 2_000, 1_000, 1))
+
+    def test_the_quick_food_cost_is_the_same_the_full_search_finds(self):
+        from bots import purpose
+        from catalog import services as catalog
+        from inventory.basket import daily_nutrition_need
+        from market import search
+        for percent in (None, 50):
+            if percent:
+                self.law(percent)
+            rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"))
+            slow = int(min(r["net_unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows) * float(daily_nutrition_need().value))
+            self.assertEqual(purpose.day_of_food(), slow)
+        self.assertGreater(slow, 0)
