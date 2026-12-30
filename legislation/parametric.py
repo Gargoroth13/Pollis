@@ -2,7 +2,8 @@
 Catálogo real de leis paramétricas do primeiro Bot Test (design/11). Aqui só se DECLARA cada lei: X, mínimo, máximo, padrão e coerência. Quem aplica o
 valor é o sistema dono, que o lê com `laws.in_force_value`; o padrão vem da tabela de parâmetros dele, para haver um número só.
 
-Só entram leis cujo sistema existe (11 §11.8, princípio 3). Ficam de fora, até o sistema existir (`PENDING`): subsídio setorial (P1.09d), IPTU (valor do imóvel não definido), controle de aluguel (não há reajuste de contrato) e campanhas (11 §11.6; P1.09d).
+Só entram leis cujo sistema existe (11 §11.8, princípio 3). O IPTU e as campanhas estão no catálogo, mas a cobrança de um e a pauta das outras só funcionam onde foram ligadas
+(`properties.tax`, `legislation.campaigns`; R-04 e R-06, GD 2026-12-30).
 
 Grupo acoplado `{W, T, multiplicadores}` (11 §11.1.0.1): uma proposta ativa por vez no grupo, porque a validade de uma depende das outras.
 """
@@ -20,9 +21,6 @@ WAGES = "wages"
 OFFICES = ("president", "governor", "mayor", "deputy")
 MULTIPLIER_LAW = {office: f"salary_multiplier_{office}" for office in OFFICES}
 TERM_LAW = {office: f"term_months_{office}" for office in OFFICES}
-PENDING = {
-    "sector_subsidy": "subsídios (P1.09d)", "property_tax": "valor do imóvel não definido (10a, G11)",
-    "rent_control": "não existe reajuste de contrato de aluguel (10 §10)", "campaigns": "projetos temporários (11 §11.6; P1.09d)"}
 
 
 def _check(key: str, ok: bool, **detail: Any) -> Dict[str, Any]:

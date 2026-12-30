@@ -51,7 +51,6 @@ class CatalogTests(SimpleTestCase):
         self.assertEqual(set(table), {("wage_ceiling", "cents"), ("private_tuition_cap", "cents")})
         self.assertIsNone(catalog.get("wage_ceiling").defaults()["cents"])                       # "sem teto": None, nunca 0
         self.assertEqual(catalog.floor_of("budget_floor_education", "percent"), 5)
-        self.assertFalse(set(parametric.PENDING) & {s.key for s in catalog.all_laws()})            # leis de sistemas que ainda não existem não entram
 
     def test_the_wage_group_is_coupled_and_its_values_must_agree(self):
         group = {"minimum_wage", "wage_ceiling"} | set(parametric.MULTIPLIER_LAW.values())
