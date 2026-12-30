@@ -120,3 +120,13 @@ class TripTests(CompanyTestCase):
         self.assertEqual(targets.ENUMERATORS["travel"](view(Personality.OPTIMIZER.value)), [])
         with tuning.override({"purpose": 0}):
             self.assertTrue(targets.ENUMERATORS["travel"](view(Personality.OPTIMIZER.value)))
+
+
+class SlowSpendingTests(SimpleTestCase):
+    def test_a_course_and_a_lot_are_bought_with_a_share_of_what_is_left(self):
+        self.assertTrue(purpose.afford_course(Goal.EDUCATION.value, 1_000, 500))
+        self.assertFalse(purpose.afford_course(Goal.WEALTH.value, 1_000, 500))
+        courses = ["law", "medicine", "economics"]
+        self.assertEqual({purpose.favourite_course(7, courses) for _ in range(5)}, {purpose.favourite_course(7, courses)})
+        self.assertGreater(len({purpose.favourite_course(p, courses) for p in range(30)}), 1)
+        self.assertEqual((purpose.land_budget(Goal.PROPERTIES.value, 1_000, 5), purpose.land_budget(Goal.WEALTH.value, 1_000, 0), purpose.land_budget(Goal.WEALTH.value, 1_000, 2)), (600, 250, 0))

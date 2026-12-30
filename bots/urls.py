@@ -8,6 +8,7 @@ urlpatterns = [
     path("run/<int:run_id>/", views.overview, name="overview"),
     path("run/<int:run_id>/archetypes/", views.archetypes, name="archetypes"),
     path("run/<int:run_id>/economia/", views.economy, name="economy"),
+    path("ensaios/", views.rehearsals, name="rehearsals"),
     path("integridade/", views.integrity, name="integrity"),
     path("run/<int:run_id>/bots/", views.bots, name="bots"),
     path("bot/<int:bot_id>/", views.bot, name="bot"),

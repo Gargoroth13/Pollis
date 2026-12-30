@@ -173,5 +173,25 @@ def transfers(level: Level, territory: int, below: Level, recipients: List[int])
     return out
 
 
+# --- gastar com o que demora a voltar -------------------------------------------------------------------------------------------------------------------------
+
+STUDIOUS = {Goal.EDUCATION.value: 50, Goal.CAREER.value: 40, Goal.PRESIDENCY.value: 25}         # % do que sobra que a pessoa aceita pôr num curso; quem tem outro objetivo, 10%
+LANDED = {Goal.PROPERTIES.value: 60, Goal.COMPANIES.value: 25, Goal.WEALTH.value: 25}             # o mesmo para um terreno
+
+
+def afford_course(goal: Optional[str], spare: int, price: int) -> bool:
+    return price * 100 <= spare * STUDIOUS.get(goal or "", 10)
+
+
+def favourite_course(player_id: int, courses: List[str]) -> Optional[str]:
+    """O curso que esta pessoa quer fazer, sempre o mesmo: ninguém se matricula em Direito porque a porta estava aberta."""
+    return min(courses, key=lambda c: derive_seed("course", player_id, c), default=None)
+
+
+def land_budget(goal: Optional[str], spare: int, owned: int) -> int:
+    """Até quanto vai o lance da pessoa por um terreno para si. Quem já tem dois e não vive de imóveis não procura outro."""
+    return 0 if owned >= 2 and goal != Goal.PROPERTIES.value else spare * LANDED.get(goal or "", 10) // 100
+
+
 def curious(personality: Optional[str], goal: Optional[str]) -> bool:
     return personality in CURIOUS or goal == Goal.DISCOVERY.value

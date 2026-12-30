@@ -194,6 +194,10 @@ def _auto(v):
 @_for("enroll_course")
 def _enroll_course(v):
     city = university.university_city(v.player_id)
+    if purpose.on():
+        k = purpose.favourite_course(v.player_id, sorted(set(university.COURSES) - set(university.diplomas_of(v.player_id))))
+        price = 0 if k is None else university.price_of(city, k) if city is not None else school_params.COURSE_PRICE_CENTS[k]
+        return [{"course": k}] if k is not None and purpose.afford_course(v.goal, v.spare, price) else []
     return [{"course": k} for k in university.COURSES if city is None or university.price_of(city, k) <= v.spare]              # estudar é investimento, mas não com o dinheiro da comida
 
 
@@ -719,12 +723,16 @@ def _landless(v) -> List[Company]:
 @_for("bid_auction")
 def _bid_auction(v):
     out = []
+    mine = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count()) if purpose.on() else 0
     for c in _landless(v)[:1]:
         for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now, lot__category="rural"), 2):
             price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
             out.append({"auction": a.pk, "bidder": {"kind": "company", "id": c.pk}, "amount": price})
     for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now), 4):
         price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
+        if purpose.on():
+            out += [{"auction": a.pk, "bidder": {"kind": "player", "id": v.player_id}, "amount": price}] if price <= mine else []             # a empresa dele só disputa terreno que ela usa (acima)
+            continue
         out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties() if p["kind"] != "player" or price <= v.spare]
     return out
 

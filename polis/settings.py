@@ -152,3 +152,6 @@ POLIS_REAL_SECONDS_PER_GAME_DAY = int(os.environ.get("POLIS_REAL_SECONDS_PER_GAM
 
 # Versão do jogo registrada em cada execução do Bot Test e em cada decisão (design/21 §21.49, §21.54).
 POLIS_GAME_VERSION = "0.1-dev"
+
+# Relatórios de ensaio (JSON) lidos pelo painel econômico da equipe (`bots.panel`). Vazio = painel sem dados.
+POLIS_REHEARSALS_DIR = os.environ.get("POLIS_REHEARSALS_DIR", "")

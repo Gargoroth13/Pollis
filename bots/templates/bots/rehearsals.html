@@ -1,0 +1,10 @@
+{% extends "bots/base.html" %}{% load bot_tree %}
+{% block title %}Ensaios{% endblock %}
+{% block content %}<h1>Ensaios: painel econômico</h1>
+{% if folder is None %}<p>Nenhuma pasta de relatórios configurada (<code>POLIS_REHEARSALS_DIR</code>).</p>{% else %}
+<form method="get"><details{% if not view %} open{% endif %}><summary>Escolher ensaios (até {{ most }})</summary>{% for n in available %}<label><input type="checkbox" name="n" value="{{ n }}"{% if n in chosen %} checked{% endif %}> {{ n }}</label>{% empty %}<p>Nenhum relatório na pasta.</p>{% endfor %}<button>Ver</button></details></form>{% endif %}
+{% if view %}<p><a href="?{{ query }}&amp;format=csv">Baixar CSV</a> · <a href="?{{ query }}&amp;format=json">Baixar JSON</a></p>
+<section>{{ view.summary|tree }}</section>
+<div class="legend">{% for n in view.names %}<span><span class="key k{{ forloop.counter0 }}"></span>{{ n }}</span>{% endfor %}</div>
+{% for g in view.groups %}{% if g.charts %}<h2>{{ g.name }}</h2><div class="grid2">{% for c in g.charts %}<figure><figcaption>{{ c.title }}</figcaption>{{ c.svg }}<p class="ends">No fim: {% for name, value in c.ends %}{% if view.names|length > 1 %}{{ name }} {% endif %}{{ value }}{% if not forloop.last %} · {% endif %}{% endfor %}</p></figure>{% endfor %}</div>{% endif %}{% endfor %}
+{% for name, tables in view.diagnosis.items %}<h2>Diagnóstico: {{ name }}</h2>{% for title, rows in tables.items %}<section><h3>{{ title }}</h3>{{ rows|tree }}</section>{% endfor %}{% endfor %}{% endif %}{% endblock %}

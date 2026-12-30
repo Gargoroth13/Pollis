@@ -5,13 +5,13 @@ do jogador: ninguém sem permissão sabe por aqui quem é Bot (21 §21.42).
 from __future__ import annotations
 
 from django.contrib.admin.views.decorators import staff_member_required
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from core.audits import audit_everything
 
-from . import admin_tools, dashboard, learning
+from . import admin_tools, dashboard, learning, panel
 from .models import Bot, BotDecisionLog, BotRun
 
 
@@ -107,3 +107,15 @@ def integrity(request):
     """Todas as auditorias, agora. Só leitura; pode demorar num mundo grande."""
     rows = audit_everything()
     return _page(request, "Integridade", {"Auditorias": [{"sistema": app, "situação": "íntegro" if r["ok"] else f"{r['total']} problema(s)", "segundos": r["seconds"], "achados": r["findings"] or "—"} for app, r in rows.items()]})
+
+
+@staff_member_required
+@require_GET
+def rehearsals(request):
+    """Painel econômico técnico: relatórios de ensaio, sozinhos ou lado a lado (`?n=a&n=b`); `format=csv` ou `json` exporta o que está na tela."""
+    chosen = {n: r for n in list(dict.fromkeys(request.GET.getlist("n")))[:panel.MOST] if (r := panel.load(n)) is not None}
+    if request.GET.get("format") == "csv" and chosen:
+        return HttpResponse(panel.to_csv(chosen), content_type="text/csv; charset=utf-8", headers={"Content-Disposition": 'attachment; filename="ensaios.csv"'})
+    if request.GET.get("format") == "json" and chosen:
+        return JsonResponse({n: {"days": panel.rows(r), "diagnosis": r["diagnosis"]} for n, r in chosen.items()}, json_dumps_params={"ensure_ascii": False, "default": str})
+    return render(request, "bots/rehearsals.html", {"available": panel.names(), "most": panel.MOST, "chosen": list(chosen), "query": request.GET.urlencode(), "view": panel.view(chosen) if chosen else None, "folder": panel.folder()})
