@@ -4,9 +4,10 @@ Trabalhar), até ter gente para vender oito vezes o que vendiam. O custo por uni
 
 Aqui estão as contas que qualquer Dono faz olhando a própria empresa e o que o Mercado mostra a todos. Não há número secreto, nem ação ou trava nova; quem decide continua sendo a política do Bot.
 
-  contratar   sem ninguém na função essencial; ou quando a gente que há já não dá conta e o que se faz se vende
+  contratar   sem ninguém na função essencial; ou quando o que está pronto acaba em menos de um dia e meio (ou falta no Mercado) e há insumo para mais gente
   salário     o menor que ainda atrai: parte do que se paga por aí e sobe 25% quando a vaga encalha; nunca acima do que um Trabalhar rende
-  dispensar   gente demais: a loja usa menos de 40% da capacidade que os vendedores produzem, ou o armazém de quem produz está cheio. Sai primeiro quem custa mais
+  dispensar   gente demais: a loja usa menos de 40% da capacidade que os vendedores produzem, ou o que está pronto dá para mais de dez dias. Só depois da primeira semana, uma pessoa a cada três
+              dias, e insumo guardado não conta: no ensaio de 100 Bots as padarias dispensaram seis de sete no primeiro dia, porque o armazém começava cheio de farinha, e faltou pão no quinto
   preço       uma mudança por dia: encalhou, baixa 8% (até o custo do material: salário já pago não volta); voou da prateleira, sobe 5%; no meio, fica. A partida é o custo de uma equipe em uso normal, mais 15%
 
 Desligado com `--agent '{"management": 0}'` (grupo de comparação).
@@ -23,6 +24,7 @@ from companies import legal, params as company_params, production, stock
 from companies.constants import CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, StockItem, StockMovement, SupportWork, WorkWage
 from companies.services import company_account
+from core import clock as game_clock
 from core.readscope import memo
 from ledger import services as ledger
 from ledger.money import competence_day_of
@@ -34,7 +36,8 @@ from . import tuning
 DAYS = 3                                     # dias completos que o Dono olha
 SLOW, FAST = 5.0, 1.5                        # dias de estoque: acima encalhou, abaixo voou
 BUSY, EMPTY = Decimal("0.8"), Decimal("0.4") # uso da capacidade de venda
-FULL_SHARE = 0.85                            # armazém "cheio"
+FULL_SHARE = 0.85                            # armazém "cheio" de mercadoria pronta
+SETTLE_DAYS = 7                              # a primeira semana não mede a procura: todos começam com comida na cesta
 STALE_SECONDS = 2 * 86_400                   # anúncio que não vende há dois dias
 VACANCY_SECONDS = 86_400                     # vaga sem candidato há um dia
 RAISE, WORKER_SHARE = Decimal("1.25"), Decimal("0.7")
@@ -55,7 +58,8 @@ class Books(NamedTuple):
     works: int
     capacity: int                            # vendas que os vendedores tornaram possíveis (Varejo)
     essential: int                           # pessoas na função essencial
-    room: float                              # quanto do armazém está ocupado, de 0 a 1
+    room: float                              # quanto do armazém a mercadoria PRONTA ocupa, de 0 a 1; insumo não conta
+    shelf: float = 3.0                       # para quantos dias de venda dá o que está pronto; 99 quando não vende
 
 
 ESSENTIAL = {CompanyType.RETAIL.value: PositionKind.SALESPERSON.value, CompanyType.MATRIX.value: PositionKind.WORKER.value, CompanyType.INDUSTRIAL.value: PositionKind.WORKER.value, CompanyType.CONSTRUCTION.value: PositionKind.WORKER.value}
@@ -70,10 +74,26 @@ def books(company: Company, now: int) -> Books:
     pay = WorkWage.objects.filter(company=company, at__gt=now - DAYS * 86_400).aggregate(s=Sum("due"), n=Count("pk"))
     capacity = SupportWork.objects.filter(company=company, kind=PositionKind.SALESPERSON.value, **period).aggregate(n=Sum("contribution"))["n"] or 0
     staff = Position.objects.filter(company=company, kind=ESSENTIAL.get(company.type, ""), status=PositionStatus.FILLED.value).count()
-    return Books(int(sold), int(made), int(pay["s"] or 0), int(pay["n"] or 0), int(capacity), staff, stock.used_of(company.pk) / max(1, int(stock.capacity_of(company.stars).value)))
+    from .business import inputs_of
+    ready = StockItem.objects.filter(company=company).exclude(product__key__in=inputs_of(company.pk)).aggregate(n=Sum("quantity"))["n"] or 0
+    return Books(int(sold), int(made), int(pay["s"] or 0), int(pay["n"] or 0), int(capacity), staff, ready / max(1, int(stock.capacity_of(company.stars).value)), ready * DAYS / sold if sold else 99.0 if ready else 0.0)
 
 
 # --- gente ---------------------------------------------------------------------------------------------------------------------------------------------
+
+def wanted(company: Company) -> bool:
+    """O que ela produz falta no Mercado, e há insumo para mais gente trabalhar."""
+    from . import business
+    line = production.line_of(company.pk)
+    if line is None or not line.product_id or line.product.key not in business.in_short_supply():
+        return False
+    return _fed(company)
+
+
+def _fed(company: Company) -> bool:
+    from .business import LOW_STOCK, inputs_of
+    return all(stock.quantity_of(company.pk, key) >= LOW_STOCK for key in inputs_of(company.pk))
+
 
 def needs_staff(company: Company, b: Books) -> bool:
     if company.type not in ESSENTIAL:
@@ -82,15 +102,21 @@ def needs_staff(company: Company, b: Books) -> bool:
         return True
     if company.type == CompanyType.RETAIL.value:
         return b.capacity > 0 and b.sold >= BUSY * b.capacity and stock.used_of(company.pk) > 0
-    return b.made > 0 and b.sold >= 0.9 * b.made and b.room < 0.2
+    if company.type == CompanyType.CONSTRUCTION.value:
+        return False
+    return (b.sold > 0 and b.shelf < FAST and _fed(company)) or wanted(company)
 
 
-def overstaffed(company: Company, b: Books) -> bool:
+def overstaffed(company: Company, b: Books, now: Optional[int] = None) -> bool:
     if b.essential < 2:
         return False
+    now = game_clock.now() if now is None else now
+    people = Position.objects.filter(company=company, kind=ESSENTIAL.get(company.type, ""))
+    if company.founded_at > now - SETTLE_DAYS * 86_400 or people.filter(hired_at__isnull=False, closed_at__gt=now - DAYS * 86_400).exists():
+        return False                                        # ainda não dá para saber; ou alguém acabou de sair, e o efeito não apareceu
     if company.type == CompanyType.RETAIL.value:
         return b.capacity > 0 and b.sold < EMPTY * b.capacity
-    return company.type in (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value) and b.room >= FULL_SHARE
+    return company.type in (CompanyType.MATRIX.value, CompanyType.INDUSTRIAL.value) and (b.room >= FULL_SHARE or b.shelf > 2 * SLOW)
 
 
 def leaving(company: Company) -> List[int]:
@@ -134,7 +160,7 @@ def vacancies(companies: List[Company], now: int) -> List[Dict[str, Any]]:
     """As vagas que vale abrir: a função essencial, quando falta gente; e um cargo de apoio só para quem tem estrela e folga de um mês."""
     out = []
     for c in companies:
-        if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).exists():
+        if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() >= (3 if wanted(c) else 1):           # com o produto em falta, mais de uma vaga de cada vez
             continue
         b, cash = books(c, now), ledger.available_of(company_account(c.pk).pk)
         if needs_staff(c, b):

@@ -102,7 +102,7 @@ def needs(owned: List[int]) -> Needs:
         for c in Company.objects.filter(pk__in=owned):
             if essential_staff[c.pk] > 1 and firm.overstaffed(c, firm.books(c, now)):
                 trim.add(c.pk)
-            elif c.pk not in choose and not vacancies[c.pk] and firm.needs_staff(c, firm.books(c, now)):
+            elif c.pk not in choose and firm.needs_staff(c, firm.books(c, now)) and firm.vacancies([c], now):
                 hire.add(c.pk)
     return Needs(idle, short, hire, choose, trim, build)
 
