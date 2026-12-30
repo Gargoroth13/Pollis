@@ -62,6 +62,12 @@ class CrisisTests(SimpleTestCase):
         self.assertEqual({k: v for k, v in a.public_costs(run(0, 0, 0)).items() if k in ("gross_cents", "refunds_from_people_cents", "net_cents", "between_governments_cents")},
                          {"gross_cents": 300, "refunds_from_people_cents": 30, "net_cents": 270, "between_governments_cents": 15})
 
+    def test_two_shots_of_the_same_day_both_count(self):
+        """O ensaio de 90 dias tinha uma foto em 89,5 e outra em 90: as duas caem no dia 90, e os fluxos da primeira sumiam (R$ 7.546,20)."""
+        series = run(0, 0, 0, end=3)                                                              # 0,4  1,4  2,4 e 3,0: as duas últimas são do dia 3
+        self.assertEqual((len(a.daily(series)), len(series) - 1), (3, 4))
+        self.assertEqual(a.public_costs(series)["gross_cents"], 400)
+
 
 class NeedTests(CompanyTestCase):
     def test_the_reasons_are_separate_and_the_old_case_is_not_hidden_anymore(self):
