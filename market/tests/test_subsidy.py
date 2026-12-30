@@ -76,3 +76,76 @@ class SubsidyTests(OfferBase):
             self.assertIsNone(subsidy.quote(product, 1, self.PRICE, self.buyer.pk, self.shop))
         expensive = subsidy.quote(product, 1, self.PRICE * 1_000, self.buyer.pk, self.shop)
         self.assertLessEqual(expensive.value, subsidy.pricing.reference_of(product))                             # preço alto não rende mais subsídio
+
+
+class ReachTests(SubsidyTests):
+    """O caso da auditoria do GD (2026-12-30, 6.1): R$ 12 no bolso, produto de R$ 20, subsídio de 50% → sai por R$ 10 e cabe."""
+    PRICE = 2_000
+
+    def setUp(self):
+        super().setUp()
+        self.poor = self.new_player("doze reais")
+        fund_account(ledger.player_account(self.poor.pk), 1_200)
+        self.offer_id = self.on_sale()
+
+    def seen(self, **q):
+        from market import search
+        return [r["offer"] for r in search.cheapest_per_product(search.Query(purpose="food", audience="player", **q))]
+
+    def bot_targets(self):
+        import random
+        from bots import targets
+        with mock.patch("companies.retail.selling_now", return_value={self.shop: 100}):
+            return [t for t in targets.candidates(self.poor.pk, "buy_offer", random.Random(1)) if t["offer"] == self.offer_id]
+
+    def test_the_bot_finds_and_buys_what_the_subsidy_puts_within_reach(self):
+        self.assertEqual((self.seen(wallet=1_200), self.bot_targets()), ([], []))                    # sem a lei, não cabe
+        self.law(50)
+        self.assertEqual(self.seen(max_price=1_200), [])                                             # o filtro antigo, pelo preço anunciado, escondia a oferta
+        self.assertEqual(self.seen(wallet=1_200), [self.offer_id])
+        found = self.bot_targets()
+        self.assertEqual([t["quantity"] for t in found], [1])                                         # uma cabe; duas custariam R$ 20
+        self.assertTrue(registry.execute_action(self.poor.pk, "buy_offer", found[0]).ok)
+        self.assertEqual(self.cash(self.poor), 200)
+
+    def test_the_wallet_limit_agrees_with_the_purchase_at_every_price(self):
+        self.law(50)
+        bread = get_product("bread")
+        ref = int(subsidy.pricing.reference_of(bread))
+        for money in (0, 1, 999, 1_200, ref // 2, ref, ref * 2):
+            top = subsidy.announced_limit(bread, money)
+            self.assertLessEqual(subsidy.net_total(bread, 1, top, self.poor.pk, self.shop), money)
+            self.assertGreater(subsidy.net_total(bread, 1, top + 1, self.poor.pk, self.shop), money)
+
+    def test_a_treasury_that_runs_out_covers_only_part_of_the_units(self):
+        self.law(50)
+        bread = get_product("bread")
+        self.assertEqual(subsidy.affordable_units(bread, 2_000, self.poor.pk, self.shop, 5_000, 10), 5)
+        free = 1_500
+        with mock.patch.object(ledger, "available_of", return_value=free):                                 # a União só cobre uma unidade e meia
+            self.assertEqual(subsidy.affordable_units(bread, 2_000, self.poor.pk, self.shop, 5_000, 10), 3)       # 3 × 20 − 15 = 45
+            self.assertEqual(subsidy.net_unit(bread, 2_000), 1_000)
+        with mock.patch.object(ledger, "available_of", return_value=0):
+            self.assertEqual(subsidy.announced_limit(bread, 1_200), 1_200)
+
+    def test_the_owner_has_no_subsidy_and_his_reach_is_the_full_price(self):
+        self.law(50)
+        self.assertEqual(subsidy.affordable_units(get_product("bread"), 2_000, self.keeper.pk, self.shop, 5_000, 10), 2)
+
+    def test_the_market_page_shows_what_the_player_pays(self):
+        from market import search
+        self.law(50)
+        row = next(r for r in search.search(search.Query(audience="player"))["offers"] if r["offer"] == self.offer_id)
+        self.assertEqual((row["unit_price_cents"], row["net_unit_price_cents"]), (2_000, 1_000))
+
+    def test_the_food_indicators_name_the_product_and_separate_the_prices(self):
+        from bots import circulation, indicators
+        self.law(50)
+        day = indicators.food_day()
+        self.assertEqual((day["product"], day["unit_price_cents"], day["net_unit_price_cents"]), ("bread", 2_000, 1_000))
+        self.assertEqual(day["day_cost_announced_cents"], 2 * day["day_cost_cents"])
+        start = circulation.last_seq()
+        self.assertIsNone(indicators.prices_of("bread", start, circulation.last_seq())["paid_cents"])            # ninguém comprou: não é preço zero
+        self.buy(self.poor, self.offer_id, 1)
+        got = indicators.prices_of("bread", start, circulation.last_seq())
+        self.assertEqual((got["announced_cents"], got["paid_cents"], got["paid_after_subsidy_cents"], got["units_sold"]), (2_000, 2_000, 1_000, 1))

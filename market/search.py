@@ -22,6 +22,7 @@ from catalog.models import Product
 from companies import retail
 from companies.constants import CompanyStatus, CompanyType
 
+from . import subsidy
 from .constants import OfferStatus
 from .models import Offer
 
@@ -68,6 +69,7 @@ class Query:
     state: Optional[int] = None
     city: Optional[int] = None
     neighborhood: Optional[int] = None
+    wallet: Optional[int] = None                       # dinheiro de um JOGADOR: fica o que ele consegue pagar JÁ com o subsídio (`max_price` compara o preço anunciado)
     exclude_companies: Tuple[int, ...] = ()
     sells_now: bool = False                            # só ofertas que alguém consegue comprar agora: a loja sem capacidade de venda hoje (02 §11.2) tem o produto e não vende
     sort: str = "price"
@@ -79,7 +81,7 @@ class Query:
                                      ("audience", self.audience, AUDIENCES), ("sort", self.sort, SORTS)):
             if value is not None and value not in allowed:
                 raise SearchError("INVALID_FILTER", filter=name, value=str(value)[:40], allowed=sorted(allowed))
-        for name in ("min_price", "max_price", "min_quantity", "state", "city", "neighborhood"):
+        for name in ("min_price", "max_price", "min_quantity", "wallet", "state", "city", "neighborhood"):
             value = getattr(self, name)
             if value is not None and (isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 2 ** 63):
                 raise SearchError("INVALID_FILTER", filter=name, value=str(value)[:40])
@@ -144,6 +146,11 @@ def matching(q: Query) -> QuerySet:
         rows = rows.filter(unit_price_cents__gte=q.min_price)
     if q.max_price is not None:
         rows = rows.filter(unit_price_cents__lte=q.max_price)
+    if q.wallet is not None:
+        within = Q(pk__in=[])
+        for product in Product.objects.filter(pk__in=rows.order_by().values("product").distinct()):
+            within |= Q(product=product, unit_price_cents__lte=subsidy.announced_limit(product, q.wallet))
+        rows = rows.filter(within)
     if q.min_quantity is not None:
         rows = rows.filter(remaining__gte=q.min_quantity)
     for name, path in (("neighborhood", "neighborhood"), ("city", "neighborhood__city"), ("state", "neighborhood__city__state")):
@@ -162,20 +169,27 @@ def search(q: Query) -> Dict[str, Any]:
     total, start = rows.count(), (q.page - 1) * q.page_size
     page = rows.select_related("company").annotate(product_key=F("product__key"), product_name=F("product__name"), city_name=F("company__location__lot__neighborhood__city__name"),
                                                    neighborhood_name=F("company__location__lot__neighborhood__name"))[start:start + q.page_size]
-    able = retail.selling_now()
+    able, net = retail.selling_now(), {}
+    for o in page:                                       # o preço que o jogador paga já com o subsídio, só onde ele existe: loja, e produto subsidiado
+        product = catalog.get_product(o.product_key)
+        net[o.pk] = subsidy.net_unit(product, o.unit_price_cents) if o.company.type == CompanyType.RETAIL.value else o.unit_price_cents
     return {"total": total, "page": q.page, "page_size": q.page_size, "pages": -(-total // q.page_size), "sort": q.sort,
             "offers": [{"offer": o.pk, "company": o.company_id, "company_name": o.company.name, "company_type": o.company.type, "product": o.product_key, "product_name": o.product_name,
-                        "unit_price_cents": o.unit_price_cents, "remaining": o.remaining, "created_at": o.created_at, "city": o.city_name, "neighborhood": o.neighborhood_name,
+                        "unit_price_cents": o.unit_price_cents, "net_unit_price_cents": net[o.pk], "remaining": o.remaining, "created_at": o.created_at, "city": o.city_name, "neighborhood": o.neighborhood_name,
                         "sells_now": min(o.remaining, able.get(o.company_id, 0)) if o.company.type == CompanyType.RETAIL.value else o.remaining} for o in page]}
 
 
 def cheapest_per_product(q: Query, limit: int = 20) -> List[Dict[str, Any]]:
     """A oferta mais barata de cada produto pesquisado: é como se compara o que comer ou qual fornecedor usar. A comparação cobre todas as ofertas, não uma página."""
-    rows = matching(q)
+    rows = matching(replace(q, wallet=None))
     out = []
     for key in rows.order_by("product__key").values_list("product__key", flat=True).distinct():
-        out += search(replace(q, text="", category=None, subcategory=None, purpose=None, products=None, product=key, sort="price", page=1, page_size=1))["offers"]
-    return sorted(out, key=lambda r: (r["unit_price_cents"], r["offer"]))[:limit]
+        top = q.max_price
+        if q.wallet is not None:
+            reach = subsidy.announced_limit(catalog.get_product(key), q.wallet)
+            top = reach if top is None else min(top, reach)
+        out += search(replace(q, text="", category=None, subcategory=None, purpose=None, products=None, product=key, max_price=top, wallet=None, sort="price", page=1, page_size=1))["offers"]
+    return sorted(out, key=lambda r: (r["net_unit_price_cents"], r["offer"]))[:limit]
 
 
 def facets(audience: Optional[str] = None) -> Dict[str, Any]:

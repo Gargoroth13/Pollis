@@ -36,7 +36,7 @@ from ledger.money import competence_day_of
 from hospital import policy as hospital
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import pricing, orders, search
+from market import pricing, orders, search, subsidy
 from market.models import Offer
 from military import operations, params as military_params, services as military, supply
 from military.constants import Facility
@@ -91,7 +91,7 @@ class View:
     def spare(self) -> int:
         """O que sobra depois de guardar `RESERVE_DAYS` dias da comida mais barata à venda: é com isto que se compra o que pode esperar. Planejamento de qualquer jogador prudente."""
         rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
-        costs = [r["unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows]
+        costs = [r["net_unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows]
         return max(0, self.money - int(min(costs, default=0) * float(daily_nutrition_need().value) * tuning.RESERVE_DAYS))
 
     def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:
@@ -534,9 +534,10 @@ def _buy_offer(v):
     if v.money > 0:
         me = {"kind": "player", "id": v.player_id}
         pantry = sum(InventoryItem.objects.filter(player_id=v.player_id, product__is_consumable=True).values_list("quantity", flat=True))
-        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
-            out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
-        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.spare, sells_now=True), 10) if v.spare > 0 else []
+        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", wallet=v.money, sells_now=True)), 3):
+            fits = subsidy.affordable_units(catalog.get_product(r["product"]), r["unit_price_cents"], v.player_id, r["company"], v.money, min(4, r["remaining"], r["sells_now"]))
+            out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, fits}) if 0 < q <= fits]
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", wallet=v.spare, sells_now=True), 10) if v.spare > 0 else []
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
         cash = v.cash(c)

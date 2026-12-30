@@ -91,16 +91,42 @@ def wealth() -> Dict[int, int]:
 
 
 def food_day() -> Dict[str, Any]:
-    """Alimento mais barato por ponto de Nutrição entre as ofertas de Varejo, e quanto custa um dia dele."""
+    """
+    O alimento mais barato por ponto de Nutrição entre as ofertas de Varejo, e quanto custa um dia dele. `product` diz QUAL é: nem sempre é pão. `unit_price_cents` é o preço anunciado;
+    `day_cost_cents` é o custo que o jogador paga, já com o subsídio, e `day_cost_announced_cents`, sem ele.
+    """
     from catalog import services as catalog
     best = None
     for row in search.cheapest_per_product(search.Query(purpose="food", audience="player"), 50):
         gain = catalog.food_of(row["product"]).nutrition_amount
-        if gain and (best is None or row["unit_price_cents"] / gain < best[0]):
-            best = (row["unit_price_cents"] / gain, row)
+        if gain and (best is None or row["net_unit_price_cents"] / gain < best[0]):
+            best = (row["net_unit_price_cents"] / gain, row, gain)
     if best is None:
-        return {"product": None, "unit_price_cents": None, "day_cost_cents": None}
-    return {"product": best[1]["product"], "unit_price_cents": best[1]["unit_price_cents"], "day_cost_cents": int(best[0] * daily_nutrition_need().value)}
+        return {"product": None, "unit_price_cents": None, "net_unit_price_cents": None, "day_cost_cents": None, "day_cost_announced_cents": None}
+    row, need = best[1], daily_nutrition_need().value
+    return {"product": row["product"], "unit_price_cents": row["unit_price_cents"], "net_unit_price_cents": row["net_unit_price_cents"], "day_cost_cents": int(best[0] * need), "day_cost_announced_cents": int(row["unit_price_cents"] / best[2] * need)}
+
+
+def prices_of(product: str, after_seq: int, until_seq: int) -> Dict[str, Any]:
+    """
+    Os preços de UM produto no Varejo, cada um com o seu nome: anunciado (o mais barato agora), pago (média ponderada pelas unidades na janela), pago depois do subsídio, e o de referência.
+    None = não havia anúncio, ou ninguém comprou: não é preço zero.
+    """
+    from catalog import services as catalog
+    from market import pricing
+    item = catalog.get_product(product)
+    offers = Offer.objects.filter(status="open", product__key=product, company__type="retail")
+    sold = dict(Entry.objects.filter(seq__gt=after_seq, seq__lte=until_seq, nature=Nature.SALE.value, from_account__kind=AccountKind.PLAYER.value, reference_kind="market_offer").values_list("transaction__key", "amount"))
+    units = cents = help_ = 0
+    keys = []
+    for key, quantity, total in MarketTransaction.objects.filter(ledger_key__in=list(sold), product__key=product).values_list("ledger_key", "quantity", "total_cents"):
+        units, cents = units + quantity, cents + total
+        keys.append(f"{key}:subsidy")
+    if keys:
+        help_ = Entry.objects.filter(transaction__key__in=keys, nature=Nature.SUBSIDY.value).aggregate(v=Sum("amount"))["v"] or 0
+    ref = pricing.reference_of(item)
+    return {"announced_cents": offers.order_by("unit_price_cents").values_list("unit_price_cents", flat=True).first(), "units_sold": int(units), "paid_cents": round(cents / units, 1) if units else None, "paid_after_subsidy_cents": round((cents - help_) / units, 1) if units else None,
+            "reference_cents": None if ref is None else round(float(ref), 1), "sellers": offers.values("company").distinct().count()}
 
 
 def _food_points() -> Dict[str, float]:
@@ -251,7 +277,7 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         "day_production": made, "stock": {k: int(v) for k, v in StockItem.objects.filter(company__status=CompanyStatus.OPERATING.value).values_list("product__key").annotate(v=Sum("quantity")).order_by()},
         "day_trade": {"units": sum(s["units"] for s in sales), "cents": sum(s["cents"] for s in sales), "by_product": {f"{s['product__key']}:{s['channel']}": [int(s["units"]), int(s["cents"])] for s in sales}},
         "day_money_moved": volume, "money_by_kind": {k: int(v or 0) for k, v in Account.objects.values_list("kind").annotate(v=Sum("balance"))}, "day_public": dict(flows),
-        "ledger_seq": seq, "flows": circulation.flows(previous[-1]["ledger_seq"], seq) if previous else [], "committed_by_kind": circulation.committed(),
+        "bread": prices_of("bread", previous[-1]["ledger_seq"] if previous else 0, seq), "ledger_seq": seq, "flows": circulation.flows(previous[-1]["ledger_seq"], seq) if previous else [], "committed_by_kind": circulation.committed(),
         "debt": {"open_cents": int(open_debt.aggregate(v=Sum(F("amount_due") - F("amount_paid")))["v"] or 0), "open": open_debt.count()},
         "politics": {"votes_total": Vote.objects.count(), "voters": Vote.objects.values("voter_id").distinct().count(), "candidacies": Candidacy.objects.count(), "office_holders": len(offices),
                      "office_holders_with_company": len(set(offices) & owners), "distinct_people_in_office": Mandate.objects.values("holder_id").distinct().count()},
