@@ -291,6 +291,44 @@ def governments() -> List[Dict[str, Any]]:
     return out
 
 
+BASKET_DAYS = 14
+OCCUPATION = {"work_wage": "company_worker", "school_wage": "teacher", "soldier": "soldier", "mandate": "politician", "owner_payroll": "owner", "profit_distribution": "owner"}
+
+
+def living(series: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """
+    Seção 10: a cesta do dia e quem consegue pagá-la, nas últimas duas semanas. Comida: o dia mais barato por ponto de Nutrição, já com subsídio. Moradia: aluguel mediano em vigor (a moradia inicial do jogo é
+    de graça: sem aluguel, a parcela é None, e não zero). Estudo: o curso mais barato diluído em 90 dias. O que não existe à venda fica de fora e aparece como None.
+    """
+    from schools.params import COURSE_PRICE_CENTS
+    from .indicators import food_day
+    now = game_clock.now()
+    since = competence_day_of(now) - BASKET_DAYS
+    food = food_day()
+    rents = [c.terms["amount_cents"] / {"daily": 1, "weekly": 7, "monthly": 30}[c.frequency] for c in Contract.objects.filter(type="rent", status__in=("active", "defaulted"), party_b_kind="player")]
+    basket = {"food": food["day_cost_cents"], "food_product": food["product"], "housing": round(median(rents)) if rents else None, "study": round(min(COURSE_PRICE_CENTS.values()) / 90)}
+    earned: Dict[str, Dict[int, int]] = defaultdict(lambda: defaultdict(int))
+    for who, reference, cents in _entries(to_account__kind=K.PLAYER.value, competence_day__gte=since, reference_kind__in=OCCUPATION).values_list("to_account__owner_id", "reference_kind").annotate(v=Sum("amount")):
+        earned[OCCUPATION[reference]][who] += cents
+    everyone: Dict[int, int] = defaultdict(int)
+    for rows in earned.values():
+        for who, cents in rows.items():
+            everyone[who] += cents
+    need = sum(v for k, v in basket.items() if k in ("food", "housing") and v is not None)
+
+    def group(values: List[int], people: int) -> Dict[str, Any]:
+        day = [v / BASKET_DAYS for v in values]
+        mid = median(day) if day else None
+        left = None if mid is None else mid - need
+        return {"people": people, "income_per_day": None if mid is None else round(mid), "food_days_per_day": _ratio(mid, basket["food"], 2) if mid is not None and basket["food"] else None, "left_after_essentials": None if left is None else round(left),
+                "covers_food_share": _ratio(sum(v >= (basket["food"] or 0) for v in day), len(day), 2) if day else None, "days_to_a_shop": round(1_500_000 / left) if left and left > 0 else None, "days_to_a_lot": round(50_000 / left) if left and left > 0 else None}
+    population = Player.objects.count()
+    out = {"basket_per_day": basket, "essentials_per_day": need, "by_occupation": {k: group(list(v.values()), len(v)) for k, v in sorted(earned.items())}, "all_earners": group(list(everyone.values()), len(everyone)), "without_any_pay": population - len(everyone)}
+    points = [(s["day_wage"]["median"], (s.get("bread") or {}).get("paid_cents")) for s in series[1:]]
+    out["real_wage_in_breads"] = [None if w is None or not p else round(w / p, 2) for w, p in points]
+    return out
+
+
 def politics() -> Dict[str, Any]:
     """
     R-09: quanto tempo o país ficou sem Presidente e quantas leis pararam por isso. Aprovada pela Câmara e sem Presidente, a lei espera a posse de um, sem prazo; e a mesma lei não pode ser proposta de novo
@@ -407,4 +445,4 @@ def full(series: List[Dict[str, Any]]) -> Dict[str, Any]:
     first = next((s["_wealth"] for s in series if s.get("_wealth") and len(s["_wealth"]) == everyone), None)
     start = competence_day_of(series[0]["at"])
     return {"reconciliation": circulation.reconcile(series), "money_by_sector": circulation.by_sector(circulation.flows()), "money_by_purpose": circulation.by_purpose(circulation.flows()), "companies": firms, "sectors": sectors(firms), "players": people, "roles": roles(people),
-            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}
+            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "living": living(series), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}

@@ -32,7 +32,7 @@ from ledger.money import competence_day_of
 from hospital.models import HospitalStay
 from legislation import campaigns, catalog as laws_catalog, laws
 from legislation.constants import ACTIVE as OPEN_PROPOSALS
-from legislation.models import Proposal, Suggestion
+from legislation.models import Proposal, Suggestion, VoteRecord, VoteRound
 from players.models import Player
 
 from . import tuning
@@ -126,6 +126,11 @@ def _health_campaign(now: int) -> List[Dict[str, Any]]:
         return []
     dear = int(campaigns.cost(len(keys) - 1, 30, Decimal(50)).value)
     return [{"law": k, "params": {"percent": "50", "days": 30}} for k in keys] if ledger.available_of(ledger.union_account().pk) > 20 * dear else []
+
+
+def laws_to_vote(player_id: int) -> List[int]:
+    """As propostas em votação em que este Deputado tem cadeira e ainda não votou. Em 70 dias de ensaio a Câmara deu 33 votos para 107 propostas: tudo caía por falta de voto, não por rejeição."""
+    return [r.proposal_id for r in VoteRound.objects.filter(status="open") if player_id in r.seats and not VoteRecord.objects.filter(round=r, deputy_id=player_id).exists()]
 
 
 # --- presentes -----------------------------------------------------------------------------------------------------------------------------------------

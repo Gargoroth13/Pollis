@@ -875,7 +875,7 @@ ENUMERATORS["suggest_law"] = _law_change
 def _cast(v):
     if purpose.on():
         out = []
-        for pk, key, params in Proposal.objects.filter(status__in=("voting", "override_voting")).values_list("pk", "law_key", "params"):
+        for pk, key, params in Proposal.objects.filter(pk__in=purpose.laws_to_vote(v.player_id)).values_list("pk", "law_key", "params"):
             side = purpose.support(v.player_id, v.boss, key, params)
             out += [{"proposal": pk, "choice": c} for c in (("yes",) if side > 0 else ("no",) if side < 0 else ("yes", "no"))]
         return out

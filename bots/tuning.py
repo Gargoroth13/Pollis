@@ -67,6 +67,8 @@ def instinct(observation: Mapping[str, Any], action: str) -> float:
         return get("business") * bool(observation.get(OWNER_CUES[action]))
     if action == "fund_company":
         return get("rescue") * bool(observation.get("companies_in_default") and int(observation.get("money_cents") or 0) > 0)
+    if action == "cast_vote":
+        return get("answer") * bool(get("purpose") and observation.get("laws_to_vote"))
     if action in ANSWERS:
         return get("answer") * bool(observation.get("contracts_waiting")) * (1.0 if action == "accept_contract" else 0.5)
     if action in ("buy_hospital_food", "propose_contract") and observation.get("hospital_short"):

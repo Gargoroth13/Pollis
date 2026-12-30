@@ -33,12 +33,12 @@ from core.prepared import prepared
 from companies.jobs import current_job
 from hospital import policy as hospital
 
-from . import business, masking
+from . import business, masking, purpose
 
 ALLOWED_KEYS = frozenset({"at", "energy", "health", "nutrition", "burnout", "burnout_active", "health_critical", "hospitalized", "qol_current",
                           "money_cents", "work_blocked_by", "study_blocked_by", "leisure_blocked_by",
                           "net_worth_cents", "skill_intelligence", "skill_physical", "skill_charisma", "employed", "companies_owned", "company_stars", "company_staff",
-                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "orders_to_drop", "works_to_take", "hospital_short", "companies_to_trim", "offers_to_drop", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
+                          "companies_in_default", "companies_insolvent", "companies_to_sell", "companies_to_supply", "companies_to_hire", "companies_to_choose", "orders_to_drop", "works_to_take", "hospital_short", "laws_to_vote", "companies_to_trim", "offers_to_drop", "properties", "contracts_active", "contracts_waiting", "food_units", "enrolled", "office", "candidate", "army_rank", "in_militia"})
 
 
 @prepared
@@ -125,6 +125,7 @@ def _state(player_id: int, snap) -> Dict[str, Any]:
         "contracts_waiting": len(set(chain(_asked("player", player_id), *(_asked("company", pk) for pk in owned)))),
         "food_units": sum(q for q, in _edible(player_id)) + basket.remaining(player_id),
         "enrolled": current_enrollment(player_id) is not None, "office": "" if mandate is None else mandate.office,
+        "laws_to_vote": len(purpose.laws_to_vote(player_id)) if mandate is not None and mandate.office == "deputy" else 0,
         "candidate": politics.open_candidacy(player_id) is not None,
         "army_rank": 0 if soldier is None else 1 + list(Rank).index(Rank(soldier.rank)), "in_militia": membership_of(player_id) is not None,
     }
