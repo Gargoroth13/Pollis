@@ -98,7 +98,7 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
         try:
             args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
             if getattr(policy, "uses_context", False):
-                view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now)
+                view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now, bot.personality, bot.goal)
                 args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
             decision = policy.decide(*args)
         except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida

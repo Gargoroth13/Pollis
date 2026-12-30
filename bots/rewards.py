@@ -58,6 +58,11 @@ def _step(before, after, key: str) -> float:
     return max(-1.0, min(1.0, _num(after, key) - _num(before, key)))
 
 
+def _worn(used: int, half: int) -> float:
+    """O que se repete satisfaz cada vez menos: sem isto, agir por agir rendia o mesmo para sempre (10 mil trocas de substituto em 90 dias)."""
+    return math.sqrt(1 + used / half) if tuning.get("purpose") > 0 else 1.0
+
+
 def components(before: Mapping[str, Any], action: str, ok: bool, after: Mapping[str, Any], memory: Mapping[str, Any]) -> Dict[str, float]:
     """Cada componente em [-1, 1] aproximadamente. `memory` é a do próprio Bot, como estava antes da ação."""
     used = int((memory.get("actions", {}).get(action) or {}).get("n", 0)) if action else 0
@@ -75,11 +80,11 @@ def components(before: Mapping[str, Any], action: str, ok: bool, after: Mapping[
         "stability": -distress + min(0.0, wealth), "skills": math.tanh(skills), "career": float(bool(after.get("employed"))) - float(bool(before.get("employed"))),
         "companies": _step(before, after, "companies_owned"), "stars": _step(before, after, "company_stars"), "staff": _step(before, after, "company_staff"),
         "education": 0.3 / math.sqrt(1 + used / 10) if (ok and action == "study") else 0.0, "properties": _step(before, after, "properties"),
-        "politics": 2 * office + 0.5 * max(0.0, float(bool(after.get("candidate"))) - float(bool(before.get("candidate")))) + 0.2 * (ok and system_of(action) in ("politics", "legislation")),
+        "politics": 2 * office + 0.5 * max(0.0, float(bool(after.get("candidate"))) - float(bool(before.get("candidate")))) + 0.2 / _worn(used, 5) * (ok and system_of(action) in ("politics", "legislation")),
         "contracts": _step(before, after, "contracts_active"), "social": 0.5 / math.sqrt(1 + used / 3) if (ok and action in SOCIAL_ACTIONS) else 0.0,
         "military": float(bool(after.get("army_rank"))) - float(bool(before.get("army_rank"))) + _step(before, after, "army_rank") * 0.5
         + 0.5 * (float(bool(after.get("in_militia"))) - float(bool(before.get("in_militia")))),
-        "novelty": 1 / math.sqrt(1 + used) if ok else 0.0, "variety": 0.3 if (ok and action and action != memory.get("last_action")) else 0.0,
+        "novelty": 1 / math.sqrt(1 + used) if ok else 0.0, "variety": 0.3 / _worn(used, 20) if (ok and action and action != memory.get("last_action")) else 0.0,
         "failure": 0.0 if (ok or not action) else -0.3,
     }
     return {k: max(-2.0, min(2.0, float(v))) for k, v in out.items()}

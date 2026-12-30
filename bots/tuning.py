@@ -16,6 +16,8 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
                   O Prefeito com o hospital sem reserva pensa em comprar comida no Varejo ou em propor um contrato a quem produz (peso de `business`)
   waste           heurística auxiliar: bem alimentado, comer só desperdiça comida
   margin          heurística auxiliar: com 1, o Dono não anuncia abaixo do que a unidade custou a ele (material, salários e imposto). Com 0, só o sorteio e o aprendizado decidem o preço
+  purpose         com 1, o Bot só age quando a ação serve para algo (`bots.purpose`): não troca o substituto que já tem, não repete sugestão, não viaja sem motivo, repassa a quem precisa.
+                  Com 0, o comportamento até 2026-12-29 (grupo de comparação)
   job             heurística auxiliar: quem tem emprego pensa em Trabalhar. O salário de um Trabalhar (R$ 5) é pequeno perto do que o Bot já tem, e o reward mal o distinguia de zero
 """
 from __future__ import annotations
@@ -23,7 +25,7 @@ from __future__ import annotations
 import contextlib
 from typing import Any, Dict, Iterator, Mapping
 
-DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0}
+DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0, "purpose": 1.0}
 _values: Dict[str, float] = dict(DEFAULTS)
 HUNGRY_BELOW = 60.0
 FULL_ABOVE = 80.0                          # comer daqui para cima joga fora parte da refeição (a Nutrição para em 100)
