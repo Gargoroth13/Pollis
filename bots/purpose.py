@@ -48,6 +48,7 @@ from .seeds import derive_seed, rng_for
 DAY = 86_400
 AGAIN_DAYS = 30                          # a mesma sugestão não se repete antes disto
 GIFT_DAYS, KEEP_FOOD = 7, 4              # um presente por amigo por semana; e só do que passa de um dia e pouco de comida
+RICH_ENOUGH = 30                         # com menos dias de comida do que isto guardados, ninguém contribui para a milícia
 NEIGHBOUR_DAYS, OWN_DAYS = 30, 60        # quantos dias de gasto o governo de baixo deveria ter, e quantos o de cima guarda para si
 CURIOUS = {Personality.EXPLORER.value, Personality.CHAOTIC.value, Personality.ADVERSARIAL.value}
 FRIENDS = {Personality.SOCIAL.value: 5, Personality.CASUAL.value: 2, Personality.CHAOTIC.value: 2}
@@ -158,6 +159,16 @@ def gifts(player_id: int, personality: Optional[str], now: int) -> List[Dict[str
         return []
     lately = set(Shipment.objects.filter(sender_id=player_id, at__gt=now - GIFT_DAYS * DAY).values_list("recipient_id", flat=True))
     return [{"recipient": f, "product": key, "quantity": 1} for f in friends(player_id, personality) if f not in lately for key in extra[:2]]
+
+
+def dues(player_id: int, militia_id: int, spare: int, now: int) -> List[Dict[str, Any]]:
+    """
+    A contribuição para a milícia: uma por semana, de quem tem folga. Doar não custa Energia, e no ensaio de 60 dias houve 5.263 doações, de 1% a 5% do que restava a cada vez: R$ 154 mil saíram do
+    bolso de trabalhadores, e a mediana do dinheiro caiu de R$ 4.100 para R$ 1.200.
+    """
+    if food_days(spare) < RICH_ENOUGH or Entry.objects.filter(from_account=ledger.player_account(player_id), nature=Nature.DONATION.value, to_account__kind=AccountKind.MILITIA_BANK.value, competence_day__gt=competence_day_of(now) - GIFT_DAYS).exists():
+        return []
+    return [{"militia": militia_id, "amount_cents": spare * share // 100} for share in (1, 3) if spare * share >= 100]
 
 
 # --- repasses entre governos ------------------------------------------------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ A conta é a de qualquer interessado com a página do Mercado aberta, e usa só 
 
   o que um Trabalhar rende   unidades × (preço já sem o imposto − insumos) − o salário inicial de `firm.first_wage`
   há lugar                   alguém comprou nos últimos dias, ou falta; e o que está anunciado não passa de `GLUT_DAYS` dias de vendas
+  cabe mais um               a parte de cada vendedor, com um a mais, ainda paga duas pessoas a semana toda, quem trabalha e o Dono. Sem isto, seis lojas dividiam o pão de quarenta pessoas
 
 É uma leitura, não uma trava: o Bot curioso (`EXPLORE`) ainda abre outra coisa, e quem decide é a política. Desligado junto com `management`.
 """
@@ -14,7 +15,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Dict, List, Optional
 
-from django.db.models import Sum
+from django.db.models import Count, Sum
 
 from catalog import services as catalog
 from catalog.constants import Sector
@@ -58,6 +59,23 @@ def room(product: str, stores: bool = False) -> bool:
     return _offered(stores).get(product, 0) * WINDOW <= GLUT_DAYS * sold
 
 
+@memo
+def _sellers(stores: bool) -> Dict[str, int]:
+    """Empresas com anúncio aberto de cada produto (o Mercado mostra quem vende)."""
+    rows = Offer.objects.filter(status="open")
+    rows = rows.filter(company__type=CompanyType.RETAIL.value) if stores else rows.exclude(company__type=CompanyType.RETAIL.value)
+    return dict(rows.order_by().values_list("product__key").annotate(n=Count("company", distinct=True)))
+
+
+def fits_one_more(product: str, stores: bool, gain: Decimal, made: Decimal) -> bool:
+    """`gain` é o que sobra de um Trabalhar que faz ou vende `made` unidades, já pago o salário. A fatia de quem chega precisa pagar quem trabalha e o Dono."""
+    sold = _traded(stores).get(product, 0)
+    if not sold:
+        return True                                          # falta no Mercado: não há com quem dividir
+    share = Decimal(sold) / (_sellers(stores).get(product, 0) + 1)
+    return share * (gain + firm.first_wage()) / made >= 2 * firm.first_wage() * firm.WORKS_PER_DAY * WINDOW
+
+
 def worth(product: str) -> Optional[Decimal]:
     """Centavos que sobram de um Trabalhar de iniciante fazendo o produto, às referências de hoje; None sem referência ou receita."""
     prices = lambda key: pricing.reference_of(catalog.get_product(key))                                  # noqa: E731
@@ -92,11 +110,11 @@ def chances() -> Dict[str, Dict[str, Decimal]]:
         kind = CompanyType.MATRIX.value if product.sector in RAW else CompanyType.INDUSTRIAL.value
         if room(product.key) and (product.min_stars or 0) <= 1:
             gain = worth(product.key)
-            if gain is not None and gain > 0:
+            if gain is not None and gain > 0 and fits_one_more(product.key, False, gain, production.output_per_work(product.key, Decimal(1), Decimal(0)).value):
                 out[kind][product.key] = gain
         if room(product.key, stores=True):
             gain = store_worth(product.key)
-            if gain is not None and gain > 0:
+            if gain is not None and gain > 0 and fits_one_more(product.key, True, gain, company_params.SALES_CAPACITY_PER_WORK):
                 out[CompanyType.RETAIL.value][product.key] = gain
     if not any(_offered(True).values()) and _offered(False):                     # há mercadoria e nenhuma loja aberta para o público
         out[CompanyType.RETAIL.value] = {k: Decimal(1) for k in _offered(False)}

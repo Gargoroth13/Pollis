@@ -174,7 +174,13 @@ def _lots(now: int) -> Dict[tuple, int]:
 
 
 INCOME = {"wages": (N.WAGE, N.MILITARY_PAY, N.PROFESSIONAL_FEE), "politics": (N.POLITICAL_SALARY,), "owner": (N.OWNER_SALARY, N.PROFIT_DISTRIBUTION), "sales": (N.SALE,), "other": (N.DONATION, N.RENT, N.PENALTY, N.REIMBURSEMENT, N.INDEMNITY, N.BOND_INTEREST, N.LOAN_INTEREST)}
-SPENDING = {"purchases": (N.SALE, N.TAX_SALES), "travel": (N.TRAVEL_FEE,), "tuition": (N.TUITION,), "mail": (N.MAIL_FEE,), "auctions": (N.AUCTION_PAYMENT,), "company": (N.DONATION, N.COMPANY_FOUNDING), "militia": (N.MILITIA_FOUNDING,), "treatment": (N.TREATMENT,), "campaign": (N.CAMPAIGN_COST,)}
+SPENDING = {"purchases": (N.SALE, N.TAX_SALES), "travel": (N.TRAVEL_FEE,), "tuition": (N.TUITION,), "mail": (N.MAIL_FEE,), "auctions": (N.AUCTION_PAYMENT,), "company": (N.DONATION, N.COMPANY_FOUNDING), "militia": (N.MILITIA_FOUNDING, N.MILITIA_UPGRADE), "treatment": (N.TREATMENT,), "campaign": (N.CAMPAIGN_COST,)}
+
+
+def _spending(paid: Dict[str, int], to_militias: int) -> Dict[str, int]:
+    """Doação tem uma natureza só; o destino diz se foi capital para uma empresa ou contribuição para a milícia."""
+    out = {k: sum(paid[n.value] for n in v) for k, v in SPENDING.items()}
+    return {**out, "company": out["company"] - to_militias, "militia": out["militia"] + to_militias}
 
 
 def players(firms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -185,6 +191,7 @@ def players(firms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     lots, got, spent = _lots(now), _sums("to", K.PLAYER.value), _sums("from", K.PLAYER.value)
     goods = {p: int(v * 100) for p, v in InventoryItem.objects.filter(quantity__gt=0, product__base_price__isnull=False).order_by().values_list("player_id").annotate(v=Sum(F("quantity") * F("product__base_price")))}
     bonds = {p: int(v) for p, v in Bond.objects.filter(status="active").order_by().values_list("holder_id").annotate(v=Sum("principal_cents")) if p}
+    to_militias = {p: int(v) for p, v in _entries(from_account__kind=K.PLAYER.value, to_account__kind=K.MILITIA_BANK.value).values_list("from_account__owner_id").annotate(v=Sum("amount"))}
     base = {k: 0 if p is None else float(p) * 100 for k, p in Product.objects.values_list("key", "base_price")}
     shelf: Dict[int, int] = defaultdict(int)
     for c, key, q in StockItem.objects.filter(quantity__gt=0).values_list("company_id", "product__key", "quantity"):
@@ -203,7 +210,7 @@ def players(firms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         out.append({"player": p, "name": name, "born_at": born, "available": balance - held.get(p, 0), "balance": balance, "committed": held.get(p, 0), "company_equity": firm, "company_cash": firm_cash, "company_stock": firm_stock, "real_estate": estate, "goods": goods.get(p, 0), "bonds": bonds.get(p, 0),
                     "receivables": due.get(p, 0), "debts": owed.get(p, 0), "official_net_worth": official.get(p), "full_net_worth": balance + firm + estate + goods.get(p, 0) + bonds.get(p, 0) + due.get(p, 0) - owed.get(p, 0),
                     "initial_owner": p in initial, "owner_now": bool(mine), "founded_after_days": None if p not in founded else round((founded[p] - born) / DAY, 1), "held_office": p in offices, "ever_worked": a[N.WAGE.value] > 0,
-                    "income": {k: sum(a[n.value] for n in v) for k, v in INCOME.items()}, "spending": {k: sum(b[n.value] for n in v) for k, v in SPENDING.items()}, "granted": a[N.SCENARIO_GRANT.value], "subsidy": a[N.SUBSIDY.value]})
+                    "income": {k: sum(a[n.value] for n in v) for k, v in INCOME.items()}, "spending": _spending(b, to_militias.get(p, 0)), "granted": a[N.SCENARIO_GRANT.value], "subsidy": a[N.SUBSIDY.value]})
     return out
 
 

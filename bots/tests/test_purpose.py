@@ -1,6 +1,7 @@
 """Agir para alguma coisa (GD 2026-12-30, seção 7): sem repetição vazia, com opinião que dura e com o dinheiro público indo a quem precisa."""
 import random
 from decimal import Decimal
+from unittest import mock
 
 from bots import purpose, rewards, targets, tuning
 from bots.constants import Goal, Personality
@@ -14,6 +15,19 @@ from legislation.models import Suggestion
 from ledger import services as ledger
 from ledger.constants import Nature
 from ledger.tests.base import fund_account
+
+
+class DuesTests(CompanyTestCase):
+    def test_who_can_spare_it_contributes_once_a_week(self):
+        me, now = self.player.pk, self.clk.now()
+        bank = ledger.get_or_create_account(ledger.AccountKind.MILITIA_BANK, 1)
+        with mock.patch.object(purpose, "day_of_food", return_value=3_000):
+            self.assertEqual(purpose.dues(me, 1, 29 * 3_000, now), [])                                         # menos de um mês de comida guardado
+            self.assertEqual([t["amount_cents"] for t in purpose.dues(me, 1, 100_000, now)], [1_000, 3_000])
+            fund_account(ledger.player_account(me), 10_000)
+            self.assertTrue(ledger.transfer(ledger.player_account(me).pk, bank.pk, 1_000, Nature.DONATION, key="d1", reference_kind="militia", reference_id=1).ok)
+            self.assertEqual(purpose.dues(me, 1, 100_000, now), [])
+            self.assertTrue(purpose.dues(me, 1, 100_000, now + 7 * purpose.DAY))
 
 
 class ConvictionTests(CompanyTestCase):

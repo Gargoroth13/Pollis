@@ -49,6 +49,17 @@ class VenturesTests(OfferBase):
         self.assertGreater(ventures.store_worth("bread"), 0)
         Offer.objects.all().delete()                                               # anúncios criados à mão, sem estoque: fora da auditoria do fim do teste
 
+    def test_a_slice_of_the_customers_must_pay_someone(self):
+        self.world(stores={"bread": 850}, between={"bread": 850})
+        with mock.patch.object(ventures.firm, "first_wage", return_value=500):
+            gain = Decimal(10 * 260 - 500)                                         # R$ 2,60 por pão, dez pães por Trabalhar
+            for stores, fits in ((0, True), (2, True), (3, False), (8, False)):
+                with mock.patch.object(ventures, "_sellers", return_value={"bread": stores}):
+                    self.assertIs(ventures.fits_one_more("bread", True, gain, Decimal(10)), fits, stores)
+            with mock.patch.object(ventures, "_sellers", return_value={"bread": 2}):
+                self.assertFalse(ventures.fits_one_more("bread", True, Decimal(-200), Decimal(10)))
+            self.assertTrue(ventures.fits_one_more("rice", True, gain, Decimal(10)))
+
     def options(self, seed=3):
         view = targets.View(self.owner(self.shop).pk, random.Random(seed), self.clk.now())
         view = mock.Mock(companies=[], spare=10 ** 9, rng=view.rng, player_id=view.player_id, day=view.day)

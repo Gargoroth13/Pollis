@@ -1130,6 +1130,8 @@ def _anonymity(v):
 @_for("donate_militia")
 def _donate_militia(v):
     mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
+    if mine is not None and purpose.on():
+        return purpose.dues(v.player_id, mine, v.spare, v.now)
     return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.spare, 1, 5)]
 
 
