@@ -200,7 +200,7 @@ def players(firms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         firm = firm_cash + firm_stock + sum(f["receivables"] - f["debts"] + lots.get(("company", f["company"]), 0) for f in mine)
         balance, estate = cash.get(p, 0), lots.get(("player", p), 0)
         a, b = got[p], spent[p]
-        out.append({"player": p, "name": name, "available": balance - held.get(p, 0), "balance": balance, "committed": held.get(p, 0), "company_equity": firm, "company_cash": firm_cash, "company_stock": firm_stock, "real_estate": estate, "goods": goods.get(p, 0), "bonds": bonds.get(p, 0),
+        out.append({"player": p, "name": name, "born_at": born, "available": balance - held.get(p, 0), "balance": balance, "committed": held.get(p, 0), "company_equity": firm, "company_cash": firm_cash, "company_stock": firm_stock, "real_estate": estate, "goods": goods.get(p, 0), "bonds": bonds.get(p, 0),
                     "receivables": due.get(p, 0), "debts": owed.get(p, 0), "official_net_worth": official.get(p), "full_net_worth": balance + firm + estate + goods.get(p, 0) + bonds.get(p, 0) + due.get(p, 0) - owed.get(p, 0),
                     "initial_owner": p in initial, "owner_now": bool(mine), "founded_after_days": None if p not in founded else round((founded[p] - born) / DAY, 1), "held_office": p in offices, "ever_worked": a[N.WAGE.value] > 0,
                     "income": {k: sum(a[n.value] for n in v) for k, v in INCOME.items()}, "spending": {k: sum(b[n.value] for n in v) for k, v in SPENDING.items()}, "granted": a[N.SCENARIO_GRANT.value], "subsidy": a[N.SUBSIDY.value]})
@@ -217,6 +217,22 @@ def roles(rows: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
     med = lambda g, f: int(median(f(x) for x in g))                                                                                        # noqa: E731
     return {k: {"people": len(g), "median_full_net_worth": med(g, lambda x: x["full_net_worth"]), "median_cash": med(g, lambda x: x["balance"]), "median_official": med(g, lambda x: x["official_net_worth"] or 0),
                 "income": {i: med(g, lambda x, i=i: x["income"][i]) for i in INCOME}, "spending": {i: med(g, lambda x, i=i: x["spending"][i]) for i in SPENDING}} for k, g in sorted(groups.items())}
+
+
+def cohorts(rows: List[Dict[str, Any]], started_at: int) -> Dict[str, Dict[str, Any]]:
+    """Quem estava desde o começo e quem chegou depois (seção 12, sociedade madura): dá para entrar num mundo que já anda?"""
+    from .models import BotActionLog
+    now, groups = game_clock.now(), defaultdict(list)
+    for r in rows:
+        day = (r["born_at"] - started_at) / DAY
+        groups["from_the_start" if day < 3 else f"arrived_day_{int(day // 10) * 10}"].append(r)
+    first_job = dict(BotActionLog.objects.filter(action="work", success=True).order_by().values_list("bot__player_id").annotate(at=Min("at")))
+    out = {}
+    for k, g in sorted(groups.items()):
+        waits = [(first_job[r["player"]] - r["born_at"]) / DAY for r in g if r["player"] in first_job]
+        out[k] = {"people": len(g), "days_here": round((now - median(r["born_at"] for r in g)) / DAY, 1), "median_full_net_worth": int(median(r["full_net_worth"] for r in g)), "median_cash": int(median(r["balance"] for r in g)), "worked": len(waits),
+                  "median_days_to_first_work": round(median(waits), 1) if waits else None, "owners": sum(r["owner_now"] for r in g), "wages_per_day": int(median((r["income"]["wages"] + r["income"]["politics"]) / max(1, (now - r["born_at"]) / DAY) for r in g))}
+    return out
 
 
 def concentration(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -444,5 +460,5 @@ def full(series: List[Dict[str, Any]]) -> Dict[str, Any]:
     everyone = max((len(s.get("_wealth") or {}) for s in series), default=0)
     first = next((s["_wealth"] for s in series if s.get("_wealth") and len(s["_wealth"]) == everyone), None)
     start = competence_day_of(series[0]["at"])
-    return {"reconciliation": circulation.reconcile(series), "money_by_sector": circulation.by_sector(circulation.flows()), "money_by_purpose": circulation.by_purpose(circulation.flows()), "companies": firms, "sectors": sectors(firms), "players": people, "roles": roles(people),
+    return {"reconciliation": circulation.reconcile(series), "money_by_sector": circulation.by_sector(circulation.flows()), "money_by_purpose": circulation.by_purpose(circulation.flows()), "companies": firms, "sectors": sectors(firms), "players": people, "roles": roles(people), "cohorts": cohorts(people, series[0]["at"]),
             "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "living": living(series), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}
