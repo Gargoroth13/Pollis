@@ -6,7 +6,7 @@ from unittest import mock
 from bots import firm, targets, tuning
 from bots.firm import Books
 from catalog.models import Product
-from companies.models import Company, Position
+from companies.models import Company, Position, ProductionLine
 from ledger import services as ledger
 from ledger.tests.base import fund_account
 from market import pricing
@@ -31,9 +31,49 @@ class FirmTests(OfferBase):
         self.assertFalse(firm.needs_staff(self.store, self.books()))                                      # metade da capacidade parada
         self.assertTrue(firm.needs_staff(self.store, self.books(sold=50)))
         self.assertTrue(firm.needs_staff(self.store, self.books(essential=0, capacity=0, sold=0)))
+        self.assertFalse(firm.overstaffed(self.store, self.books(essential=3, capacity=300)))             # a primeira semana não mede a procura
+        self.clk.advance(seconds=8 * 86_400)
         self.assertTrue(firm.overstaffed(self.store, self.books(essential=3, capacity=300)))
         self.assertFalse(firm.overstaffed(self.store, self.books(essential=1, capacity=300)))             # o último vendedor fica
         self.assertFalse(any(firm.needs_staff(self.store, b) and firm.overstaffed(self.store, b) for s in range(0, 100, 5) for b in [self.books(sold=s, capacity=100, essential=3)]))        # nunca contrata e dispensa ao mesmo tempo
+
+    def test_flour_in_the_bakery_is_not_bread_to_sell(self):
+        """O colapso do ensaio de 100 Bots: armazém cheio de INSUMO no dia zero, seis de sete padeiros dispensados e nenhum contratado depois, com o país sem pão."""
+        self.audit_companies_at_end = False
+        bakery = Company.objects.get(pk=self.new_company(self.owner(self.shop), "industrial", "Padaria"))
+        ProductionLine.objects.update_or_create(company=bakery, defaults={"product": self.bread})
+        self.give(bakery.pk, "flour", 480)
+        self.clk.advance(seconds=8 * 86_400)
+        b = firm.books(bakery, self.clk.now())
+        self.assertEqual((b.room, b.shelf), (0, 0))
+        self.assertFalse(firm.overstaffed(bakery, b._replace(essential=7)))
+        self.assertTrue(firm.wanted(bakery))
+        self.assertTrue(firm.needs_staff(bakery, b._replace(essential=1)))
+        self.assertEqual(len(firm.vacancies([bakery], self.clk.now())), 1)
+        for _ in range(3):
+            Position.objects.create(company=bakery, kind="worker", salary=500, status="open", created_at=self.clk.now())
+        self.assertEqual(firm.vacancies([bakery], self.clk.now()), [])                                      # até três vagas de cada vez
+        with mock.patch("bots.business.in_short_supply", return_value=frozenset()):
+            self.assertFalse(firm.needs_staff(bakery, b._replace(essential=1)))                          # sem falta e sem venda, ninguém a mais
+            self.assertTrue(firm.needs_staff(bakery, b._replace(essential=1, sold=40, shelf=1.0)))       # o que está pronto acaba amanhã
+            self.assertTrue(firm.overstaffed(bakery, b._replace(essential=3, sold=10, shelf=12.0)))
+            gone = Position.objects.create(company=bakery, kind="worker", salary=500, status="closed", created_at=0, hired_at=1, closed_at=self.clk.now())
+            self.assertFalse(firm.overstaffed(bakery, b._replace(essential=3, sold=10, shelf=12.0)))      # uma pessoa de cada vez
+            gone.delete()
+
+    def test_the_shelf_is_filled_for_three_days_of_sales(self):
+        now = self.clk.now()
+        with mock.patch.object(firm, "books", return_value=self.books(sold=360)):
+            self.assertEqual(firm.reorder(self.store, now), (180, 360))                                     # 120 por dia
+            self.assertEqual(firm.purchase(self.store, "bread", now), 360)
+            self.give(self.shop, "bread", 200)
+            self.assertEqual(firm.purchase(self.store, "bread", now), 160)
+            self.give(self.shop, "bread", 200)
+            self.assertEqual(firm.purchase(self.store, "bread", now), 0)
+        with mock.patch.object(firm, "books", return_value=self.books(sold=900)):
+            self.assertEqual(firm.purchase(self.store, "bread", now), 100)                                   # não passa do armazém de uma estrela
+        with mock.patch.object(firm, "books", return_value=self.books(sold=0)):
+            self.assertEqual(firm.reorder(self.store, now), (20, 50))
 
     def test_the_offer_starts_low_and_rises_when_nobody_comes(self):
         self.audit_companies_at_end = False                                                              # vagas fechadas à mão, sem a trilha de eventos

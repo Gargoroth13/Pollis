@@ -54,7 +54,7 @@ def ensure_active(run: Optional[BotRun] = None) -> ModelVersion:
 def _new_version(run, parent, weights, training, status, **extra) -> ModelVersion:
     number = ModelVersion.objects.aggregate(m=Max("number"))["m"] or 0        # `number` é único: dois treinos simultâneos não gravam o mesmo
     return ModelVersion.objects.create(number=number + 1, parent=parent, run=run, status=status.value, weights=weights, training=training,
-                                       hyperparameters={"discount": tuning.get("discount"), "learning_rate": tuning.get("learning_rate"), "epochs": EPOCHS, "holdout": HOLDOUT},
+                                       hyperparameters={"discount": tuning.get("discount"), "learning_rate": tuning.get("learning_rate"), "realised": tuning.get("realised"), "epochs": EPOCHS, "holdout": HOLDOUT},
                                        created_real_at=timezone.now(), created_game_at=game_clock.now(), **extra)
 
 
@@ -94,12 +94,38 @@ def _samples(first: int, last: int, run: BotRun) -> List[Dict[str, Any]]:
     return out
 
 
-def _target_value(weights, s) -> float:
-    """O conjunto de ações da avaliação seguinte é aproximado pelo desta (muda pouco de uma avaliação para outra)."""
-    return s["reward"] + tuning.get("discount") * model.best_value(weights, s["goal"], s["next"], s["actions"])
+def _target_value(weights, s, tails: Dict[int, float]) -> float:
+    """
+    O que a nota deveria ter sido: `realised` do retorno que de fato veio até o fim do lote (completado com o valor da última situação) e o resto do alvo de um passo só, o reward mais o valor da melhor
+    ação seguinte. O alvo de um passo usa o MÁXIMO de notas incertas e por isso só sobe: no ensaio de 90 dias o modelo previa 3,3 onde vinha 0,4, e nenhum modelo novo foi aprovado do 13º dia em diante.
+    O conjunto de ações da avaliação seguinte é aproximado pelo desta (muda pouco de uma avaliação para outra).
+    """
+    share, end = tuning.get("realised"), s["last"]
+    if share and end["id"] not in tails:
+        tails[end["id"]] = model.best_value(weights, end["goal"], end["next"], end["actions"])
+    lived = share * (s["return"] + s["tail"] * tails[end["id"]]) if share else 0.0
+    return lived + ((1 - share) * (s["reward"] + tuning.get("discount") * model.best_value(weights, s["goal"], s["next"], s["actions"])) if share < 1 else 0.0)
 
 
 # --- treino ----------------------------------------------------------------------------------------------------------------------------------
+
+def _fit(weights, learn: List[Dict[str, Any]], rng: random.Random) -> List[float]:
+    """Ajusta `weights` às experiências; devolve o erro médio de cada passada."""
+    losses, rate = [], tuning.get("learning_rate")
+    for _ in range(EPOCHS):
+        frozen, tails = copy.deepcopy(weights), {}           # alvo fixo dentro da época (estabilidade)
+        rng.shuffle(learn)
+        total = 0.0
+        for s in learn:
+            error = _target_value(frozen, s, tails) - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])
+            model.update(weights, s["goal"], s["action"], s["phi"], s["target"], error, rate)
+            total += error * error
+        losses.append(round(total / max(1, len(learn)), 6))
+    seen = weights.setdefault(model.SEEN, {})
+    for s in learn:
+        seen[s["action"]] = seen.get(s["action"], 0) + 1
+    return losses
+
 
 def train(run: BotRun, *, minimum: int = MIN_BATCH, maximum: int = MAX_BATCH) -> Optional[ModelVersion]:
     """Um lote de experiências novas → um checkpoint experimental. None se ainda não há experiências suficientes. Reproduzível: mesma origem + mesmos dados = mesmos pesos."""
@@ -112,16 +138,7 @@ def train(run: BotRun, *, minimum: int = MIN_BATCH, maximum: int = MAX_BATCH) ->
     learn = [s for s in samples if s["action"] and s["id"] % HOLDOUT]
     weights = copy.deepcopy(parent.weights)
     rng = random.Random(derive_seed(run.global_seed, "training", ids[-1]))
-    losses, rate = [], tuning.get("learning_rate")
-    for _ in range(EPOCHS):
-        frozen = copy.deepcopy(weights)                      # alvo fixo dentro da época (estabilidade)
-        rng.shuffle(learn)
-        total = 0.0
-        for s in learn:
-            error = _target_value(frozen, s) - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])
-            model.update(weights, s["goal"], s["action"], s["phi"], s["target"], error, rate)
-            total += error * error
-        losses.append(round(total / max(1, len(learn)), 6))
+    losses = _fit(weights, learn, rng)
     weights = {b: {k: round(v, 6) for k, v in sorted(w.items())} for b, w in sorted(weights.items())}
     with transaction.atomic():
         return _new_version(run, parent, weights, {"samples": len(samples), "trained_on": len(learn), "loss_by_epoch": losses,
@@ -145,7 +162,7 @@ def _measure(weights, samples) -> Dict[str, Any]:
         if end["id"] not in tails:
             tails[end["id"]] = model.best_value(weights, end["goal"], end["next"], end["actions"])
         error = (s["return"] + s["tail"] * tails[end["id"]] - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])) ** 2
-        choice = max(s["actions"], key=lambda a: (model.score(weights, s["goal"], a, s["phi"]), a))
+        choice = max(s["actions"], key=lambda a: (model.preference(weights, s["goal"], a, s["phi"], tuning.get("doubt")), a))
         invalid += choice not in s["actions"]
         for key in ("all", f"archetype:{s['archetype']}", f"system:{system_of(s['action'])}"):
             groups[key]["error"].append(error)
@@ -220,7 +237,7 @@ def replay(decision_id: int) -> Dict[str, Any]:
     version = ModelVersion.objects.get(number=int(d.model_version[3:]))
     targets = d.exploration["targets"]
     mask = {a: {"available": ok, "target_required": a in targets or a in d.exploration["targeted"], "code": ""} for a, ok in d.available_actions.items()}
-    again = HybridPolicy(version.weights, version.key).decide(d.observation, mask, rng_for(d.decision_seed), Context(d.goal, d.exploration["memory"], lambda a: targets.get(a, [])))
+    again = HybridPolicy(version.weights, version.key).decide(d.observation, mask, rng_for(d.decision_seed), Context(d.goal, d.exploration["memory"], lambda a: targets.get(a, []), lambda a: a not in d.exploration.get("unwanted", ())))
     same = again is not None and (again.action_id, again.target) == (d.chosen_action, d.chosen_target)
     return {"reproducible": True, "decision": decision_id, "same": same, "recorded": [d.chosen_action, d.chosen_target],
             "replayed": None if again is None else [again.action_id, again.target]}

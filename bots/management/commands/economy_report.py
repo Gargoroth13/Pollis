@@ -50,5 +50,6 @@ class Command(BaseCommand):
             table(out / f"circulacao_{name}.csv", [{"from_day": b["from_day"], "to_day": b["to_day"], **dict(zip(names, r))} for b in circulation.periods(series, days) for r in b["flows"]])
         for name in ("companies", "players", "governments"):
             table(out / f"{name}.csv", result[name])
+        table(out / "labour.csv", [{**{k: v for k, v in w.items() if k != "sectors"}, "sector": kind, **{f"sector_{k}": v for k, v in row.items()}} for w in result["labour"] for kind, row in w["sectors"].items()])
         table(out / "bread.csv", [{"from_day": w["from_day"], "to_day": w["to_day"], **s} for w in result["bread"] for s in w["stages"]])
         self.stdout.write(json.dumps({"out": str(out), "reconciliation": result["reconciliation"], "concentration": result["concentration"], "roles": result["roles"]}, ensure_ascii=False, indent=1))

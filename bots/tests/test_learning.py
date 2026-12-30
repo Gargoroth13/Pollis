@@ -151,6 +151,46 @@ class CycleTests(BotsBase):
         self.assertLess(error({"*": {"bias": r / (1 - gamma)}}), 1e-6)
         self.assertGreater(error({}), 1)
 
+    def test_luck_is_not_mistaken_for_value(self):
+        """Dez ações que rendem zero em média: o alvo de um passo soma a melhor nota de cada vez e promete o que nunca veio; o retorno vivido fica perto da verdade."""
+        def predicted(**values):
+            rng, gamma, rows, seen, tail = random.Random(5), 0.98, [], 0.0, 1.0
+            names = [f"a{i}" for i in range(10)]
+            for i in range(600, 0, -1):
+                reward = rng.choice((-1.0, 1.0))
+                seen, tail = reward + gamma * seen, gamma * tail
+                rows.append({"id": i, "goal": "wealth", "action": rng.choice(names), "target": None, "reward": reward, "phi": {"bias": 1.0}, "next": {"bias": 1.0}, "actions": names, "return": seen, "tail": tail})
+            for r in rows:
+                r["last"] = rows[0]
+            weights = {}
+            with tuning.override(values):
+                for _ in range(8):
+                    learning._fit(weights, rows, rng)
+            return model.best_value(weights, "wealth", {"bias": 1.0}, names)
+        lived, promised = predicted(), predicted(learning_rate=0.4, realised=0)
+        self.assertLess(abs(lived), 3)
+        self.assertGreater(promised, 2 * abs(lived) + 1)
+
+    def test_three_lucky_resignations_do_not_become_advice(self):
+        """O modelo que mandou 28 empregados se demitirem na mesma hora tinha visto quatro demissões, todas de gente que ia bem."""
+        phi = {"bias": 1.0}
+        weights = {"resign": {"bias": 2.0}, "work": {"bias": 0.5}, model.SEEN: {"resign": 4, "work": 5_000}}
+        note = lambda a, doubt: model.preference(weights, "wealth", a, phi, doubt)                         # noqa: E731
+        self.assertGreater(note("resign", 0), note("work", 0))
+        self.assertLess(note("resign", 200), note("work", 200))
+        weights[model.SEEN]["resign"] = 5_000
+        self.assertGreater(note("resign", 200), note("work", 200))                                          # com experiência de verdade, a nota vale inteira
+        del weights[model.SEEN]
+        self.assertEqual(note("resign", 200), 2.0)
+
+    def test_nobody_undoes_something_without_a_reason(self):
+        policy = HybridPolicy({"resign": {"bias": 9.0}}, "NN-T")
+        mask = options(resign=False, work=False)
+        decide = lambda wants: policy.decide({"energy": 90}, mask, random.Random(3), Context("wealth", context().memory, lambda a: [], wants))           # noqa: E731
+        self.assertEqual(decide(lambda a: True).action_id, "resign")
+        d = decide(lambda a: a != "resign")
+        self.assertEqual((d.action_id, d.exploration["unwanted"]), ("work", ["resign"]))
+
     def test_only_an_approved_model_is_promoted_and_rollback_restores_the_previous(self):
         self.play(12)
         new = learning.train(self.run_, minimum=20)

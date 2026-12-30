@@ -1,11 +1,14 @@
 """Agir para alguma coisa (GD 2026-12-30, seção 7): sem repetição vazia, com opinião que dura e com o dinheiro público indo a quem precisa."""
 import random
 from decimal import Decimal
+from unittest import mock
 
 from bots import purpose, rewards, targets, tuning
 from bots.constants import Goal, Personality
 from budget.constants import Level
 from budget.fiscal import account_of
+from companies import services as companies
+from companies.models import Company, Position
 from companies.tests.base import CompanyTestCase
 from django.test import SimpleTestCase
 from inventory.models import InventoryItem, Shipment
@@ -14,6 +17,37 @@ from legislation.models import Suggestion
 from ledger import services as ledger
 from ledger.constants import Nature
 from ledger.tests.base import fund_account
+
+
+class DuesTests(CompanyTestCase):
+    def test_who_can_spare_it_contributes_once_a_week(self):
+        me, now = self.player.pk, self.clk.now()
+        bank = ledger.get_or_create_account(ledger.AccountKind.MILITIA_BANK, 1)
+        with mock.patch.object(purpose, "day_of_food", return_value=3_000):
+            self.assertEqual(purpose.dues(me, 1, 29 * 3_000, now), [])                                         # menos de um mês de comida guardado
+            self.assertEqual([t["amount_cents"] for t in purpose.dues(me, 1, 100_000, now)], [1_000, 3_000])
+            fund_account(ledger.player_account(me), 10_000)
+            self.assertTrue(ledger.transfer(ledger.player_account(me).pk, bank.pk, 1_000, Nature.DONATION, key="d1", reference_kind="militia", reference_id=1).ok)
+            self.assertEqual(purpose.dues(me, 1, 100_000, now), [])
+            self.assertTrue(purpose.dues(me, 1, 100_000, now + 7 * purpose.DAY))
+
+
+class ResignTests(CompanyTestCase):
+    def test_a_job_is_left_for_a_better_one(self):
+        self.audit_companies_at_end = False
+        who = self.new_player("empregada").pk
+        self.assertTrue(purpose.wants(who, "resign"))                                                          # sem emprego, a máscara decide
+        fund_account(ledger.player_account(self.player.pk), 10_000_000)
+        firm = Company.objects.get(pk=companies.found_company(self.player.pk, "industrial", "Padaria", 0).detail["company"])
+        Position.objects.create(company=firm, kind="worker", salary=1_000, status="filled", holder_id=who, created_at=0, hired_at=0)
+        self.assertFalse(purpose.wants(who, "resign"))
+        other = Position.objects.create(company=firm, kind="worker", salary=1_200, status="open", created_at=0)
+        self.assertFalse(purpose.wants(who, "resign"))
+        Position.objects.filter(pk=other.pk).update(salary=1_250)
+        self.assertTrue(purpose.wants(who, "resign"))
+        with tuning.override({"purpose": 0}):
+            Position.objects.filter(pk=other.pk).delete()
+            self.assertTrue(purpose.wants(who, "resign"))
 
 
 class ConvictionTests(CompanyTestCase):

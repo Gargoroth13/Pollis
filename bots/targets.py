@@ -64,7 +64,7 @@ from travel.models import Journey, PlayerLocation
 from works import services as works
 from works.models import PublicWork
 
-from . import business, firm, purpose, tuning
+from . import business, firm, purpose, tuning, ventures
 from .constants import Goal
 from .seeds import derive_seed, rng_for
 
@@ -381,6 +381,9 @@ def _found(v):
     if any(c.pk not in staffed for c in v.companies):
         return []                                          # primeiro faz funcionar a que já tem
     kinds = [t for t in CompanyType if t is not CompanyType.FINANCIAL and int(companies.founding_cost(t.value).value) <= v.spare]
+    if firm.on() and v.rng.random() >= ventures.EXPLORE:
+        good = ventures.sectors()                          # onde há lugar; a Construtora vive de obra encomendada
+        kinds = [t for t in kinds if t.value in good or (t is CompanyType.CONSTRUCTION and PublicWork.objects.filter(status="open").exists())]
     return [{"type": t.value, "name": f"{t.value.title()} {v.player_id}-{v.day}", "owner_salary_cents": v.rng.choice((0, *_SALARIES))} for t in kinds]
 
 
@@ -468,7 +471,8 @@ def _set_production(v):
         possible = [r["product"] for r in production.producible_products(c.pk) if r["available"] and r["product"] != now]
         short = [p for p in possible if p in business.in_short_supply()] if v.rng.random() < FOLLOW_SHORTAGE else []
         short = [p for p in short if business.can_start(p)] or short              # o que falta e dá para fazer já, senão o que falta
-        out += [{"company": c.pk, "product": p} for p in short or possible]
+        good = ventures.products(c.type, possible) if firm.on() and not short and v.rng.random() >= ventures.EXPLORE else []
+        out += [{"company": c.pk, "product": p} for p in short or good or possible]
     return out
 
 
@@ -615,7 +619,10 @@ def _buy_offer(v):
             if not inputs:
                 continue
             rows = search.cheapest_per_product(replace(query, products=frozenset(inputs)))
-        out += [{"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), 50)), "buyer": {"kind": "company", "id": c.pk}} for r in rows]
+        for r in rows:
+            most = firm.purchase(c, r["product"], v.now) if firm.on() else 50
+            if most:
+                out.append({"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), most)), "buyer": {"kind": "company", "id": c.pk}})
     return out
 
 
@@ -1126,6 +1133,8 @@ def _anonymity(v):
 @_for("donate_militia")
 def _donate_militia(v):
     mine = Membership.objects.filter(player_id=v.player_id, ended_at__isnull=True).values_list("militia_id", flat=True).first()
+    if mine is not None and purpose.on():
+        return purpose.dues(v.player_id, mine, v.spare, v.now)
     return [] if mine is None else [{"militia": mine, "amount_cents": a} for a in _share(v.spare, 1, 5)]
 
 

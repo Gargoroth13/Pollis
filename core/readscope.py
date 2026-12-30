@@ -71,6 +71,33 @@ def steady(fn):
     return inner
 
 
+_pass: contextvars.ContextVar[Optional[Dict[Any, Any]]] = contextvars.ContextVar("polis_pass_scope", default=None)
+
+
+@contextlib.contextmanager
+def pass_scope() -> Iterator[None]:
+    """Uma passada do agendador de Bots, com muitas decisões seguidas: guarda só o que `per_pass` marca, até a passada acabar."""
+    token = _pass.set({})
+    try:
+        yield
+    finally:
+        _pass.reset(token)
+
+
+def per_pass(fn):
+    """Um número do mundo (nunca de uma pessoa) que pode ter alguns segundos, como numa página que ninguém recarregou. Nenhuma regra pode depender dele: a ação relê tudo."""
+    @functools.wraps(fn)
+    def inner(*args):
+        seen = _pass.get()
+        if seen is None:
+            return fn(*args)
+        key = (fn.__module__, fn.__qualname__, args)
+        if key not in seen:
+            seen[key] = fn(*args)
+        return seen[key]
+    return inner
+
+
 def memo(fn):
     """Decorador: dentro de um escopo de leitura, a mesma chamada (argumentos posicionais e nomeados) só vai ao banco uma vez. Fora dele, nada muda."""
     @functools.wraps(fn)

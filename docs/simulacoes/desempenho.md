@@ -1,5 +1,23 @@
 # Desempenho do Bot Test
 
+## Medição de 2026-12-30
+
+**Resposta curta:** em 2 núcleos, 1.000 Bots continuam no limite: de 77 a 101 decisões por segundo, para cerca de 92 necessárias. **A folga de 25% pedida (115 por segundo) não foi atingida nesta máquina.** Com 4 núcleos ela é provável, porque a vazão dobrou de 1 para 2 processos (40,7 → 83,2), mas isso não foi medido.
+
+Mesmo comando das medições anteriores, com os ensaios em andamento pausados. As três primeiras linhas saíram na mesma meia hora:
+
+| Código | Decisões por segundo | Consultas por decisão | CPU por decisão |
+|---|---|---|---|
+| Final do terceiro mandato (`36ae3a5`) | 99,7 | 88,4 | 12,5 ms |
+| Bots novos (`980ec54`) | 83,2 | 91,2 | 14,8 ms |
+| Com o preço da comida lido uma vez por passada (`4e84803`) | 101,3 | 90,1 | não anotada |
+| O mesmo código, cinco repetições em seguida | 76,7 a 87,9 | 90,1 | 14,5 a 16,5 ms |
+
+- **A máquina varia 20% ou mais de um minuto para o outro**, com o mesmo código e as mesmas decisões. Uma medida isolada, inclusive os 101,3 acima, não prova ganho nem perda.
+- Os Bots novos custam mais por decisão (consultas e CPU): o Dono confere livros, preço e equipe.
+- Num mundo com 90 dias de história, uma decisão caiu de 0,150 para 0,104 segundo (com medidor ligado) quando as contas do Dono passaram a ser lidas uma vez por decisão. As decisões saíram idênticas.
+- Ajustar o coletor de memória do Python não mudou nada mensurável.
+
 > **Atualização de 2026-12-28:** a folga abaixo não se confirmou. Quatro medidas no dia seguinte, alternando o código daquele dia (`5076b8a`) e o final (`36ae3a5`), deram de 81 a 89 decisões por segundo e razão de 0,99 a 1,09 nos dois códigos. A diferença é da máquina virtual, que varia cerca de 20%. Trate 2 núcleos como o limite para 1.000 Bots, sem margem.
 
 **Resposta curta (2026-12-27):** com 1.000 Bots e o relógio acelerado (1 dia de jogo = 10 minutos reais), a mesma máquina de **2 núcleos, divididos entre os Bots e o PostgreSQL**, faz **108 decisões por segundo** e gasta 0,81 segundo real para cada segundo disponível. Acompanha o relógio com cerca de 20% de folga, já com todos os sistemas novos ligados. O processador fica 93% ocupado: uma máquina com 4 núcleos ainda é recomendada.

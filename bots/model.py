@@ -78,6 +78,20 @@ def score(weights: Weights, goal: str, action: str, phi: Features, target: Any =
     return sum(dot(weights.get(b), phi) for b in blocks(action, goal)) + dot(weights.get(f"{action}>"), target_features(target))
 
 
+SEEN = "#seen"                       # quantas vezes cada ação entrou no treino; guardado junto dos pesos, fora de toda nota
+
+
+def preference(weights: Weights, goal: str, action: str, phi: Features, doubt: float) -> float:
+    """
+    A nota com que se ESCOLHE: a vantagem da ação encolhe enquanto há pouca experiência com ela (n / (n + `doubt`)). O valor da situação é igual para todas e não muda a ordem.
+    Sem isto, três demissões seguidas de dias bons bastaram para um modelo novo mandar 28 de 62 empregados se demitirem na mesma hora: faltou pão no país três dias depois.
+    """
+    general = sum(dot(weights.get(b), phi) for b in blocks(action, goal)[:2])
+    seen = weights.get(SEEN)                                  # None: modelo que não anotou (de antes, ou escrito à mão num teste)
+    n = 0.0 if seen is None else seen.get(action, 0.0)
+    return general + sum(dot(weights.get(b), phi) for b in blocks(action, goal)[2:]) * (n / (n + doubt) if doubt and seen is not None else 1.0)
+
+
 def best_value(weights: Weights, goal: str, phi: Features, actions: Iterable[str]) -> float:
     return max((score(weights, goal, a, phi) for a in actions), default=0.0)
 

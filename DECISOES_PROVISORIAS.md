@@ -255,3 +255,22 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Origem:** seção 9 do mandato de 2026-12-30. Cada categoria pode ter o seu corredor da referência, variação diária, janela de vendas e sensibilidade à procura; as margens mínima e máxima já eram por categoria e continuam sendo da lei.
 - **Situação:** nenhuma categoria tem número próprio: no jogo, tudo segue igual. Os ensaios testam com `--numbers '{"market": {"food": {"reference_ceiling": 2.5}}}'`.
 - **Onde muda:** `market/params.py` → `CATEGORY_RULES`.
+
+### PV-48 · Treino dos Bots pelo retorno vivido — TÉCNICA
+- **Origem:** seção 7 do mandato de 2026-12-30. No ensaio de 90 dias nenhum modelo novo foi aprovado do 13º dia em diante.
+- **Causa:** o alvo do treino somava ao reward a maior nota prevista para a situação seguinte. O máximo de notas incertas só sobe: o modelo previa 3,3 onde vinha 0,4.
+- **Escolha:** o alvo é o retorno que de fato veio até o fim do lote, completado com o valor da última situação; o passo caiu de 0,4 para 0,1.
+- **Medição:** nas mesmas decisões gravadas de 12 dias, os 12 modelos foram aprovados (antes, nenhum), e o erro ao prever o dia seguinte foi de 0,97 para 0,20.
+- **Como voltar:** `--agent '{"realised": 0, "learning_rate": 0.4}'`.
+- **Onde muda:** `bots/tuning.py`, `bots/learning.py`.
+
+### PV-49 · O Bot administra a empresa como quem depende dela — TÉCNICA
+- **Origem:** seções 7 e 11 do mandato de 2026-12-30. Cada hábito abaixo corrige algo que os ensaios mostraram; nenhum é trava, e um jogador humano pode fazer o contrário.
+- **Abrir empresa onde há lugar:** conta o que um Trabalhar renderia, com as referências, os anúncios e as vendas dos últimos 7 dias, e quantos vendedores já dividem os clientes. Uma vez em dez, tenta outra coisa.
+- **Contratar e dispensar pela mercadoria pronta:** insumo guardado não é encalhe. Ninguém é dispensado na primeira semana, e no máximo uma pessoa sai a cada três dias.
+- **Repor pelo ritmo das vendas:** com um dia e meio de estoque, compra até três dias.
+- **Largar o emprego só com motivo:** salário atrasado, ou vaga aberta que pague um quarto a mais.
+- **Contribuir para a milícia uma vez por semana,** e só com um mês de comida guardado.
+- **Pouca experiência pesa pouco:** com 200 experiências de uma ação, o modelo confia metade no que aprendeu sobre ela (`doubt`).
+- **Como voltar:** `--agent '{"purpose": 0, "management": 0, "doubt": 0}'`.
+- **Onde muda:** `bots/ventures.py`, `bots/firm.py`, `bots/purpose.py`, `bots/model.py`.

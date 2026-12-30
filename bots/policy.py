@@ -55,6 +55,7 @@ class Context:
     goal: str
     memory: Mapping[str, Any]
     targets: Callable[[str], List[Any]]
+    wants: Callable[[str], bool] = lambda action: True       # há motivo para DESFAZER algo? (`purpose.wants`)
 
 
 class HybridPolicy:
@@ -71,7 +72,7 @@ class HybridPolicy:
 
     def rank(self, observation, mask, ctx: Context) -> List[tuple]:
         phi = model.state_features(observation)
-        rows = [(model.score(self.weights, ctx.goal, a, phi) + mem.bias(ctx.memory, a) - CAUTION.get(a, 0.0) + tuning.instinct(observation, a), a) for a, m in mask.items() if m["available"]]
+        rows = [(model.preference(self.weights, ctx.goal, a, phi, tuning.get("doubt")) + mem.bias(ctx.memory, a) - CAUTION.get(a, 0.0) + tuning.instinct(observation, a), a) for a, m in mask.items() if m["available"]]
         return sorted(rows, key=lambda r: (-r[0], r[1]))
 
     def decide(self, observation, mask, rng, ctx: Context) -> Optional[Decision]:
@@ -81,6 +82,7 @@ class HybridPolicy:
         epsilon = ctx.memory["traits"]["exploration"]
         exploring = rng.random() < epsilon
         consulted: Dict[str, List[Any]] = {}
+        unwanted: List[str] = []
         order = self._novel_first(ranked, ctx, rng) if exploring else [a for _, a in ranked]
         scores = {a: s for s, a in ranked}
         now, empty = int(observation.get("at") or 0), ctx.memory.setdefault("empty", {})
@@ -90,6 +92,9 @@ class HybridPolicy:
             asked = tuning.instinct(observation, action) > 0
             if position and action in CAUTION and not asked:
                 continue                           # só se desfaz algo por escolha (primeira da lista) ou porque a situação pede, nunca por falta de outra ação
+            if action in CAUTION and not ctx.wants(action):
+                unwanted.append(action)
+                continue
             if mask[action]["target_required"]:
                 # Ação nunca feita não tem nota ruim: num aperto, as quatro consultas iam sempre para as que nem têm alvo (candidatar-se sem eleição, distribuir lucro que não existe) e o Bot
                 # com fome ia estudar sem chegar a "comprar comida". O que a situação pede (heurísticas de `tuning`) é sempre consultado.
@@ -104,7 +109,7 @@ class HybridPolicy:
                     continue
                 empty.pop(action, None)
                 target = self._target(action, consulted[action], exploring, rng)
-            return Decision(action, target, round(scores[action], 6), self._trace(observation, mask, ranked, ctx, action, target, epsilon, exploring, consulted))
+            return Decision(action, target, round(scores[action], 6), self._trace(observation, mask, ranked, ctx, action, target, epsilon, exploring, consulted, unwanted))
         return None
 
     @staticmethod
@@ -123,7 +128,7 @@ class HybridPolicy:
         top = max(s for s, _ in scored)
         return options[rng.choice([i for s, i in scored if s == top])]
 
-    def _trace(self, observation, mask, ranked, ctx, action, target, epsilon, exploring, consulted) -> Dict[str, Any]:
+    def _trace(self, observation, mask, ranked, ctx, action, target, epsilon, exploring, consulted, unwanted) -> Dict[str, Any]:
         """Tudo o que é preciso para inspecionar e REPRODUZIR a decisão (21 §21.47-21.48)."""
         top = ranked[:5]
         confidence = 1.0 if len(ranked) == 1 else ranked[0][0] - ranked[1][0]
@@ -131,4 +136,4 @@ class HybridPolicy:
                 "factors": model.explain(self.weights, ctx.goal, action, model.state_features(observation), visible.enrich(target)),
                 "memory": {"traits": dict(ctx.memory["traits"]), "last_action": ctx.memory.get("last_action"),
                            "actions": {a: {"n": e["n"], "mean": e["mean"]} for a, e in ctx.memory["actions"].items()}},
-                "targets": consulted, "targeted": sorted(a for a, m in mask.items() if m["available"] and m["target_required"])}
+                "targets": consulted, "unwanted": unwanted, "targeted": sorted(a for a, m in mask.items() if m["available"] and m["target_required"])}
