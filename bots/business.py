@@ -96,6 +96,14 @@ def needs(owned: List[int]) -> Needs:
     builders = {pk for pk in owned if kinds[pk] == CompanyType.CONSTRUCTION.value and construction.active_job(pk) is None}
     build = builders if builders and PublicWork.objects.filter(status="open").exists() else set()
     trim = {pk for pk in owned if essential_staff[pk] > 1 and _bleeding(pk)}
+    from . import firm
+    if firm.on():
+        now = game_clock.now()
+        for c in Company.objects.filter(pk__in=owned):
+            if essential_staff[c.pk] > 1 and firm.overstaffed(c, firm.books(c, now)):
+                trim.add(c.pk)
+            elif c.pk not in choose and not vacancies[c.pk] and firm.needs_staff(c, firm.books(c, now)):
+                hire.add(c.pk)
     return Needs(idle, short, hire, choose, trim, build)
 
 
@@ -161,8 +169,10 @@ def promised(company_ids: Iterable[int]) -> Dict[Tuple[int, str], int]:
 
 
 def blocking_offers(company_ids: Iterable[int]) -> List[int]:
-    """Anúncios que seguram a mercadoria prometida em contrato: sem cancelar algum, a entrega falha com o armazém cheio."""
-    found: List[int] = []
+    """Anúncios que seguram a mercadoria prometida em contrato: sem cancelar algum, a entrega falha com o armazém cheio. E os encalhados, que voltam mais baratos."""
+    from . import firm
+    company_ids = list(company_ids)
+    found: List[int] = firm.stale_offers(company_ids, game_clock.now()) if firm.on() and company_ids else []
     for (pk, key), units in promised(company_ids).items():
         if stock.free_of(pk, key) < min(units, stock.quantity_of(pk, key)):
             found += Offer.objects.filter(company_id=pk, product__key=key, status="open").order_by("-remaining").values_list("pk", flat=True)[:3]

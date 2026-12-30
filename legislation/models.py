@@ -185,3 +185,26 @@ class Suggestion(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class Campaign(models.Model):
+    """Campanha pública temporária (11 §11.6). `state` nulo = nacional. O custo é congelado ao entrar em vigor."""
+
+    ACTIVE, FINISHED, UNFUNDED, CONFLICT = "active", "finished", "unfunded", "conflict"
+
+    kind = models.CharField(max_length=40)
+    state = models.ForeignKey("geography.State", null=True, blank=True, on_delete=models.PROTECT, related_name="+")
+    percent = models.DecimalField(max_digits=5, decimal_places=2)
+    units = models.PositiveIntegerField()
+    cost_cents = models.BigIntegerField()
+    status = models.CharField(max_length=10, default=ACTIVE, choices=[(x, x) for x in (ACTIVE, FINISHED, UNFUNDED, CONFLICT)])
+    started_at = models.BigIntegerField()
+    ends_at = models.BigIntegerField()
+    proposal = models.OneToOneField(Proposal, on_delete=models.PROTECT, related_name="campaign")
+    hold_id = models.BigIntegerField(null=True, blank=True)
+    ledger_key = models.CharField(max_length=120, blank=True, default="")
+    explained = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["id"]
+        indexes = [models.Index(fields=["kind", "status", "ends_at"], name="campaign_kind_status")]

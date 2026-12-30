@@ -99,13 +99,13 @@ class PropertiesBase(ConstructionBase):
     def built(self, player=None, company=None, kind="high_density_simple"):
         """Um imóvel pronto e as suas unidades, de `player` ou da `company` (o Dono compra o terreno no leilão e o imóvel nasce nele)."""
         self._built += 1
-        lot = self.lot(n=-self._built)
+        k = params.BUILDING_TYPES[kind]
+        lot = self.lot(params.FAMILY_USE[k.family].value, -self._built)
         if company is not None:
             self.sold_to(self.boss, lot, price=1_000 + self._built, party=self.company_ref(company))
         else:
             self.sold_to(player, lot, price=1_000 + self._built)
-        k = params.BUILDING_TYPES[kind]
-        b = Building.objects.create(lot=lot, kind=k.key, units=k.units, qol_bonus=k.qol_bonus, completed_at=self.clk.now())
+        b = Building.objects.create(lot=lot, kind=k.key, family=k.family.value, level=k.level, units=k.units, qol_bonus=k.qol_bonus, completed_at=self.clk.now())
         housing.create_units(b)
         type(lot).objects.filter(pk=lot.pk).update(occupation=Occupation.OCCUPIED.value)
         return b

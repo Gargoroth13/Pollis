@@ -192,7 +192,7 @@ class JourneyTests(PageBase):
 
     def test_forms_ask_for_numbers_not_for_code(self):
         from web import fields
-        self.assertEqual({f.kind for fs in fields.FIELDS.values() for f in fs} - {"choice", "money", "int", "text", "bool", "day"}, set())
+        self.assertEqual({f.kind for fs in fields.FIELDS.values() for f in fs} - {"choice", "money", "int", "text", "bool", "day", "long"}, set())
         self.assertEqual(fields.target_from("open_position", {"company": "1", "kind": '"worker"', "salary_cents": "10", "needs_physical": "12"}, 1),
                          {"company": 1, "kind": "worker", "salary_cents": 1000, "requirements": {"physical": 12}})
         self.assertEqual(fields.target_from("set_budget_plan", {"city": "1", "area_health": "50,00"}, 1), {"city": 1, "lines": {"health": 5000}})

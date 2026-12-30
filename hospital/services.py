@@ -29,7 +29,7 @@ from ledger import obligations, services as ledger
 from ledger.constants import Nature
 from ledger.models import Account
 from market import offers, search
-from players import hooks, qol, services as players
+from players import rules, hooks, qol, services as players
 from players.balance import Balance, get_balance
 from players.models import Player
 from players.services import ActionResult
@@ -82,7 +82,7 @@ def on_access(player: Player, now: int) -> None:
         return
     hungry = _undernourished(player.nutrition, bal)
     HospitalStay.objects.get_or_create(player=player, until=player.hospitalized_until, defaults={
-        "city_id": _city_of(player.pk), "admitted_at": player.hospitalized_until - bal.hospitalization_duration_seconds, "malnutrition": hungry, "nutrition_at_admission": player.nutrition,
+        "city_id": _city_of(player.pk), "admitted_at": player.hospitalized_until - bal.hospitalization_duration_seconds if player.hospitalized_since is None else player.hospitalized_since, "malnutrition": hungry, "nutrition_at_admission": player.nutrition,
         "feeding": WAITING if hungry else NOT_NEEDED})
 
 
@@ -233,5 +233,7 @@ def view(player_id: int, limit: int = 10) -> List[Dict[str, Any]]:
 def register() -> None:
     hooks.register_access_hook("hospital.stays", on_access)
     qol.register_qol_base_provider("public_health", policy.qol_bonus)
+    from legislation import campaigns
+    rules.register_stay_reduction("health_campaign", lambda player, at: campaigns.stay_reduction(_city_of(player.pk), at) if campaigns.Campaign.objects.exists() else None)
     ticks.register(ticks.WORLD, TickKind.DAILY, "hospital.city_health", priority=96)(lambda tick, ctx: policy.refresh(tick.at))
     ticks.register(ticks.WORLD, TickKind.HOURLY, TICK_NAME, priority=60)(lambda tick, ctx: feeding_round(tick.at))

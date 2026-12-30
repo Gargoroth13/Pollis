@@ -163,6 +163,13 @@ def _close_override(p: Proposal, t: int) -> None:
 
 
 def _enter_force(p: Proposal, t: int) -> None:
+    from .campaigns import is_campaign, start
+    if is_campaign(p.law_key):                                    # pauta temporária (11 §11.6): começa a campanha; não há lei permanente a criar ou alterar
+        campaign = start(p.law_key, dict(p.params), t, p)
+        p.status, p.deadline_at, p.closed_at = Status.ENACTED.value, None, t
+        p.save(update_fields=["status", "deadline_at", "closed_at"])
+        event(p, EventKind.IN_FORCE, t, None, law=p.law_key, kind=p.kind, old_params=None, new_params=dict(p.params), campaign=campaign.pk, campaign_status=campaign.status)
+        return
     old = Law.objects.select_for_update().filter(key=p.law_key).first()
     spec = catalog.get(p.law_key)
     before = None if old is None or old.status != LawStatus.IN_FORCE.value else dict(old.params)

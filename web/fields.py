@@ -36,10 +36,13 @@ from market import orders, pricing
 from market.models import Offer
 from military import params as military_params, supply
 from military.constants import Facility
-from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Soldier
+from messaging import services as messaging
+from messaging.models import Block, Message
+from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
 from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
+from properties.rent import highest_renewal
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
 from politics import provisional
 from procurement.params import BUYS
@@ -130,6 +133,25 @@ def _builders(p):
 
 def _me_or_companies(p):
     return [({"kind": "player", "id": p}, "Eu")] + [({"kind": "company", "id": c.pk}, c.name) for c in my_companies(p)]
+
+
+def _blocked(p):
+    return list(Block.objects.filter(owner_id=p).order_by("blocked__user__username").values_list("blocked_id", "blocked__user__username"))
+
+
+def _talkable(p):
+    """Requisições abertas em que ele pode falar: as da própria milícia e, para quem tem Matriz ou Indústria, as dos outros. Sem dizer de qual milícia são: a negociação é anônima."""
+    calls = Requisition.objects.filter(status="open").select_related("product")
+    calls = calls if messaging.can_supply(p) else calls.filter(militia__leader_id=p)
+    return [(r.pk, f"Requisição #{r.pk}: {r.quantity} {r.product.name}, {reais(r.unit_price_cents)} cada") for r in calls.order_by("-pk")[:MAX_OPTIONS]]
+
+
+def _talks(p):
+    return [(t["talk"], f"Requisição #{t['requisition']}, interessado nº {t['number']}") for t in messaging.talks(p) if t["open"] and t["leader"]]
+
+
+def _received(p):
+    return [(m.pk, f"nº {m.pk}, {'na requisição #' + str(m.talk.requisition_id) if m.talk_id else 'de ' + m.sender.user.username}: {m.text[:60]}") for m in Message.objects.filter(recipient_id=p, report__isnull=True).select_related("sender__user", "talk").order_by("-pk")[:MAX_OPTIONS]]
 
 
 def _players(p):
@@ -250,10 +272,19 @@ def _my_units(p):
     return [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index}") for u in Unit.objects.filter(building__lot_id__in=[pk for pk, _ in _my_lots(p)]).select_related("building")]
 
 
+def _rentals_to_renew(p):
+    """Os aluguéis em que o jogador (ou empresa dele) é parte, com até quando vão, quanto se paga e o máximo que a lei deixa pedir na renovação."""
+    from .details import day_label
+    mine = _mine(p, "party_a_kind", "party_a_id") | _mine(p, "party_b_kind", "party_b_id")
+    return [(c.pk, f"#{c.pk} lote {c.terms['lot']}: {reais(c.terms['amount_cents'])}, até {day_label(c.ends_on)}; na renovação, no máximo {reais(int(highest_renewal(c).value))}")
+            for c in Contract.objects.filter(mine, type="rent", status__in=("active", "defaulted"), ends_on__isnull=False).order_by("ends_on")[:MAX_OPTIONS]]
+
+
 def _residences(p):
     leased = [c.terms.get("lot") for c in Contract.objects.filter(type="rent", status="active", party_b_kind="player", party_b_id=p)]
     rented = [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index} (alugada)") for u in Unit.objects.filter(building__lot_id__in=[x for x in leased if x]).select_related("building")]
-    return [(None, "Moradia inicial")] + _my_units(p) + rented
+    homes = [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index}") for u in Unit.objects.filter(building__family="residential", building__lot_id__in=[pk for pk, _ in _my_lots(p)]).select_related("building")]
+    return [(None, "Moradia inicial")] + homes + rented
 
 
 def _listings(mine):
@@ -576,6 +607,9 @@ OFFICE = "NOT_OFFICE_HOLDER"
 SCALAR = {"travel": C("lot", "Destino", _lots), "consume": C("product", "Item", _food)}
 
 FIELDS: Dict[str, Tuple[Field, ...]] = {
+    "send_message": (C("recipient", "Para", _players), C("contract", "Sobre um contrato", _contracts("proposed", "active", "defaulted"), required=False), Field("text", "Mensagem", "long")),
+    "talk_requisition": (C("requisition", "Requisição", _talkable), C("talk", "Responder a (só para quem pediu)", _talks, required=False), Field("text", "Mensagem", "long")), "block_player": (C("player", "Jogador", _players),), "unblock_player": (C("player", "Jogador", _blocked),),
+    "report_message": (C("message", "Mensagem", _received), Field("reason", "Por que está denunciando", "text")),
     "send_item": (C("recipient", "Para", _players), C("product", "Item", _my_items), Field("quantity", "Quantidade")),
     "auto_consumption": (Field("enabled", "Ligar", "bool"), C("preferred", "Alimento preferido", lambda p: [(None, "Sem preferência")] + _food(p))),
     "change_school": (C("school", "Escola", _schools),),
@@ -643,6 +677,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "unlist_rent": (C("listing", "Anúncio", _rentals(True)), C("owner", "Dono", _me_or_companies)),
     "rent_unit": (C("listing", "Anúncio", _rentals(False)), C("tenant", "Inquilino", _me_or_companies),
                   Field("starts_on", "Começa em (dias a partir de hoje)", "day"), Field("ends_on", "Termina em (dias a partir de hoje)", "day")),
+    "renew_rent": (C("contract", "Aluguel", _rentals_to_renew), C("party", "Em nome de", _contract_parties), M("amount", "Novo aluguel (R$)"), Field("ends_on", "Novo fim (dias a partir de hoje)", "day")),
     "change_lot_use": (C("lot", "Lote", _my_lots), C("owner", "Dono", _me_or_companies), C("use", "Novo uso", USES)),
     "register_candidacy": (C("election", "Eleição", _elections("registration")),),
     "vote": (C("election", "Eleição", _elections("voting")), C("candidate", "Candidato", _candidates)),

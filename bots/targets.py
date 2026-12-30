@@ -13,6 +13,8 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
 
+from django.db.models import Q
+
 from budget import bonds, debt, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
@@ -29,35 +31,42 @@ from core import clock as game_clock
 from geography.models import City, Lot
 from insolvency import services as insolvency
 from inventory.auto import settings_of
-from inventory.basket import daily_nutrition_need, edible_keys
+from inventory.basket import edible_keys
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from ledger.money import competence_day_of
 from hospital import policy as hospital
 from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
-from market import pricing, orders, search
+from market import pricing, orders, search, subsidy
 from market.models import Offer
+from messaging import services as messaging
+from messaging.models import Block, Message
 from military import operations, params as military_params, services as military, supply
 from military.constants import Facility
 from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
 from players import registry
 from players.models import Player
-from politics import provisional, rules as politics_rules, seats as politics_seats
+from politics import provisional, rules as politics_rules, seats as politics_seats, services as politics_services
 from politics.constants import Office
 from politics.models import Candidacy, Election
+from properties import params as property_params, rent
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
-from schools import expansion, materials, private, staff as school_staff, university
+from schools import expansion, materials, params as school_params, private, staff as school_staff, university
 from procurement import services as procurement
 from procurement.params import BUYS, HOSPITAL_FOODS
 from procurement.services import stock_of
 from schools.materials import max_materials
 from schools.models import School, StaffApplication, StaffPosition
 from schools.services import current_enrollment
+from travel import services as travel
+from travel.models import Journey, PlayerLocation
 from works import services as works
 from works.models import PublicWork
 
-from . import business, tuning
+from . import business, firm, purpose, tuning
+from .constants import Goal
+from .seeds import derive_seed, rng_for
 
 MAX_CANDIDATES = 6
 ORDER_SHARE = 0.25                                     # parte do dinheiro que pode ficar presa em ordens de compra: o resto paga salários, estoque e comida
@@ -78,6 +87,8 @@ class View:
     player_id: int
     rng: random.Random
     now: int
+    personality: Optional[str] = None                 # do próprio Bot
+    goal: Optional[str] = None
 
     def __post_init__(self):
         self.day = competence_day_of(self.now)
@@ -90,9 +101,11 @@ class View:
     @functools.cached_property
     def spare(self) -> int:
         """O que sobra depois de guardar `RESERVE_DAYS` dias da comida mais barata à venda: é com isto que se compra o que pode esperar. Planejamento de qualquer jogador prudente."""
-        rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
-        costs = [r["unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows]
-        return max(0, self.money - int(min(costs, default=0) * float(daily_nutrition_need().value) * tuning.RESERVE_DAYS))
+        return max(0, self.money - purpose.day_of_food() * tuning.RESERVE_DAYS)
+
+    @property
+    def boss(self) -> bool:
+        return bool(self.owned)
 
     def pick(self, items, k: int = MAX_CANDIDATES) -> List[Any]:
         items = list(items)
@@ -134,8 +147,28 @@ def _share(amount: int, *percents: int) -> List[int]:
 @_for("travel")
 def _travel(v):
     """Alguns lugares quaisquer e as sedes dos governos com inscrição de candidatura aberta (é preciso estar lá, 06.5): informação pública."""
+    if purpose.on():
+        return _useful_trips(v)
     seats = {politics_seats.seat_of(Office(o), t) for o, t in Election.objects.filter(status="registration", registration_ends_at__gt=v.now).values_list("office", "territory")}
     return v.pick(sorted(seats - {None}), 3) + v.pick(Lot.objects.order_by("pk").values_list("pk", flat=True), 3)
+
+
+def _useful_trips(v) -> List[int]:
+    """A sede onde só falta a presença para a pessoa se candidatar; e, para quem é curioso, um bairro aonde nunca foi, de vez em quando, se a passagem é troco (até 1% do que sobra)."""
+    out = set()
+    if politics_rules.open_candidacy(v.player_id) is None and v.mandate is None:
+        for pk, office, territory in Election.objects.filter(status="registration", registration_ends_at__gt=v.now).values_list("pk", "office", "territory"):
+            refusal = politics_services.candidacy_refusal(v.player_id, {"election": pk}, v.now)
+            if refusal is not None and refusal.code == "NOT_AT_GOVERNMENT_SEAT":
+                out.add(politics_seats.seat_of(Office(office), territory))
+    trips = sorted(out - {None})
+    if not trips and purpose.curious(v.personality, v.goal) and not Journey.objects.filter(player_id=v.player_id, departed_at__gt=v.now - purpose.TRIP_DAYS * 86_400).exists():
+        been = set(Journey.objects.filter(player_id=v.player_id).values_list("destination__neighborhood_id", flat=True))
+        new = Lot.objects.exclude(neighborhood_id__in=been).order_by("pk")
+        here = PlayerLocation.objects.select_related("lot").filter(player_id=v.player_id).first()
+        if here is not None:
+            trips = [lot.pk for lot in v.pick(new.exclude(neighborhood_id=here.lot.neighborhood_id), 3) if travel.quote_travel(here.lot, lot).amount * 100 <= v.spare]
+    return trips
 
 
 @_for("consume")
@@ -145,6 +178,8 @@ def _consume(v):
 
 @_for("send_item")
 def _send_item(v):
+    if purpose.on():
+        return purpose.gifts(v.player_id, v.personality, v.now)
     items = v.pick(InventoryItem.objects.filter(player_id=v.player_id, quantity__gt=0).values_list("product__key", flat=True), 2)
     others = v.pick(Player.objects.exclude(pk=v.player_id).values_list("pk", flat=True), 2)
     return [{"recipient": o, "product": p, "quantity": 1} for o in others for p in items]
@@ -158,6 +193,10 @@ def _auto(v):
 @_for("enroll_course")
 def _enroll_course(v):
     city = university.university_city(v.player_id)
+    if purpose.on():
+        k = purpose.favourite_course(v.player_id, sorted(set(university.COURSES) - set(university.diplomas_of(v.player_id))))
+        price = 0 if k is None else university.price_of(city, k) if city is not None else school_params.COURSE_PRICE_CENTS[k]
+        return [{"course": k}] if k is not None and purpose.afford_course(v.goal, v.spare, price) else []
     return [{"course": k} for k in university.COURSES if city is None or university.price_of(city, k) <= v.spare]              # estudar é investimento, mas não com o dinheiro da comida
 
 
@@ -208,6 +247,11 @@ def _school_materials(v):
     return [{"school": job.school_id, "offer": o.pk, "quantity": q} for o in rows for q in {min(o.remaining, free, left // o.unit_price_cents)} if q > 0]
 
 
+def _fair_course(v, course, low, high) -> int:
+    """De metade ao dobro do preço de partida do jogo, pela cabeça de quem governa."""
+    return min(high, max(low, school_params.COURSE_PRICE_CENTS[course] * rng_for(derive_seed("fair course", v.player_id, course)).randint(5, 20) // 10))
+
+
 @_for("set_course_price")
 def _course_price(v):
     city = _own_city(v)
@@ -216,6 +260,9 @@ def _course_price(v):
     course = v.rng.choice(sorted(university.COURSES))
     low, high = university.price_bounds()
     now = university.price_of(city, course)
+    if purpose.on():                                           # o preço que ESTE prefeito acha justo, sempre o mesmo: perto dele, não mexe
+        fair = _fair_course(v, course, low, high)
+        return [] if abs(fair - now) * 10 < max(1, now) else [{"city": city, "course": course, "price_cents": fair}]
     return [{"city": city, "course": course, "price_cents": p} for p in sorted({min(high, max(low, now * share // 100)) for share in (70, 130)}) if p != now]
 
 
@@ -356,6 +403,8 @@ def _own_company(v):
 
 @_for("open_position")
 def _open_position(v):
+    if firm.on():
+        return firm.vacancies(list(v.companies), v.now)
     out = []
     for c in v.companies:
         if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() < 3:            # não inunda o próprio mural
@@ -369,6 +418,8 @@ def _open_position(v):
 
 @_for("close_position")
 def _close_position(v):
+    if firm.on():
+        return [{"position": p} for p in firm.stale_vacancies([c.pk for c in v.companies], v.now)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.OPEN.value).values_list("pk", flat=True)]
 
 
@@ -376,6 +427,8 @@ def _close_position(v):
 def _dismiss(v):
     """Empresa sem caixa para os salários: alguém da função repetida. Fora isso, qualquer um."""
     tight = business.needs([c.pk for c in v.owned]).trim
+    if firm.on():
+        return [{"position": p} for c in v.owned if c.pk in tight for p in firm.leaving(c)]             # dispensar alguém de quem se precisa não é uma opção que um Dono considere
     if tight:
         return [{"position": p} for p in Position.objects.filter(company_id__in=tight, status=PositionStatus.FILLED.value, kind__in=set(business.ESSENTIAL.values())).values_list("pk", flat=True)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value)
@@ -391,6 +444,8 @@ def _apply(v):
 
 @_for("withdraw_application")
 def _withdraw_application(v):
+    if purpose.on() and not Position.objects.filter(holder_id=v.player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).exists():
+        return []                                              # quem procura emprego não retira a própria candidatura
     return [{"application": a} for a in Application.objects.filter(applicant_id=v.player_id, status=ApplicationStatus.PENDING.value).values_list("pk", flat=True)]
 
 
@@ -449,6 +504,10 @@ def _create_offer(v):
             if item.product.key in inputs:
                 continue                                   # é o que a própria equipe vai usar
             free = item.quantity - stock.reserved_of(c.pk, item.product_id) - kept.get((c.pk, item.product.key), 0)
+            if firm.on() and free > 0:
+                price = firm.asking_price(c, item.product, firm.books(c, v.now), v.now, Decimal(v.rng.choice((98, 100, 102))) / 100)
+                out += [] if price is None else [{"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": price}]
+                continue
             price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
             if price is not None:
                 floor = business.break_even(c.pk, item.product.key, v.now) if tuning.get("margin") else None
@@ -471,6 +530,8 @@ def _price(v, product, positions) -> Optional[int]:
 @_for("cancel_offer")
 def _cancel_offer(v):
     """Primeiro o anúncio que segura a mercadoria de um contrato; sem isso, qualquer um."""
+    if firm.on():
+        return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies])]                     # retirar um anúncio que vende não serve para nada
     return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies]) or Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
 
 
@@ -534,9 +595,10 @@ def _buy_offer(v):
     if v.money > 0:
         me = {"kind": "player", "id": v.player_id}
         pantry = sum(InventoryItem.objects.filter(player_id=v.player_id, product__is_consumable=True).values_list("quantity", flat=True))
-        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", max_price=v.money, sells_now=True)), 3):
-            out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, min(4, r["remaining"], v.money // r["unit_price_cents"])})]
-        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", max_price=v.spare, sells_now=True), 10) if v.spare > 0 else []
+        for r in () if pantry >= FULL_PANTRY else v.pick(search.cheapest_per_product(search.Query(purpose="food", audience="player", wallet=v.money, sells_now=True)), 3):
+            fits = subsidy.affordable_units(catalog.get_product(r["product"]), r["unit_price_cents"], v.player_id, r["company"], v.money, min(4, r["remaining"], r["sells_now"]))
+            out += [{"offer": r["offer"], "quantity": q, "buyer": me} for q in sorted({1, fits}) if 0 < q <= fits]
+        goods = search.cheapest_per_product(search.Query(purpose="consumer_goods", audience="player", wallet=v.spare, sells_now=True), 10) if v.spare > 0 else []
         out += [{"offer": r["offer"], "quantity": 1, "buyer": me} for r in v.pick(goods, 1)]
     for c in v.companies:
         cash = v.cash(c)
@@ -662,12 +724,16 @@ def _landless(v) -> List[Company]:
 @_for("bid_auction")
 def _bid_auction(v):
     out = []
+    mine = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count()) if purpose.on() else 0
     for c in _landless(v)[:1]:
         for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now, lot__category="rural"), 2):
             price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
             out.append({"auction": a.pk, "bidder": {"kind": "company", "id": c.pk}, "amount": price})
     for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now), 4):
         price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
+        if purpose.on():
+            out += [{"auction": a.pk, "bidder": {"kind": "player", "id": v.player_id}, "amount": price}] if price <= mine else []             # a empresa dele só disputa terreno que ela usa (acima)
+            continue
         out += [{"auction": a.pk, "bidder": p, "amount": price} for p in v.parties() if p["kind"] != "player" or price <= v.spare]
     return out
 
@@ -675,6 +741,13 @@ def _bid_auction(v):
 @_for("list_property")
 def _list_property(v):
     from properties.services import last_paid_price
+    if purpose.on():                                           # vende quem precisa do dinheiro, pelo que o lote vale; quem vive de imóveis, com 20% de ganho sobre o que pagou
+        needy, trader = v.spare == 0, v.goal == Goal.PROPERTIES.value
+        out = []
+        for t in _spare_titles(v) if needy or trader else []:
+            worth, paid = purpose.fair_price(t["lot"], v.now), last_paid_price(t["lot"]) or 0
+            out.append({**t, "price": worth if needy else max(worth, paid * 6 // 5)})
+        return out
     return [{**t, "price": (last_paid_price(t["lot"]) or 100_000) * v.rng.choice((100, 120, 150)) // 100} for t in _spare_titles(v)]
 
 
@@ -686,6 +759,9 @@ def _unlist(v):
 @_for("buy_property")
 def _buy_property(v):
     rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.spare).values_list("pk", flat=True), 3)
+    if purpose.on():                                           # até o que o lote vale (e 10% a mais), dentro do que ele separa para terra: comprar caro para revender mais caro ao próximo é uma bolha, não um plano
+        budget = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count())
+        rows = [pk for pk, lot, price in Listing.objects.filter(pk__in=rows, price_cents__lte=budget).exclude(seller_kind="player", seller_id=v.player_id).values_list("pk", "lot_id", "price_cents") if price * 10 <= purpose.fair_price(lot, v.now) * 11]
     farms = [{"listing": li, "party": {"kind": "company", "id": c.pk}} for c in _landless(v)[:1]
              for li in v.pick(Listing.objects.filter(status="open", lot__category="rural", price_cents__lte=v.cash(c)).values_list("pk", flat=True), 2)]
     return farms + [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]
@@ -717,14 +793,37 @@ def _unlist_rent(v):
 
 @_for("rent_unit")
 def _rent_unit(v):
-    rows = v.pick(RentListing.objects.filter(status="open").values_list("pk", flat=True), 4)
-    return [{"listing": r, "tenant": {"kind": "player", "id": v.player_id}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in rows]
+    """Casa para si; prédio comercial ou industrial para a empresa que ainda não tem onde ficar."""
+    rows = v.pick(RentListing.objects.filter(status="open", unit__building__family="residential").values_list("pk", flat=True), 4)
+    out = [{"listing": r, "tenant": {"kind": "player", "id": v.player_id}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in rows]
+    placed = set(CompanyLocation.objects.filter(company__in=v.companies).values_list("company_id", flat=True)) if v.companies else set()
+    for c in v.companies:
+        family = property_params.COMPANY_BUILDING_FAMILY.get(CompanyType(c.type))
+        if c.pk not in placed and family is not None:
+            offers = RentListing.objects.filter(status="open", unit__building__family=family.value, amount_cents__lte=max(0, v.cash(c)) // 7)
+            out += [{"listing": r, "tenant": {"kind": "company", "id": c.pk}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in v.pick(offers.values_list("pk", flat=True), 2)]
+    return out
+
+
+@_for("renew_rent")
+def _renew_rent(v):
+    """Nos últimos dias do aluguel: o locador pede o que a lei deixa, ou o mesmo; o inquilino propõe manter o valor."""
+    out = []
+    for p in v.parties():
+        for c in Contract.objects.filter(type="rent", status__in=("active", "defaulted"), ends_on__gte=v.day, ends_on__lte=v.day + property_params.RENT_RENEWAL_WINDOW_DAYS).filter(
+                Q(party_a_kind=p["kind"], party_a_id=p["id"]) | Q(party_b_kind=p["kind"], party_b_id=p["id"])):
+            landlord = (c.party_a_kind, c.party_a_id) == (p["kind"], p["id"])
+            amounts = {c.terms["amount_cents"], int(rent.highest_renewal(c).value)} if landlord else {c.terms["amount_cents"]}
+            out += [{"contract": c.pk, "party": p, "amount": a, "ends_on": c.ends_on + 30} for a in sorted(amounts)]
+    return out
 
 
 @_for("set_company_location")
 def _locate(v):
     placed = set(CompanyLocation.objects.filter(company__in=v.companies).values_list("company_id", flat=True))
-    return [{"company": t["owner"]["id"], "lot": t["lot"]} for t in _titles(v) if t["owner"]["kind"] == "company" and t["owner"]["id"] not in placed]
+    rented = [{"company": c.party_b_id, "lot": c.terms["lot"]} for c in Contract.objects.filter(type="rent", status__in=("active", "defaulted"), party_b_kind="company", party_b_id__in=[c.pk for c in v.companies], starts_on__lte=v.day)
+              if c.party_b_id not in placed] if v.companies else []
+    return rented + [{"company": t["owner"]["id"], "lot": t["lot"]} for t in _titles(v) if t["owner"]["kind"] == "company" and t["owner"]["id"] not in placed]
 
 
 @_for("change_lot_use")
@@ -750,13 +849,15 @@ def _vote(v):
 
 @_for("name_substitute")
 def _substitute(v):
-    if v.mandate is None:
-        return []
+    if v.mandate is None or (purpose.on() and politics_services.substitute_of(v.mandate) is not None):
+        return []                                              # já há um: trocar de herdeiro a cada hora não muda nada
     return [{"player": p} for p in v.pick(Player.objects.exclude(pk=v.player_id).values_list("pk", flat=True))]
 
 
 def _law_change(v) -> List[Dict[str, Any]]:
     """Muda UM parâmetro de uma lei em um passo de 1/10 da faixa, a partir dos valores vigentes (a proposta leva o conjunto completo)."""
+    if purpose.on():
+        return purpose.agenda(v.player_id, v.boss, v.rng, v.now)
     out = []
     products = [laws_catalog.get(k) for f in laws_catalog.families() for k in v.pick(laws_catalog.family_keys(f), 1)]
     for spec in (*v.pick(laws_catalog.all_laws(), 3), *(s for s in products if s is not None and laws.in_force(s.key))):
@@ -783,6 +884,12 @@ ENUMERATORS["suggest_law"] = _law_change
 
 @_for("cast_vote")
 def _cast(v):
+    if purpose.on():
+        out = []
+        for pk, key, params in Proposal.objects.filter(pk__in=purpose.laws_to_vote(v.player_id)).values_list("pk", "law_key", "params"):
+            side = purpose.support(v.player_id, v.boss, key, params)
+            out += [{"proposal": pk, "choice": c} for c in (("yes",) if side > 0 else ("no",) if side < 0 else ("yes", "no"))]
+        return out
     return [{"proposal": p, "choice": c} for p in Proposal.objects.filter(status__in=("voting", "override_voting")).values_list("pk", flat=True) for c in ("yes", "no")]
 
 
@@ -800,7 +907,10 @@ def _edit_proposal(v):
     for p in Proposal.objects.filter(author_id=v.player_id, status="discussion").exclude(params=None):
         spec = laws_catalog.get(p.law_key)
         movable = [q for q in spec.params if p.params.get(q.name) is not None] if spec is not None else []
-        if movable:
+        if purpose.on():
+            movable = [(q, new) for q in movable if (new := purpose.step_to_ideal(v.player_id, v.boss, spec, q, p.params[q.name])) is not None]
+            out += [{"proposal": p.pk, "params": {**p.params, q.name: new}} for q, new in movable[:1]]
+        elif movable:
             q = v.rng.choice(movable)
             out.append({"proposal": p.pk, "params": {**p.params, q.name: _nudge(v, q, p.params[q.name])}})
     return out
@@ -813,10 +923,16 @@ def _withdraw_proposal(v):
 
 @_for("adopt_suggestion")
 def _adopt(v):
+    if purpose.on():
+        return [{"suggestion": pk} for pk, key, params in Suggestion.objects.filter(status="pending").values_list("pk", "law_key", "params") if purpose.support(v.player_id, v.boss, key, params) > 0]
     return [{"suggestion": s} for s in Suggestion.objects.filter(status="pending").values_list("pk", flat=True)]
 
 
-ENUMERATORS["dismiss_suggestion"] = _adopt
+@_for("dismiss_suggestion")
+def _dismiss_suggestion(v):
+    if purpose.on():
+        return [{"suggestion": pk} for pk, key, params in Suggestion.objects.filter(status="pending").values_list("pk", "law_key", "params") if purpose.support(v.player_id, v.boss, key, params) <= 0]
+    return _adopt(v)
 
 
 @_for("budget_transfer")
@@ -828,6 +944,8 @@ def _transfer(v):
         origin, below, level = (Level.UNION, 0), State.objects.values_list("pk", flat=True), Level.STATE
     else:
         origin, below, level = (Level.STATE, v.mandate.territory), City.objects.filter(state_id=v.mandate.territory).values_list("pk", flat=True), Level.MUNICIPALITY
+    if purpose.on():
+        return purpose.transfers(*origin, level, list(below))
     amounts = _share(ledger.available_of(account_of(*origin).pk), 5, 15)
     return [{"from": {"level": origin[0].value, "id": origin[1]}, "to": {"level": level.value, "id": t}, "amount": a} for t in v.pick(below, 3) for a in amounts]
 
@@ -882,6 +1000,8 @@ def _create_work(v):
         return []
     level, territory = gov
     where = {Level.UNION: {}, Level.STATE: {"neighborhood__city__state_id": territory}, Level.MUNICIPALITY: {"neighborhood__city_id": territory}}[level]
+    if purpose.on() and PublicWork.objects.filter(level=level.value, territory=territory, status="open").exists() and not Company.objects.filter(type=CompanyType.CONSTRUCTION.value, status=CompanyStatus.OPERATING.value).exists():
+        return []                                              # já há uma obra esperando e nenhuma Construtora no país: outra só prenderia mais dinheiro
     lots = Lot.objects.filter(category="institutional", occupation="empty", title__isnull=True, government_seats__isnull=True, barracks__isnull=True, **where).exclude(
         public_works__status__in=("open", "building")).order_by("pk").values_list("pk", flat=True)[:2]
     return [{"government": {"level": level.value, "id": territory}, "kind": k, "lot": lot, "price_cents": int(works.price_ceiling(k).value) * share // 100, "goal": "Obra pública"}
@@ -981,6 +1101,9 @@ def _found_militia(v):
 
 @_for("request_militia")
 def _request_militia(v):
+    if purpose.on():                                           # quem foi recusado não insiste na mesma porta antes de um mês
+        refused = set(JoinRequest.objects.filter(player_id=v.player_id, status="rejected", decided_at__gt=v.now - 30 * 86_400).values_list("militia_id", flat=True))
+        return [{"militia": m} for m in v.pick(Militia.objects.exclude(leader=None).exclude(pk__in=refused).values_list("pk", flat=True), 3)]
     return [{"militia": m} for m in v.pick(Militia.objects.exclude(leader=None).values_list("pk", flat=True), 3)]
 
 
@@ -1084,3 +1207,47 @@ def _mobilize_soldiers(v):
 @_for("request_reinforcements")
 def _request_reinforcements(v):
     return [{"operation": op.pk} for op in operations.active().values()]
+
+
+# --- comunicação (R-07) --------------------------------------------------------------------------------------------------------------------------
+# Frases prontas, sem modelo de linguagem. Ninguém interpreta o texto: quem decide preço e aceite são as ações de sempre. Um Bot fala UMA vez por assunto, e não puxa conversa à toa.
+
+@_for("send_message")
+def _send_message(v):
+    """Sobre uma proposta de contrato que ele fez e espera resposta há um dia: um lembrete ao outro lado."""
+    out, said = [], set(Message.objects.filter(sender_id=v.player_id, contract__isnull=False).values_list("contract_id", flat=True))
+    for p in v.parties():
+        for c in Contract.objects.filter(status="proposed", created_at__lt=v.now - 86_400).filter(Q(party_a_kind=p["kind"], party_a_id=p["id"], proposed_by="a") | Q(party_b_kind=p["kind"], party_b_id=p["id"], proposed_by="b")).exclude(pk__in=said)[:3]:
+            other = messaging.contract_sides(c)[1 if c.proposed_by == "a" else 0] - {v.player_id}
+            out += [{"recipient": who, "contract": c.pk, "text": f"Olá! A proposta do contrato #{c.pk} está esperando a sua resposta."} for who in sorted(other)[:1]]
+    return out
+
+
+@_for("talk_requisition")
+def _talk_requisition(v):
+    """O interessado que tem o produto pergunta se o pedido continua de pé; quem pediu responde a quem ainda não teve resposta."""
+    out = [{"requisition": t["requisition"], "talk": t["talk"], "text": "Sim, o pedido continua valendo nestas condições."} for t in messaging.talks(v.player_id) if t["open"] and t["leader"] and not any(m["mine"] for m in t["messages"])]
+    if messaging.can_supply(v.player_id):
+        have = {key for c in v.companies for key in StockItem.objects.filter(company=c, quantity__gt=0).values_list("product__key", flat=True)}
+        out += [{"requisition": r, "text": "Tenho o produto. O pedido ainda está valendo?"} for r in Requisition.objects.filter(status="open", product__key__in=have).exclude(talks__seller_id=v.player_id).values_list("pk", flat=True)[:3]]
+    return out
+
+
+@_for("block_player")
+def _block_player(v):
+    """Quem escreveu três ou mais vezes sem que ele tenha respondido uma só."""
+    from collections import Counter
+    wrote = Counter(Message.objects.filter(recipient_id=v.player_id, talk__isnull=True).values_list("sender_id", flat=True))
+    answered = set(Message.objects.filter(sender_id=v.player_id, talk__isnull=True).values_list("recipient_id", flat=True))
+    return [{"player": p} for p, n in wrote.items() if n >= 3 and p not in answered]
+
+
+@_for("unblock_player")
+def _unblock_player(v):
+    return [{"player": p} for p in Block.objects.filter(owner_id=v.player_id, at__lt=v.now - 30 * 86_400).values_list("blocked_id", flat=True)]
+
+
+@_for("report_message")
+def _report_message(v):
+    """Denunciar exige julgar um texto, e Bot não lê texto: nunca denuncia."""
+    return []

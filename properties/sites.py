@@ -35,8 +35,9 @@ from geography.constants import Occupation, Resource
 from geography.models import Lot, ResourceDeposit
 from players.models import Player
 from players.services import ActionResult
+from ledger.money import competence_day_of
 
-from . import params, uses
+from . import housing, params, uses
 from .common import authority, is_int, lock, positive, refuse
 from .constants import ListingStatus, OwnerKind, SiteStatus
 from .models import Building, CompanyLocation, ConstructionSite, Listing
@@ -214,8 +215,14 @@ def location_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
     lot = Lot.objects.filter(pk=lot_id).first()
     if lot is None:
         return refuse("LOT_NOT_FOUND", lot=lot_id)
-    if owner_of_lot(lot.pk) != (OwnerKind.COMPANY, company_id):
-        return refuse("LOT_NOT_OWNED_BY_COMPANY", lot=lot_id, company=company_id)       # J1: a empresa só ocupa lote que possui
+    owner, lease = owner_of_lot(lot.pk) == (OwnerKind.COMPANY, company_id), housing.lease_of_lot(lot.pk)
+    tenant = lease is not None and housing.is_tenant(lease, OwnerKind.COMPANY, company_id)
+    if not owner and not tenant:
+        return refuse("LOT_NOT_OWNED_BY_COMPANY", lot=lot_id, company=company_id)       # J1: a empresa só ocupa lote que possui ou o prédio que aluga (R-08)
+    if owner and lease is not None:
+        return refuse("UNIT_LEASED", lot=lot_id, contract=lease.pk)                       # quem alugou para outro não o ocupa
+    if tenant and lease.starts_on > competence_day_of(game_clock.now()) and not lease.terms.get("renews"):
+        return refuse("LEASE_NOT_STARTED", lot=lot_id, starts_on=lease.starts_on)
     here = CompanyLocation.objects.filter(lot=lot).first()
     if here is not None:
         return refuse("ALREADY_LOCATED_HERE" if here.company_id == company_id else "LOT_HAS_COMPANY", lot=lot_id)    # J3: uma empresa por lote
@@ -225,7 +232,7 @@ def location_refusal(actor_id: Any, target: Any) -> Optional[ActionResult]:
         if refusal is not None:
             return refusal
     if (ConstructionSite.objects.filter(lot=lot, status=SiteStatus.ACTIVE.value).exists()
-            or Listing.objects.filter(lot=lot, status=ListingStatus.OPEN.value).exists()):
+            or (owner and Listing.objects.filter(lot=lot, status=ListingStatus.OPEN.value).exists())):
         return refuse("LOT_RESERVED", lot=lot_id)
     refusal = uses.use_refusal(lot, use)
     if refusal is not None:
@@ -266,6 +273,17 @@ def set_company_location(actor_id: Any, target: Any) -> ActionResult:
         CompanyLocation.objects.create(company_id=company_id, lot_id=lot_id, since=game_clock.now())
         _set_occupation(lot_id, True)
         return ActionResult(True, "OK", {"company": company_id, "lot": lot_id, "left": old})
+
+
+def leave_if_not_entitled(lot_id: int) -> Optional[int]:
+    """Depois de o dono ou o aluguel do lote mudar: a empresa que já não é dona nem inquilina deixa o prédio. Quem continua com direito fica. O lote deve estar travado."""
+    row = CompanyLocation.objects.filter(lot_id=lot_id).first()
+    if row is None or owner_of_lot(lot_id) == (OwnerKind.COMPANY, row.company_id):
+        return None
+    lease = housing.lease_of_lot(lot_id)
+    if lease is not None and housing.is_tenant(lease, OwnerKind.COMPANY, row.company_id):
+        return None
+    return drop_location_of_lot(lot_id)
 
 
 def drop_location_of_lot(lot_id: int) -> Optional[int]:

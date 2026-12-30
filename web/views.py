@@ -14,6 +14,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounts.models import Usuario
+from messaging import services as messaging
 from players import registry
 from players.models import Player
 from ledger import services as ledger
@@ -95,9 +96,12 @@ def section(request, player_id, slug):
     status = _state(request, player_id)
     available = {a.action_id: a for a in registry.available_actions(player_id)} if current.actions else {}
     cards = [_card(player_id, f, available) for f in current.actions]
-    return render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
+    page = render(request, "web/section.html", {"sections": nav.SECTIONS, "current": current, "state": status, "panel": panels.PANELS[slug](player_id),
                                                 "cards": [c for c in cards if c["available"]], "blocked": _by_reason(cards),
                                                 "market": market.view(player_id, request.GET) if slug == "mercado" else None, "links": details.section_links(player_id, slug)})
+    if slug == "mensagens":
+        messaging.read_talks(player_id)                                   # as conversas de requisição aparecem inteiras nesta página: ver é ler
+    return page
 
 
 def _measure(player_id):
@@ -157,6 +161,13 @@ def notices(request, player_id):
     response = _detail(request, player_id, journal.page(player_id))
     request.session["notices_seen_at"] = game_clock.now()
     return response
+
+
+@require_GET
+@with_player
+def conversation(request, player_id, pk):
+    raw = request.GET.get("antes", "")
+    return _detail(request, player_id, details.conversation(player_id, pk, int(raw) if raw.isdigit() and len(raw) < 19 else None))
 
 
 @require_GET

@@ -16,6 +16,10 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
                   O Prefeito com o hospital sem reserva pensa em comprar comida no Varejo ou em propor um contrato a quem produz (peso de `business`)
   waste           heurística auxiliar: bem alimentado, comer só desperdiça comida
   margin          heurística auxiliar: com 1, o Dono não anuncia abaixo do que a unidade custou a ele (material, salários e imposto). Com 0, só o sorteio e o aprendizado decidem o preço
+  purpose         com 1, o Bot só age quando a ação serve para algo (`bots.purpose`): não troca o substituto que já tem, não repete sugestão, não viaja sem motivo, repassa a quem precisa.
+                  Com 0, o comportamento até 2026-12-29 (grupo de comparação)
+  management      com 1, o Dono administra (`bots.firm`): contrata quando falta gente, oferece o salário que atrai, dispensa quem sobra e acerta o preço pelo estoque. Com 0, vagas e preços
+                  sorteados, como até 2026-12-29
   job             heurística auxiliar: quem tem emprego pensa em Trabalhar. O salário de um Trabalhar (R$ 5) é pequeno perto do que o Bot já tem, e o reward mal o distinguia de zero
 """
 from __future__ import annotations
@@ -23,12 +27,13 @@ from __future__ import annotations
 import contextlib
 from typing import Any, Dict, Iterator, Mapping
 
-DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0}
+DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.4, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0, "purpose": 1.0, "management": 1.0}
 _values: Dict[str, float] = dict(DEFAULTS)
 HUNGRY_BELOW = 60.0
 FULL_ABOVE = 80.0                          # comer daqui para cima joga fora parte da refeição (a Nutrição para em 100)
 PROVISION_BELOW = 90.0
 RESERVE_DAYS = 5
+RICH_DAYS = 30
 ANSWERS = ("accept_contract", "decline_contract")
 OWNER_CUES = {"cancel_order": "orders_to_drop", "take_public_work": "works_to_take", "dismiss_employee": "companies_to_trim", "cancel_offer": "offers_to_drop", "create_offer": "companies_to_sell", "open_position": "companies_to_hire", "approve_application": "companies_to_choose"}      # e buy_offer, junto com a fome
 
@@ -58,11 +63,14 @@ def override(values: Mapping[str, Any]) -> Iterator[None]:
 def instinct(observation: Mapping[str, Any], action: str) -> float:
     """Heurísticas auxiliares, pela observação do próprio Bot. Fome: 0 bem alimentado; cresce até `hunger` com a Nutrição em zero. Negócio: `business` enquanto a empresa pedir. Emprego: `job` para quem tem um."""
     if action == "work":
-        return get("job") * bool(observation.get("employed"))
+        poor = max(0.0, 1.0 - float(observation.get("food_days", RICH_DAYS)) / RICH_DAYS) if get("purpose") else 0.0         # quanto menos comida o dinheiro compra, mais o salário vale
+        return get("job") * (1.0 + 2.0 * poor) * bool(observation.get("employed"))
     if action in OWNER_CUES:
         return get("business") * bool(observation.get(OWNER_CUES[action]))
     if action == "fund_company":
         return get("rescue") * bool(observation.get("companies_in_default") and int(observation.get("money_cents") or 0) > 0)
+    if action == "cast_vote":
+        return get("answer") * bool(get("purpose") and observation.get("laws_to_vote"))
     if action in ANSWERS:
         return get("answer") * bool(observation.get("contracts_waiting")) * (1.0 if action == "accept_contract" else 0.5)
     if action in ("buy_hospital_food", "propose_contract") and observation.get("hospital_short"):

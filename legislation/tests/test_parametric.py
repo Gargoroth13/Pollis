@@ -19,8 +19,8 @@ from .enact import enact
 
 class CatalogTests(SimpleTestCase):
     def setUp(self):
-        saved = dict(catalog._catalog), dict(catalog._floors)
-        self.addCleanup(lambda: (catalog.clear_catalog(), catalog._catalog.update(saved[0]), catalog._floors.update(saved[1])))
+        saved = dict(catalog._catalog), dict(catalog._floors), dict(catalog._families)
+        self.addCleanup(lambda: (catalog.clear_catalog(), catalog._catalog.update(saved[0]), catalog._floors.update(saved[1]), catalog._families.update(saved[2])))
         catalog.clear_catalog()
         parametric.register()
 
@@ -38,6 +38,7 @@ class CatalogTests(SimpleTestCase):
                     ("president_experience", "terms"): ("1", "10", "1"), ("max_consecutive_terms", "terms"): ("1", "10", "2"),
                     ("term_months_mayor", "months"): ("2", "8", "4"), ("term_months_governor", "months"): ("2", "8", "6"),
                     ("term_months_president", "months"): ("2", "8", "6"), ("term_months_deputy", "months"): ("2", "8", "6")}
+        expected[("property_tax", "percent")], expected[("rent_control", "percent")] = ("0", "50", "1"), ("0", "30", "10")                              # 11 §11.3
         expected[("course_price", "floor_cents")], expected[("course_price", "ceiling_cents")] = ("0", "100000", "0"), ("100000", "2000000", "500000")
         for name, high in (("food", "80"), ("material", "100"), ("equipment", "100"), ("durable", "150"), ("military", "100")):
             expected[(f"price_margin_category:{name}", "lower_percent")] = ("10", "90", "50")
@@ -50,7 +51,6 @@ class CatalogTests(SimpleTestCase):
         self.assertEqual(set(table), {("wage_ceiling", "cents"), ("private_tuition_cap", "cents")})
         self.assertIsNone(catalog.get("wage_ceiling").defaults()["cents"])                       # "sem teto": None, nunca 0
         self.assertEqual(catalog.floor_of("budget_floor_education", "percent"), 5)
-        self.assertFalse(set(parametric.PENDING) & {s.key for s in catalog.all_laws()})            # leis de sistemas que ainda não existem não entram
 
     def test_the_wage_group_is_coupled_and_its_values_must_agree(self):
         group = {"minimum_wage", "wage_ceiling"} | set(parametric.MULTIPLIER_LAW.values())

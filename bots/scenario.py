@@ -11,6 +11,7 @@ garante é a forma: governos ocupados por contas reais de Bots, com residência 
      "militias": [{"name": "...", "members": n, "stock": {"produto": n}}],                          # com `grants.militia_bank` explícito; `equipment` e `stock` são opcionais
      "food_economy": {...},                                                                         # fazendas, indústrias e lojas já operando (D-20): ver `economy.py`
      "citizens": {"established_percent": n, "max_account_days": n},                                 # quem já vivia no país antes do dia zero (P-16): ver `citizens.py`
+     "city_stock": {"produto": n},                                                                  # estoque público de CADA Município no dia zero: comida do hospital, Materiais escolares (dotação explícita e registrada)
      "world": {"seed": n, "states": n, "cities_per_state": n}}                                    # só se o mundo ainda não existe
 """
 from __future__ import annotations
@@ -37,6 +38,7 @@ from politics.constants import Office
 from politics.models import Mandate
 from procurement import services as procurement
 from procurement.constants import PublicStockOperation
+from procurement.params import BUYS
 from properties import services as properties
 from properties.scenario import grant_residence
 
@@ -45,7 +47,7 @@ from .models import BotRun
 
 GRANT_ROLES = ("player", "union", "state", "municipality")
 REQUIRED = ("name", "grants", "governments", "service_credit", "auctions")
-OPTIONAL = ("world", "note", "army", "militias", "food_economy", "citizens")
+OPTIONAL = ("world", "note", "army", "militias", "food_economy", "citizens", "city_stock")
 COMPANY_ROLES = frozenset(f"{t}_company" for t in economy.TYPES)
 AUCTION_KEYS = frozenset({"category", "per_city", "min_bid_cents"})
 
@@ -97,6 +99,9 @@ def validate(config: Any) -> Dict[str, Any]:
         problems.append("dotação de `militia_bank` não especificada (há milícias iniciais)")
     if config.get("food_economy") is not None:
         problems += economy.problems(config["food_economy"], grants)
+    goods = config.get("city_stock", {})
+    if not isinstance(goods, dict) or not all(k in BUYS[Level.MUNICIPALITY] and _whole(n, 1) for k, n in goods.items()):
+        problems.append(f"`city_stock` deve ter unidades de produtos que um Município guarda: {sorted(BUYS[Level.MUNICIPALITY])}")
     if config.get("citizens") is not None:
         problems += citizens.problems(config["citizens"])
     if problems:
@@ -139,6 +144,9 @@ def apply(run: BotRun, config: Any) -> Dict[str, Any]:
         treasuries += [(Level.MUNICIPALITY, c, "municipality") for c in City.objects.order_by("pk").values_list("pk", flat=True)]
         for level, territory, role in treasuries:
             _must(ledger.grant_for_role(account_of(level, territory).pk, role), f"dotação {role} {territory}")
+        for city in City.objects.order_by("pk").values_list("pk", flat=True):
+            for product, units in sorted(config.get("city_stock", {}).items()):
+                _must(procurement.grant_stock(Level.MUNICIPALITY, city, product, units, scenario=name), f"estoque público de {product}")
         places = seats()
         if len(places) > run.target_population:
             raise ScenarioError([f"a população-alvo ({run.target_population}) não cobre os {len(places)} cargos do país"])

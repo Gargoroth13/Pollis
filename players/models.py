@@ -28,6 +28,7 @@ class Player(models.Model):
     burnout_active = models.BooleanField(default=False)
     health_critical = models.BooleanField(default=False)
     hospitalized_until = models.BigIntegerField(null=True, blank=True)  # 04 §14: Saúde = 0
+    hospitalized_since = models.BigIntegerField(null=True, blank=True)  # quando a internação atual começou: a duração pode variar (campanha de saúde, R-06)
 
     # Última ação de trabalho: a recuperação natural de Burnout só começa 1 h depois (04 §7.2).
     last_work_at = models.BigIntegerField(null=True, blank=True)

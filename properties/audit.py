@@ -232,12 +232,13 @@ def _buildings(report: AuditReport) -> None:
 
 
 def _units(report: AuditReport) -> None:
+    from . import housing
     n = 0
     for b in Building.objects.order_by("lot_id"):
         indexes = list(b.unit_rows.order_by("index").values_list("index", flat=True))
         n += len(indexes)
-        if indexes != list(range(1, b.units + 1)):
-            report.add(6, "UNITS_DO_NOT_MATCH_BUILDING", lot=b.lot_id, units=b.units, rows=len(indexes))
+        if indexes != list(range(1, housing.rentable_units(b) + 1)):
+            report.add(6, "UNITS_DO_NOT_MATCH_BUILDING", lot=b.lot_id, units=housing.rentable_units(b), rows=len(indexes))
     report.stats["units"] = n
 
 
@@ -272,7 +273,7 @@ def _rent(report: AuditReport) -> None:
         if (c.party_b_kind, c.party_b_id) != (t.tenant_kind, t.tenant_id):
             report.add(8, "TENANCY_TENANT_MISMATCH", contract=c.pk)
         if c.status in {s.value for s in RUNNING_STATUSES}:
-            if t.unit_id in running:
+            if t.unit_id in running and c.terms.get("renews") != running[t.unit_id]:            # o aluguel atual e a renovação já aceita convivem até o atual acabar (R-05)
                 report.add(8, "TWO_RUNNING_LEASES_ON_UNIT", unit=t.unit_id, contracts=[running[t.unit_id], c.pk])
             running[t.unit_id] = c.pk
             title = LotTitle.objects.filter(lot_id=t.unit.building.lot_id).first()
@@ -287,7 +288,7 @@ def _rent(report: AuditReport) -> None:
                 report.add(8, "OPEN_RENT_LISTING_LANDLORD_NOT_OWNER", listing=li.pk)
             if li.unit_id in running:
                 report.add(8, "OPEN_RENT_LISTING_ON_LEASED_UNIT", listing=li.pk)
-            if ActiveResidence.objects.filter(unit_id=li.unit_id).exists():
+            if ActiveResidence.objects.filter(unit_id=li.unit_id).exists() or CompanyLocation.objects.filter(lot_id=li.unit.building.lot_id).exists():
                 report.add(8, "OPEN_RENT_LISTING_ON_OCCUPIED_UNIT", listing=li.pk)
         elif status is RentListingStatus.RENTED:
             c = Contract.objects.filter(pk=li.contract_id).first() if li.contract_id else None
@@ -297,13 +298,15 @@ def _rent(report: AuditReport) -> None:
 
 
 def _locations(report: AuditReport) -> None:
+    from . import housing
     n = 0
     for loc in CompanyLocation.objects.select_related("company", "lot").order_by("lot_id"):
         n += 1
         if loc.company.type not in {t.value for t in params.COMPANY_SITE_USE}:
             report.add(9, "LOCATED_COMPANY_TYPE_NOT_LOCATABLE", company=loc.company_id, type=loc.company.type)
         title = LotTitle.objects.filter(lot_id=loc.lot_id).first()
-        if title is None or (title.owner_kind, title.owner_id) != (OwnerKind.COMPANY.value, loc.company_id):
+        lease = housing.lease_of_lot(loc.lot_id)
+        if (title is None or (title.owner_kind, title.owner_id) != (OwnerKind.COMPANY.value, loc.company_id)) and (lease is None or not housing.is_tenant(lease, OwnerKind.COMPANY, loc.company_id)):
             report.add(9, "LOCATION_LOT_NOT_OWNED_BY_COMPANY", company=loc.company_id, lot=loc.lot_id)
         family = params.COMPANY_BUILDING_FAMILY.get(CompanyType(loc.company.type)) if loc.company.type in {t.value for t in CompanyType} else None
         building = Building.objects.filter(lot_id=loc.lot_id).first()

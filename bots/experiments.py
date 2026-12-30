@@ -21,6 +21,7 @@ DEFAULTS: Dict[str, Any] = {
     "food_economy": True, "forces": False, "states": 2, "cities_per_state": 2, "world_seed": 7, "credit_mandates": 1,
     "auction_min_bid_cents": 50_000,
     "builder_companies": 0, "builder_workers": 4, "material_companies": 0, "material_workers": 2, "raw_material_cents": 500, "cement_cents": 1_500,       # cadeia dos materiais de obra simples (madeira e cimento): empresas por etapa; 0 = nenhuma no dia zero
+    "hospital_food": 0, "school_supplies": 0,              # unidades no estoque público de cada Município no dia zero: comida para internados e Materiais escolares
     "established_percent": 60, "max_account_days": 360,                # cidadãos de antes do dia zero (P-16); 0 = todos começam do nada
 }
 WORKERS_PER_COMPANY = 9                        # Dono + 9 = 10 pessoas: a capacidade administrativa plena de 1 estrela (25 §25.1)
@@ -68,6 +69,9 @@ def config(population: int, **changes: Any) -> Dict[str, Any]:
         "world": {"seed": p["world_seed"], "states": p["states"], "cities_per_state": p["cities_per_state"]}}
     if p["established_percent"]:
         out["citizens"] = {"established_percent": p["established_percent"], "max_account_days": p["max_account_days"]}
+    goods = {k: n for k, n in (("bread", p["hospital_food"]), ("school_supplies", p["school_supplies"])) if n}
+    if goods:
+        out["city_stock"] = goods
     if p["food_economy"]:
         rows = stages(population, p) + (material_stages(p) if p["material_companies"] else [])
         if p["builder_companies"]:                                              # Construtoras: é por elas que o dinheiro das obras públicas chega a salários e materiais

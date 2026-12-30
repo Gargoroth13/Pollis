@@ -31,6 +31,7 @@ from legislation.models import Proposal
 from market import stats
 from military import formulas, operations, params as military_params, services as military, supply
 from military.constants import Facility
+from messaging import services as messaging
 from military.models import Militia, Operation, Soldier
 from players import services as players
 from politics import activity, provisional, rules as politics, services as politics_services
@@ -90,6 +91,9 @@ def _alerts(p: int, snap) -> List[str]:
         elif state["neglected"]:
             out.append("Seu mandato tem obrigação vencida: " + ", ".join(DUTIES[d] for d in state["neglected"]) + ".")
     out += _calls_to_arms(p)
+    unread = messaging.unread(p)
+    if unread:
+        out.append(f"{unread} mensage{'ns' if unread > 1 else 'm'} não lida{'s' if unread > 1 else ''}.")
     waiting = _waiting(p)
     if waiting:
         out.append(f"{waiting} proposta{'s' if waiting > 1 else ''} de contrato à espera da sua resposta.")
@@ -407,6 +411,15 @@ def help_panel(p: int) -> Dict[str, Any]:
                            "Procure uma vaga em Trabalho, ou funde uma empresa quando tiver dinheiro.", "Cada área mostra o que você pode fazer agora e, se não puder, por quê."]}
 
 
+def messages_panel(p: int) -> Dict[str, Any]:
+    """Com quem o jogador conversa. A conversa inteira fica na página dela (`details.conversation`), que marca como lida."""
+    rows = messaging.conversations(p)
+    return {"Conversas": [{"com": player_name(r["player"]) + (" (bloqueado)" if r["blocked"] else ""), "não lidas": r["unread"], "última": describe(r["last"].at), "texto": r["last"].text[:120]} for r in rows]
+            or "Nenhuma conversa ainda. Use “Enviar mensagem” para começar uma.",
+            "Requisições Especiais (os dois lados são anônimos)": [{"requisição": f"#{t['requisition']}, {'interessado nº ' + str(t['number']) if t['leader'] else 'você é o interessado nº ' + str(t['number'])}", "situação": "aberta" if t["open"] else "encerrada",
+                                                                 "conversa": [f"{'Você' if m['mine'] else m['from']}: {m['text']}" for m in t["messages"]]} for t in messaging.talks(p)] or "Nenhuma."}
+
+
 PANELS: Dict[str, Callable[[int], Dict[str, Any]]] = {
     "inicio": home, "personagem": character, "dia-a-dia": day, "inventario": items, "trabalho": career, "educacao": education, "empresas": firms, "mercado": market, "imoveis": estate,
-    "geografia": geography, "politica": politics_panel, "governo": government, "militar": army, "contratos": contracts_panel, "noticias": news, "ajuda": help_panel}
+    "geografia": geography, "politica": politics_panel, "governo": government, "militar": army, "contratos": contracts_panel, "mensagens": messages_panel, "noticias": news, "ajuda": help_panel}

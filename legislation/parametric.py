@@ -2,7 +2,8 @@
 Catálogo real de leis paramétricas do primeiro Bot Test (design/11). Aqui só se DECLARA cada lei: X, mínimo, máximo, padrão e coerência. Quem aplica o
 valor é o sistema dono, que o lê com `laws.in_force_value`; o padrão vem da tabela de parâmetros dele, para haver um número só.
 
-Só entram leis cujo sistema existe (11 §11.8, princípio 3). Ficam de fora, até o sistema existir (`PENDING`): subsídio setorial (P1.09d), IPTU (valor do imóvel não definido), controle de aluguel (não há reajuste de contrato) e campanhas (11 §11.6; P1.09d).
+Só entram leis cujo sistema existe (11 §11.8, princípio 3). O IPTU e as campanhas estão no catálogo, mas a cobrança de um e a pauta das outras só funcionam onde foram ligadas
+(`properties.tax`, `legislation.campaigns`; R-04 e R-06, GD 2026-12-30).
 
 Grupo acoplado `{W, T, multiplicadores}` (11 §11.1.0.1): uma proposta ativa por vez no grupo, porque a validade de uma depende das outras.
 """
@@ -20,9 +21,6 @@ WAGES = "wages"
 OFFICES = ("president", "governor", "mayor", "deputy")
 MULTIPLIER_LAW = {office: f"salary_multiplier_{office}" for office in OFFICES}
 TERM_LAW = {office: f"term_months_{office}" for office in OFFICES}
-PENDING = {
-    "sector_subsidy": "subsídios (P1.09d)", "property_tax": "valor do imóvel não definido (10a, G11)",
-    "rent_control": "não existe reajuste de contrato de aluguel (10 §10)", "campaigns": "projetos temporários (11 §11.6; P1.09d)"}
 
 
 def _check(key: str, ok: bool, **detail: Any) -> Dict[str, Any]:
@@ -75,6 +73,8 @@ def specs() -> List[LawSpec]:
         LawSpec("course_price", "Preço dos cursos universitários", (ParamSpec("floor_cents", "int", *schools.COURSE_PRICE_FLOOR_RANGE, schools.COURSE_PRICE_FLOOR_CENTS),
                                                                     ParamSpec("ceiling_cents", "int", *schools.COURSE_PRICE_CEILING_RANGE, schools.COURSE_PRICE_CEILING_CENTS)), source="GD 2026-12-27 (4.2)"),
         LawSpec("property_cap_player", "Teto de posse de imóveis: jogador", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
+        LawSpec("property_tax", "IPTU (por ano, sobre o valor do imóvel)", (ParamSpec("percent", "decimal", *map(str, properties.PROPERTY_TAX_RANGE), str(properties.PROPERTY_TAX_PERCENT)),), source="11 §11.3; R-04, GD 2026-12-30"),
+        LawSpec("rent_control", "Controle de aluguel (reajuste máximo na renovação)", (ParamSpec("percent", "decimal", *map(str, properties.RENT_ADJUSTMENT_RANGE), str(properties.RENT_ADJUSTMENT_PERCENT)),), source="11 §11.3; R-05, GD 2026-12-30"),
         LawSpec("property_cap_company", "Teto de posse de imóveis: empresa", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
         LawSpec("candidate_account_days", "Idade mínima da conta para candidatura", (ParamSpec("days", "int", 30, 300, politics.CANDIDATE_ACCOUNT_DAYS),), source="11 §11.4"),
         LawSpec("candidate_charisma", "Carisma mínimo para candidatura", (ParamSpec("level", "int", 0, 100, politics.CANDIDATE_CHARISMA),), source="11 §11.4"),
@@ -124,7 +124,9 @@ def _price_families() -> None:
 
 
 def register() -> None:
+    from . import campaigns
     for spec in specs():
         catalog.register_law(spec)
     _price_families()
+    campaigns.register_family()
     catalog.register_constitutional_floor("budget_floor_education", "percent", 5)          # 11 §11.5.1

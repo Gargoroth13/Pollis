@@ -14,6 +14,7 @@
 {% if f.kind == "bool" %}<label><input type="checkbox" name="{{ f.name }}"> {{ f.label }}</label>
 {% else %}<label for="{{ fid }}">{{ f.label }}{% if not f.required %} (opcional){% endif %}</label>
 {% if f.kind == "choice" %}<select id="{{ fid }}" name="{{ f.name }}">{% if not f.required %}<option value="">—</option>{% endif %}{% for v, t in f.options %}<option value="{{ v }}">{{ t }}</option>{% endfor %}</select>
+{% elif f.kind == "long" %}<textarea id="{{ fid }}" name="{{ f.name }}" rows="4" maxlength="1000"{% if f.required %} required{% endif %}></textarea>
 {% else %}<input id="{{ fid }}" name="{{ f.name }}"{% if f.kind == "int" or f.kind == "day" %} type="number" step="1"{% elif f.kind == "money" %} inputmode="decimal"{% endif %}{% if f.required %} required{% endif %}>{% endif %}
 {% if f.help %}<p class="hint">{{ f.help }}</p>{% endif %}{% endif %}{% endwith %}{% endfor %}
 <button>{{ c.name }}</button></form>

@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "procurement",  # compras públicas: contratos governamentais de fornecimento e estoque institucional (design/09 §17, 18 §18.14, 19 §19.6)
     "works",  # obras públicas: projeto, orçamento reservado, contrato e pagamento (design/09 §14-15, 10 §18-20)
     "hospital",  # internações e alimentação hospitalar de subsistência (design/04, D-20)
+    "messaging",      # mensagens privadas, bloqueio e denúncia (R-07)
     "insolvency",  # falência, liquidação e cooldown de empresas (design/25)
 ]
 
@@ -151,3 +152,6 @@ POLIS_REAL_SECONDS_PER_GAME_DAY = int(os.environ.get("POLIS_REAL_SECONDS_PER_GAM
 
 # Versão do jogo registrada em cada execução do Bot Test e em cada decisão (design/21 §21.49, §21.54).
 POLIS_GAME_VERSION = "0.1-dev"
+
+# Relatórios de ensaio (JSON) lidos pelo painel econômico da equipe (`bots.panel`). Vazio = painel sem dados.
+POLIS_REHEARSALS_DIR = os.environ.get("POLIS_REHEARSALS_DIR", "")

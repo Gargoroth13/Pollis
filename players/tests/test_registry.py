@@ -56,6 +56,8 @@ ACTION_NAMES = {
     "list_rent": "Anunciar unidade para aluguel",
     "unlist_rent": "Retirar anúncio de aluguel",
     "rent_unit": "Alugar unidade anunciada",
+    "renew_rent": "Propor renovação do aluguel",
+    "send_message": "Enviar mensagem", "talk_requisition": "Conversar sobre uma requisição", "block_player": "Bloquear jogador", "unblock_player": "Desbloquear jogador", "report_message": "Denunciar mensagem",
     "set_company_location": "Localizar empresa num lote",
     "budget_transfer": "Repassar verba a outro governo",
     "set_budget_plan": "Montar plano orçamentário municipal",
