@@ -291,6 +291,27 @@ def governments() -> List[Dict[str, Any]]:
     return out
 
 
+def politics() -> Dict[str, Any]:
+    """
+    R-09: quanto tempo o país ficou sem Presidente e quantas leis pararam por isso. Aprovada pela Câmara e sem Presidente, a lei espera a posse de um, sem prazo; e a mesma lei não pode ser proposta de novo
+    enquanto espera (07 §07.17). Se ninguém cumpre os requisitos, espera para sempre.
+    """
+    from legislation.models import Proposal, VoteRecord
+    from politics.models import Election, Vote
+    now = game_clock.now()
+    terms = sorted((m.started_at, m.ended_at or now) for m in Mandate.objects.filter(office="president"))
+    vacant = 0
+    for (_, end), (start, _) in zip(terms, terms[1:]):
+        vacant += max(0, start - end)
+    if terms and not Mandate.objects.filter(office="president", ended_at__isnull=True).exists():
+        vacant += now - terms[-1][1]
+    stuck = Proposal.objects.filter(status="sanction", deadline_at__isnull=True)
+    return {"presidents": Mandate.objects.filter(office="president").values("holder_id").distinct().count(), "days_without_president": round(vacant / DAY, 1), "laws_waiting_for_a_president": stuck.count(),
+            "longest_wait_days": max((round((now - p.created_at) / DAY, 1) for p in stuck), default=None), "proposals": dict(Proposal.objects.order_by().values_list("status").annotate(n=Count("pk"))),
+            "elections": dict(Election.objects.order_by().values_list("status").annotate(n=Count("pk"))), "votes": Vote.objects.count(), "votes_in_the_chamber": VoteRecord.objects.count(),
+            "mandates_by_kind": dict(Mandate.objects.order_by().values_list("kind").annotate(n=Count("pk")))}
+
+
 # --- 5 a cadeia do pão -------------------------------------------------------------------------------------------------------------------------------------
 
 def _trade(product: str, seller_types, since: int, until: int):
@@ -386,4 +407,4 @@ def full(series: List[Dict[str, Any]]) -> Dict[str, Any]:
     first = next((s["_wealth"] for s in series if s.get("_wealth") and len(s["_wealth"]) == everyone), None)
     start = competence_day_of(series[0]["at"])
     return {"reconciliation": circulation.reconcile(series), "money_by_sector": circulation.by_sector(circulation.flows()), "money_by_purpose": circulation.by_purpose(circulation.flows()), "companies": firms, "sectors": sectors(firms), "players": people, "roles": roles(people),
-            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}
+            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}
