@@ -386,7 +386,7 @@ def _hospitalize(player_ids: Iterable[int], until: int, at: int) -> None:
     for p in Player.objects.filter(pk__in=list(player_ids)):
         if p.hospitalized_until is not None and p.hospitalized_until >= until:
             continue
-        Player.objects.filter(pk=p.pk).update(hospitalized_until=until)
+        Player.objects.filter(pk=p.pk).update(hospitalized_until=until, hospitalized_since=at)
         from hospital import services as hospital
         hospital.admit(p.pk, at, until)
 

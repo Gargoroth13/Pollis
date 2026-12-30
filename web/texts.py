@@ -254,6 +254,11 @@ REASONS.update({
     "TRANSFER_NOT_ALLOWED": "Seu governo não pode repassar para este destino.",
     "TYPE_NOT_AVAILABLE": "Este tipo de contrato ainda não existe no jogo.",
     "UNIT_LEASED": "Esta unidade está alugada.",
+    "CAMPAIGN_SCOPE_NOT_ALLOWED": "Este alcance não é o do seu cargo: o Presidente escolhe um Estado, e a campanha de um Deputado é nacional.",
+    "TENANT_MUST_BE_COMPANY": "Este prédio só pode ser alugado por uma empresa.", "UNIT_NOT_RENTABLE": "Este prédio não pode ser alugado.", "NOT_RESIDENTIAL": "Este prédio não é moradia.",
+    "LEASE_NOT_STARTED": "O aluguel deste prédio ainda não começou.", "RENEWAL_NOT_AVAILABLE": "Este aluguel não pode mais ser renovado.", "RENEWAL_ALREADY_PROPOSED": "Já há uma renovação esperando resposta.",
+    "RENEWAL_CHANGES_TERMS": "A renovação mantém as partes, a unidade e a periodicidade, e começa no dia seguinte ao fim do contrato.", "TOO_EARLY_TO_RENEW": "Ainda é cedo para renovar: a renovação se combina nos últimos dias do contrato.",
+    "RENT_INCREASE_ABOVE_LAW": "O reajuste passa do máximo que a lei permite na renovação.", "NOT_PARTY_OF_CONTRACT": "Você não é parte deste contrato.",
     "UNIT_NOT_FOUND": "Unidade não encontrada.",
     "UNIT_OCCUPIED": "Esta unidade está ocupada.",
     "UNKNOWN_COURSE": "Este curso não existe.",
@@ -317,6 +322,7 @@ NATURES: Dict[str, str] = {
 }
 # Fatores das contas do jogo (20): a regra devolve chaves; o texto mora aqui.
 FACTORS: Dict[str, str] = {
+    "campaign_base_cost": "custo por Estado a cada 30 dias", "territories": "Estados alcançados", "campaign_duration": "duração (meses de 30 dias)", "campaign_intensity": "intensidade", "current_rent": "aluguel atual", "rent_control_law": "reajuste máximo da lei", "lot_value": "valor do imóvel", "property_tax_law": "IPTU ao ano", "days_of_the_year": "parte do ano",
     "lowest_learning": "aprendizado mínimo", "quality_up_to_neutral": "qualidade da escola, até o normal", "quality_above_neutral": "qualidade da escola, acima do normal", "no_school_effect": "sem efeito da escola",
     "self_study": "estudo por conta própria", "star_potential": "qualidade que a estrutura permite", "quality_share": "parte exigida", "owner_administration_diploma": "Dono formado em Administração",
     "owner_economics_diploma": "Dono formado em Economia", "administrator_works_today": "trabalho dos Administradores hoje", "economist_works_today": "trabalho dos Economistas hoje",

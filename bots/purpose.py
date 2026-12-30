@@ -29,7 +29,8 @@ from ledger import services as ledger
 from ledger.constants import AccountKind, Nature
 from ledger.models import Entry
 from ledger.money import competence_day_of
-from legislation import catalog as laws_catalog, laws
+from hospital.models import HospitalStay
+from legislation import campaigns, catalog as laws_catalog, laws
 from legislation.constants import ACTIVE as OPEN_PROPOSALS
 from legislation.models import Proposal, Suggestion
 from players.models import Player
@@ -85,6 +86,8 @@ def support(player_id: int, owner: bool, law_key: Optional[str], params: Optiona
     spec = laws_catalog.get(law_key) if law_key else None
     if spec is None or not params:
         return 0
+    if spec.temporary:                                   # campanha de saúde: ninguém é contra menos dias de hospital
+        return 1
     total = Decimal(0)
     for p in spec.params:
         new, now = params.get(p.name), laws.value(spec.key, p.name)
@@ -109,7 +112,20 @@ def agenda(player_id: int, owner: bool, rng: random.Random, now: int, most: int 
         if wanted:
             name, new = rng.choice(wanted)
             out.append({"law": spec.key, "params": {**current, name: new}})
-    return out if len(out) <= most else rng.sample(out, most)
+    out = out if len(out) <= most else rng.sample(out, most)
+    return out + _health_campaign(now)
+
+
+SICK_SHARE = 20                          # uma pessoa internada em cada tantas já é problema público
+
+
+def _health_campaign(now: int) -> List[Dict[str, Any]]:
+    """Muita gente internada e a União com folga: vale propor a campanha de saúde (só existe quando as campanhas estão ligadas). Quantos estão internados é público, na página dos hospitais."""
+    keys = laws_catalog.family_keys(campaigns.PREFIX)
+    if not keys or HospitalStay.objects.filter(until__gt=now).count() * SICK_SHARE < Player.objects.count():
+        return []
+    dear = int(campaigns.cost(len(keys) - 1, 30, Decimal(50)).value)
+    return [{"law": k, "params": {"percent": "50", "days": 30}} for k in keys] if ledger.available_of(ledger.union_account().pk) > 20 * dear else []
 
 
 # --- presentes -----------------------------------------------------------------------------------------------------------------------------------------

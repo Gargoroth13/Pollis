@@ -434,7 +434,7 @@ def buy_property(actor_id: Any, listing_id: Any, buyer: Any) -> ActionResult:
             return paid
         _record_title(lot, kind, entity_id, TitleReason.SALE, listing.price_cents, key, "listing", listing.pk, now)
         carried = rent.on_property_sold(lot, (kind, entity_id), "property_sale", f"listing:{listing.pk}", now)    # 10 §13
-        dropped_company = sites.drop_location_of_lot(lot.pk)                                                      # a empresa deixa o lote vendido
+        dropped_company = sites.leave_if_not_entitled(lot.pk)                                                     # a empresa que era dona deixa o lote vendido; a inquilina fica (R-08)
         if dropped_company is not None:
             carried = {**carried, "company_location_dropped": dropped_company}
         listing.status, listing.closed_at, listing.buyer_kind, listing.buyer_id, listing.ledger_key = (

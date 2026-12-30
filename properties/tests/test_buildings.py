@@ -8,8 +8,8 @@ from companies.models import Company, ProductionLine
 from companies.tests.stocking import put_stars
 from geography.constants import Occupation
 from geography.models import Lot
-from properties import params, services, sites
-from properties.models import Building, CompanyLocation
+from properties import housing, params, services, sites
+from properties.models import Building, CompanyLocation, Unit
 
 from .test_sites import SitesBase
 
@@ -27,7 +27,7 @@ class BuildingLocationBase(SitesBase):
         n = self.lot_counter[category]
         self.lot_counter[category] += 1
         lot = self.own(self.lot(category, n), company)
-        Building.objects.create(lot=lot, kind=k.key, family=k.family.value, level=k.level, units=k.units, qol_bonus=k.qol_bonus, completed_at=self.clk.now())
+        housing.create_units(Building.objects.create(lot=lot, kind=k.key, family=k.family.value, level=k.level, units=k.units, qol_bonus=k.qol_bonus, completed_at=self.clk.now()))
         Lot.objects.filter(pk=lot.pk).update(occupation=Occupation.OCCUPIED.value)
         return lot
 
@@ -227,6 +227,7 @@ class AuditBuildingTests(BuildingLocationBase):
         self.stars(retail, 4)                                                                           # estrela subiu sem o prédio acompanhar (P1.04f usaria stars_allowed)
         self.assertIn("LOCATED_COMPANY_BUILDING_LEVEL_TOO_LOW", self.audit_codes())
         self.stars(retail, 1)
+        Unit.objects.filter(building__lot=lot).delete()
         Building.objects.filter(lot=lot).delete()
         self.assertEqual(self.audit_codes(), set())                          # 1★ não precisa de prédio (10 §16)
         self.stars(retail, 2)

@@ -180,7 +180,7 @@ class ContractTests(RentBase):
         self.assertEqual(code(starts_on=self.day0), "INVALID_SCHEDULE")
         self.assertEqual(code(ends_on=None), "INVALID_SCHEDULE")
         self.assertEqual(code(ends_on=self.day0), "INVALID_SCHEDULE")
-        self.assertEqual(code(counterparty=self.company_ref(self.build)), "PARTY_KIND_NOT_ALLOWED")              # inquilino residencial é jogador
+        self.assertEqual(code(counterparty=self.company_ref(self.build)), "TENANT_MUST_BE_PLAYER")              # inquilino residencial é jogador
         self.assertEqual(contracts.propose(self.third.pk, {**base, "proposer": self.player_ref(self.third), "counterparty": self.owner}).code,
                          "LANDLORD_NOT_OWNER")
         self.assertEqual(code(penalty_cents=3_000 * 2 + 1), "INVALID_PENALTY")                                    # limitada ao valor do contrato
@@ -226,7 +226,7 @@ class ContractTests(RentBase):
         self.assertTrue(registry.check_action(self.third.pk, "rent_unit", target).available)
         self.assertEqual(registry.check_action(self.third.pk, "rent_unit", {**target, "starts_on": self.day0}).code, "INVALID_SCHEDULE")
         self.assertEqual(registry.check_action(self.worker.pk, "rent_unit", {**target, "tenant": self.owner}).code, "SELF_RENT")
-        self.assertEqual(registry.check_action(self.third.pk, "rent_unit", {**target, "tenant": self.company_ref(self.build)}).code,
+        self.assertEqual(registry.check_action(self.boss.pk, "rent_unit", {**target, "tenant": self.company_ref(self.build)}).code,
                          "TENANT_MUST_BE_PLAYER")
         self.assertEqual(registry.check_action(self.third.pk, "rent_unit", {"listing": li}).code, "INVALID_PARAMS")
         res = registry.execute_action(self.third.pk, "rent_unit", target)

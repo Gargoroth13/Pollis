@@ -18,7 +18,8 @@ from ledger.audit import AuditReport
 
 from . import calendar
 from .constants import ACTIVE, TERMINAL, Kind, LawStatus, RoundKind, RoundStatus, Status
-from .models import Law, LawChange, Proposal, VoteRound
+from .campaigns import is_campaign
+from .models import Campaign, Law, LawChange, Proposal, VoteRound
 from .voting import tally
 
 
@@ -128,11 +129,30 @@ def _conflicts(report, proposals):
             report.add(5, "BAD_SCOPE", proposal=p.pk, scope=p.scope)
 
 
+def _campaigns(report, enacted):
+    """Cada pauta temporária em vigor tem UMA campanha; a ativa tem a reserva inteira, e a encerrada gastou exatamente o custo."""
+    from ledger.models import Entry, Hold
+    rows = {c.proposal_id: c for c in Campaign.objects.all()}
+    for p in enacted:
+        if p.pk not in rows:
+            report.add(6, "ENACTED_CAMPAIGN_MISSING", proposal=p.pk)
+    for c in rows.values():
+        if c.status == Campaign.ACTIVE:
+            held = Hold.objects.filter(pk=c.hold_id, status="active").values_list("amount", flat=True).first()
+            if held != c.cost_cents:
+                report.add(6, "CAMPAIGN_WITHOUT_ITS_RESERVE", campaign=c.pk, held=held, cost=c.cost_cents)
+        elif c.status == Campaign.FINISHED:
+            spent = list(Entry.objects.filter(transaction__key=c.ledger_key).values_list("amount", "nature"))
+            if spent != [(c.cost_cents, "campaign_cost")]:
+                report.add(6, "CAMPAIGN_COST_MISMATCH", campaign=c.pk, spent=spent)
+
+
 def _laws(report, proposals):
     changes = defaultdict(list)
     for c in LawChange.objects.order_by("id"):
         changes[c.law_key].append(c)
-    enacted = {p.pk: p for p in proposals if p.status == Status.ENACTED.value}
+    enacted = {p.pk: p for p in proposals if p.status == Status.ENACTED.value and not is_campaign(p.law_key)}
+    _campaigns(report, [p for p in proposals if p.status == Status.ENACTED.value and is_campaign(p.law_key)])
     by_proposal = defaultdict(list)
     for key, lst in changes.items():
         for c in lst:

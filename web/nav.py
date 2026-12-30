@@ -24,7 +24,7 @@ SECTIONS: List[Section] = [
     Section("empresas", "Empresas", ("found_company", "fund_company", "distribute_profit", "upgrade_company", "renounce_owner_pay", "reactivate_owner_pay", "set_production", "start_construction", "set_company_location", "open_position", "close_position",
                                      "approve_application", "reject_application", "dismiss_employee", "grant_administrator", "revoke_administrator", "offer_architect_project", "accept_architect_project", "end_architect_project", "bid_liquidation")),
     Section("mercado", "Mercado", ("buy_offer", "create_offer", "cancel_offer", "create_order", "fill_order", "cancel_order")),
-    Section("imoveis", "Imóveis", ("bid_auction", "buy_property", "list_property", "unlist_property", "set_residence", "rent_unit", "list_rent", "unlist_rent", "change_lot_use")),
+    Section("imoveis", "Imóveis", ("bid_auction", "buy_property", "list_property", "unlist_property", "set_residence", "rent_unit", "renew_rent", "list_rent", "unlist_rent", "change_lot_use")),
     Section("geografia", "Geografia", ("travel",)),
     Section("politica", "Política", ("register_candidacy", "vote", "name_substitute", "choose_provisional_president", "resign_office", "propose_law", "edit_proposal", "withdraw_proposal", "cast_vote", "sanction_proposal",
                                      "veto_proposal", "suggest_law", "adopt_suggestion", "dismiss_suggestion")),

@@ -102,12 +102,32 @@ LAND_VALUE_WAGE_DAYS: Dict[str, int] = {Category.RESIDENTIAL.value: 20, Category
 DEPOSIT_VALUE_WAGE_DAYS = 200
 VALUATION_WORKS_PER_WAGE_DAY = 10
 
+# IPTU (R-04, mandato do GD de 2026-12-30). A faixa e o padrão são do 11 §11.3; o período e o interruptor são [PROV].
+PROPERTY_TAX_ENABLED = False
+PROPERTY_TAX_PERCENT, PROPERTY_TAX_RANGE = Decimal("1"), (0, 50)
+PROPERTY_TAX_PERIOD_DAYS = 30
+
+# Reajuste do aluguel na renovação (R-05; 11 §11.3: 0% a 30%, padrão 10%). Só contrato que durou `RENT_ADJUSTMENT_MIN_DAYS` dias pode subir de preço ao ser renovado: sem isto, renovar todo dia somaria
+# um reajuste por dia. A renovação se combina nos últimos `RENT_RENEWAL_WINDOW_DAYS` dias.
+RENT_ADJUSTMENT_PERCENT, RENT_ADJUSTMENT_RANGE = Decimal("10"), (0, 30)
+RENT_ADJUSTMENT_MIN_DAYS = 30
+RENT_RENEWAL_WINDOW_DAYS = 15
+
+# Aluguel comercial (R-08): prédio que uma empresa pode alugar, um inquilino por prédio. Residencial é só de quem mora.
+COMPANY_TENANT_FAMILIES: FrozenSet[BuildingFamily] = frozenset({BuildingFamily.COMMERCIAL, BuildingFamily.INDUSTRIAL})
+
 SOURCE = "10 FINAL; valores [PROV]"
+GD4 = "mandato do GD de 2026-12-30"
 VALUATION_SOURCE = "D-12, GD 2026-12-24 [PROV]"
 
 
 def provisional_table() -> List[ProvisionalRow]:
     return [
+        ProvisionalRow("properties", "property_tax_enabled", str(PROPERTY_TAX_ENABLED), "IPTU cobrado no jogo (a lei existe mesmo desligado)", f"R-04, {GD4}"),
+        ProvisionalRow("properties", "property_tax_period_days", str(PROPERTY_TAX_PERIOD_DAYS), "de quantos em quantos dias o IPTU é cobrado", f"R-04, {GD4}"),
+        ProvisionalRow("properties", "rent_adjustment_min_days", str(RENT_ADJUSTMENT_MIN_DAYS), "duração mínima do contrato para o aluguel poder subir na renovação", f"R-05, {GD4}"),
+        ProvisionalRow("properties", "rent_renewal_window_days", str(RENT_RENEWAL_WINDOW_DAYS), "dias antes do fim em que a renovação pode ser proposta", f"R-05, {GD4}"),
+        ProvisionalRow("properties", "company_tenant_families", ", ".join(sorted(f.value for f in COMPANY_TENANT_FAMILIES)), "prédios que uma empresa pode alugar", f"R-08, {GD4}"),
         ProvisionalRow("properties", "valuation_window_seconds", str(VALUATION_WINDOW_SECONDS), "negócios comparáveis considerados na avaliação", VALUATION_SOURCE),
         ProvisionalRow("properties", "valuation_min_deals", str(VALUATION_MIN_DEALS), "negócios comparáveis mínimos (lotes distintos) para a mediana valer", VALUATION_SOURCE),
         *(ProvisionalRow("properties", f"land_value_wage_days.{k}", str(v), "valor do terreno vazio em dias de salário mínimo", VALUATION_SOURCE) for k, v in sorted(LAND_VALUE_WAGE_DAYS.items())),

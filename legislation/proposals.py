@@ -98,6 +98,10 @@ def new_proposal_refusal(actor_id: Any, target: Any, *, check_actor: bool = True
     spec = catalog.get(target["law"])
     if spec is None:
         return refuse("UNKNOWN_LAW", law=repr(target["law"])[:60])
+    if check_actor and spec.proposer is not None:
+        refusal = spec.proposer(actor_id)
+        if refusal is not None:
+            return refusal
     description = target.get("description", "")
     if not isinstance(description, str) or len(description) > params.DESCRIPTION_MAX:
         return refuse("INVALID_DESCRIPTION", maximum=params.DESCRIPTION_MAX)
@@ -117,7 +121,7 @@ def new_proposal_refusal(actor_id: Any, target: Any, *, check_actor: bool = True
         values = normalize_params(spec, target["params"])
         if isinstance(values, ActionResult):
             return values
-        if values == laws.current_values(spec.key):
+        if not spec.temporary and values == laws.current_values(spec.key):
             return refuse("NO_CHANGE", law=spec.key)
         failed = [c for c in coherence_checks(spec, values) if not c["ok"]]
         if failed:

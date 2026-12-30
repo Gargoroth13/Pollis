@@ -8,7 +8,7 @@ from companies.tests.stocking import put_stars
 from geography import zoning
 from geography.models import Lot
 from players import registry
-from properties import params, services
+from properties import housing, params, services
 from properties.audit import audit_properties
 from properties.models import Auction, Building, ConstructionSite, Listing, LotTitle, TitleEvent
 
@@ -181,7 +181,7 @@ class CompletionTests(SiteBase):
             self.finish(shortcut=True)
             b = Building.objects.get(lot=lot)
             self.assertEqual((b.kind, b.units, b.qol_bonus, b.family, b.level), (key, kind.units, kind.qol_bonus, kind.family.value, kind.level))
-            self.assertEqual(b.unit_rows.count(), kind.units)
+            self.assertEqual(b.unit_rows.count(), housing.rentable_units(b))
         self.assertEqual(self.findings(), set())
 
     def test_the_work_that_completes_the_obra_and_the_building_are_one_transaction(self):

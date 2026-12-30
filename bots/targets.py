@@ -13,6 +13,8 @@ from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Callable, Dict, List, Optional
 
+from django.db.models import Q
+
 from budget import bonds, debt, params as budget_params
 from budget.constants import Level
 from budget.fiscal import account_of
@@ -46,6 +48,7 @@ from players.models import Player
 from politics import provisional, rules as politics_rules, seats as politics_seats, services as politics_services
 from politics.constants import Office
 from politics.models import Candidacy, Election
+from properties import params as property_params, rent
 from properties.models import Auction, CompanyLocation, Listing, LotTitle, RentListing, Unit
 from schools import expansion, materials, params as school_params, private, staff as school_staff, university
 from procurement import services as procurement
@@ -757,14 +760,37 @@ def _unlist_rent(v):
 
 @_for("rent_unit")
 def _rent_unit(v):
-    rows = v.pick(RentListing.objects.filter(status="open").values_list("pk", flat=True), 4)
-    return [{"listing": r, "tenant": {"kind": "player", "id": v.player_id}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in rows]
+    """Casa para si; prédio comercial ou industrial para a empresa que ainda não tem onde ficar."""
+    rows = v.pick(RentListing.objects.filter(status="open", unit__building__family="residential").values_list("pk", flat=True), 4)
+    out = [{"listing": r, "tenant": {"kind": "player", "id": v.player_id}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in rows]
+    placed = set(CompanyLocation.objects.filter(company__in=v.companies).values_list("company_id", flat=True)) if v.companies else set()
+    for c in v.companies:
+        family = property_params.COMPANY_BUILDING_FAMILY.get(CompanyType(c.type))
+        if c.pk not in placed and family is not None:
+            offers = RentListing.objects.filter(status="open", unit__building__family=family.value, amount_cents__lte=max(0, v.cash(c)) // 7)
+            out += [{"listing": r, "tenant": {"kind": "company", "id": c.pk}, "starts_on": v.day + 1, "ends_on": v.day + 30} for r in v.pick(offers.values_list("pk", flat=True), 2)]
+    return out
+
+
+@_for("renew_rent")
+def _renew_rent(v):
+    """Nos últimos dias do aluguel: o locador pede o que a lei deixa, ou o mesmo; o inquilino propõe manter o valor."""
+    out = []
+    for p in v.parties():
+        for c in Contract.objects.filter(type="rent", status__in=("active", "defaulted"), ends_on__gte=v.day, ends_on__lte=v.day + property_params.RENT_RENEWAL_WINDOW_DAYS).filter(
+                Q(party_a_kind=p["kind"], party_a_id=p["id"]) | Q(party_b_kind=p["kind"], party_b_id=p["id"])):
+            landlord = (c.party_a_kind, c.party_a_id) == (p["kind"], p["id"])
+            amounts = {c.terms["amount_cents"], int(rent.highest_renewal(c).value)} if landlord else {c.terms["amount_cents"]}
+            out += [{"contract": c.pk, "party": p, "amount": a, "ends_on": c.ends_on + 30} for a in sorted(amounts)]
+    return out
 
 
 @_for("set_company_location")
 def _locate(v):
     placed = set(CompanyLocation.objects.filter(company__in=v.companies).values_list("company_id", flat=True))
-    return [{"company": t["owner"]["id"], "lot": t["lot"]} for t in _titles(v) if t["owner"]["kind"] == "company" and t["owner"]["id"] not in placed]
+    rented = [{"company": c.party_b_id, "lot": c.terms["lot"]} for c in Contract.objects.filter(type="rent", status__in=("active", "defaulted"), party_b_kind="company", party_b_id__in=[c.pk for c in v.companies], starts_on__lte=v.day)
+              if c.party_b_id not in placed] if v.companies else []
+    return rented + [{"company": t["owner"]["id"], "lot": t["lot"]} for t in _titles(v) if t["owner"]["kind"] == "company" and t["owner"]["id"] not in placed]
 
 
 @_for("change_lot_use")

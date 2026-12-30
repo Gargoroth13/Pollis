@@ -142,6 +142,22 @@ def health_change(player: Player, at: int, bal: Balance) -> Explained:
     return calc.result(at)
 
 
+_stay_providers: Dict[str, Callable[[Player, int], Optional[Decimal]]] = {}
+SHORTEST_STAY_SECONDS = 600                  # uma campanha de 100% não zera a internação: ela dura ao menos um ciclo de 10 minutos
+
+
+def register_stay_reduction(name: str, fn: Callable[[Player, int], Optional[Decimal]]) -> None:
+    """Quem encurta internações (campanha de saúde pública, 11 §11.6.2): devolve a fração tirada da que começa em `at`, ou None."""
+    if name in _stay_providers:
+        raise ValueError(f"redução de internação duplicada: {name}")
+    _stay_providers[name] = fn
+
+
+def stay_seconds(player: Player, at: int, bal: Balance) -> int:
+    cut = max((fn(player, at) or Decimal(0) for _, fn in sorted(_stay_providers.items())), default=Decimal(0))
+    return bal.hospitalization_duration_seconds if not cut else max(SHORTEST_STAY_SECONDS, int(bal.hospitalization_duration_seconds * (1 - cut)))
+
+
 def update_health_flags(player: Player, at: int, bal: Balance) -> None:
     """
     Saúde Crítica com histerese: entra com Saúde <= 20; só sai com Saúde > 30 (04 §12).
@@ -152,9 +168,9 @@ def update_health_flags(player: Player, at: int, bal: Balance) -> None:
     elif player.health_critical and player.health > bal.health_critical_exit:
         player.health_critical = False
     if player.hospitalized_until is not None and at >= player.hospitalized_until:
-        player.hospitalized_until = None
+        player.hospitalized_until = player.hospitalized_since = None
     if player.health == 0 and not player.is_hospitalized(at):
-        player.hospitalized_until = at + bal.hospitalization_duration_seconds
+        player.hospitalized_until, player.hospitalized_since = at + stay_seconds(player, at, bal), at
 
 
 def apply_health_change(player: Player, delta: Decimal, at: int, bal: Balance) -> None:

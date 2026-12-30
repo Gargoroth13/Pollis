@@ -24,8 +24,9 @@ from players.models import Player
 from players.services import ActionResult
 from core.prepared import first, prepared
 
+from . import params
 from .common import positive, refuse
-from .constants import OwnerKind
+from .constants import BuildingFamily, OwnerKind
 from .constants import RentListingStatus
 from .models import ActiveResidence, Building, RentListing, Tenancy, Unit
 from .titles import owner_of_lot
@@ -33,8 +34,13 @@ from .titles import owner_of_lot
 PROVIDER_NAME = "residence_building"
 
 
+def rentable_units(building: Building) -> int:
+    """Quantas unidades se podem alugar: as moradias do imóvel; ou UMA, o prédio inteiro, quando ele é comercial ou industrial (R-08). `Building.units` segue contando só moradias (10 §6)."""
+    return 1 if building.family in {f.value for f in params.COMPANY_TENANT_FAMILIES} else building.units
+
+
 def create_units(building: Building) -> None:
-    Unit.objects.bulk_create([Unit(building=building, index=i) for i in range(1, building.units + 1)])
+    Unit.objects.bulk_create([Unit(building=building, index=i) for i in range(1, rentable_units(building) + 1)])
 
 
 def running_lease(unit_id: int) -> Optional[Contract]:
@@ -45,6 +51,22 @@ def running_lease(unit_id: int) -> Optional[Contract]:
     return Contract.objects.filter(pk__in=ids, type=ContractType.RENT.value, status__in=[s.value for s in RUNNING_STATUSES]).order_by("id").first()
 
 
+def lease_of_lot(lot_id: int) -> Optional[Contract]:
+    """O aluguel em vigor do prédio de uma empresa (uma unidade só: um inquilino por prédio). None = sem prédio, ou sem inquilino."""
+    unit = Unit.objects.filter(building__lot_id=lot_id).exclude(building__family=BuildingFamily.RESIDENTIAL.value).first()
+    return None if unit is None else running_lease(unit.pk)
+
+
+def is_tenant(lease: Contract, kind: OwnerKind, entity_id: int) -> bool:
+    return (lease.party_b_kind, lease.party_b_id) == (kind.value, entity_id)
+
+
+def successor(contract: Contract) -> Optional[Contract]:
+    """A renovação já aceita deste aluguel (R-05): enquanto existe, o fim do contrato antigo não tira ninguém da unidade."""
+    ids = Tenancy.objects.filter(unit__in=Tenancy.objects.filter(contract_id=contract.pk).values("unit")).exclude(contract_id=contract.pk).values_list("contract_id", flat=True)
+    return next((c for c in Contract.objects.filter(pk__in=list(ids), status__in=[s.value for s in RUNNING_STATUSES]) if c.terms.get("renews") == contract.pk), None)
+
+
 def entitlement(player_id: int, unit: Unit, today: Optional[int] = None) -> Optional[str]:
     """`owner`, `tenant` ou None. Só LÊ; quem decide algo com isso trava o lote antes."""
     today = competence_day_of(game_clock.now()) if today is None else today
@@ -52,7 +74,7 @@ def entitlement(player_id: int, unit: Unit, today: Optional[int] = None) -> Opti
     if lease is not None:
         tenancy = Tenancy.objects.get(contract_id=lease.pk)
         mine = (tenancy.tenant_kind, tenancy.tenant_id) == (OwnerKind.PLAYER.value, player_id)
-        return "tenant" if mine and (lease.starts_on is None or lease.starts_on <= today) else None
+        return "tenant" if mine and (lease.starts_on is None or lease.starts_on <= today or lease.terms.get("renews")) else None
     kind, owner = owner_of_lot(unit.building.lot_id)
     return "owner" if (kind is OwnerKind.PLAYER and owner == player_id) else None
 
@@ -68,6 +90,8 @@ def residence_refusal(player_id: Any, unit_id: Any) -> Optional[ActionResult]:
     unit = Unit.objects.select_related("building").filter(pk=unit_id).first()
     if unit is None:
         return refuse("UNIT_NOT_FOUND", unit=unit_id)
+    if unit.building.family != BuildingFamily.RESIDENTIAL.value:
+        return refuse("NOT_RESIDENTIAL", unit=unit.pk, family=unit.building.family)              # sala comercial e galpão não são moradia (R-08)
     current = ActiveResidence.objects.filter(player_id=player_id).first()
     if current is not None and current.unit_id == unit.pk:
         return refuse("ALREADY_RESIDENT", unit=unit.pk)

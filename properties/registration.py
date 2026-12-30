@@ -102,7 +102,7 @@ def _register_housing() -> None:
     register_action(
         ActionDescriptor(id=SET_RESIDENCE_ID, name="Definir residência ativa",
                          requirements=("INVALID_PARAMS", "PLAYER_NOT_FOUND", "UNIT_NOT_FOUND", "ALREADY_RESIDENT", "UNIT_OCCUPIED",
-                                       "NOT_ENTITLED_TO_UNIT"),
+                                       "NOT_RESIDENTIAL", "NOT_ENTITLED_TO_UNIT"),
                          cost=(), target=TargetSpec(TARGET_PARAMS, required=True), effects=("residence_changed", "qol_base_changed")),
         check=residence_check, execute=residence_run, preview=residence_preview)
 
@@ -128,10 +128,13 @@ def _register_housing() -> None:
            ("INVALID_PARAMS", "PLAYER_NOT_FOUND", "INVALID_PARTY", "RENT_LISTING_NOT_FOUND", "NOT_PARTY_REPRESENTATIVE", "NOT_OWNER",
             "COMPANY_NOT_FOUND", "RENT_LISTING_NOT_OPEN", "NOT_SELLER"), ("rent_unlisted",))
     simple(RENT_UNIT_ID, "Alugar unidade anunciada", rent.rent_refusal, rent.rent_unit,
-           ("INVALID_PARAMS", "PLAYER_NOT_FOUND", "INVALID_PARTY", "RENT_LISTING_NOT_FOUND", "RENT_LISTING_NOT_OPEN", "TENANT_MUST_BE_PLAYER",
+           ("INVALID_PARAMS", "PLAYER_NOT_FOUND", "INVALID_PARTY", "RENT_LISTING_NOT_FOUND", "RENT_LISTING_NOT_OPEN", "TENANT_MUST_BE_PLAYER", "TENANT_MUST_BE_COMPANY", "BUILDING_LEVEL_TOO_LOW", "LOT_HAS_BUILDING", "LOT_HAS_COMPANY",
             "NOT_PARTY_REPRESENTATIVE", "SELF_RENT", "LANDLORD_NOT_OWNER", "LANDLORD_WITHOUT_OWNER", "INVALID_SCHEDULE", "INVALID_TERMS",
             "TOO_MANY_OCCURRENCES", "INVALID_PENALTY", "UNIT_LEASED", "UNIT_OCCUPIED", "STARTS_ON_PASSED"),
            ("rent_contract_active", "unit_leased"))
+    simple("renew_rent", "Propor renovação do aluguel", rent.renew_refusal, rent.renew_rent,
+           ("INVALID_PARAMS", "PLAYER_NOT_FOUND", "INVALID_PARTY", "RENEWAL_NOT_AVAILABLE", "NOT_PARTY_OF_CONTRACT", "RENEWAL_ALREADY_PROPOSED", "NOT_PARTY_REPRESENTATIVE", "RENEWAL_CHANGES_TERMS",
+            "TOO_EARLY_TO_RENEW", "RENT_INCREASE_ABOVE_LAW", "INVALID_SCHEDULE", "LANDLORD_NOT_OWNER"), ("contract_proposed",))
 
 
 def _register_sites() -> None:

@@ -46,6 +46,9 @@ class LawSpec:
     group: Optional[str] = None                       # grupo acoplado (07 §07.17): uma proposta ativa bloqueia o grupo inteiro
     validators: Tuple[Validator, ...] = ()
     source: str = ""
+    temporary: bool = False                           # pauta temporária (11 §11.6): entra em vigor, tem prazo e expira; não vira lei permanente nem se compara com o valor vigente
+    proposer: Optional[Callable[[int], Any]] = None   # recusa pelo alcance do cargo (11 §11.6.1); None = quem pode propor qualquer lei
+    on_force: Optional[Callable[[str, Dict[str, Any], int, Any], Any]] = None       # o que acontece quando a pauta temporária entra em vigor
     newsworthy: bool = False                          # design/12 §12.6: só o CATÁLOGO diz se a mudança é relevante para a imprensa do servidor
 
     @property

@@ -40,6 +40,7 @@ from military.models import Barracks, JoinRequest, Membership, Militia, Operatio
 from players.models import Player
 from works import services as works
 from politics.models import Candidacy, Election, GovernmentSeat, Mandate
+from properties.rent import highest_renewal
 from properties.models import Auction, Listing, LotTitle, RentListing, Unit
 from politics import provisional
 from procurement.params import BUYS
@@ -250,10 +251,19 @@ def _my_units(p):
     return [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index}") for u in Unit.objects.filter(building__lot_id__in=[pk for pk, _ in _my_lots(p)]).select_related("building")]
 
 
+def _rentals_to_renew(p):
+    """Os aluguéis em que o jogador (ou empresa dele) é parte, com até quando vão, quanto se paga e o máximo que a lei deixa pedir na renovação."""
+    from .details import day_label
+    mine = _mine(p, "party_a_kind", "party_a_id") | _mine(p, "party_b_kind", "party_b_id")
+    return [(c.pk, f"#{c.pk} lote {c.terms['lot']}: {reais(c.terms['amount_cents'])}, até {day_label(c.ends_on)}; na renovação, no máximo {reais(int(highest_renewal(c).value))}")
+            for c in Contract.objects.filter(mine, type="rent", status__in=("active", "defaulted"), ends_on__isnull=False).order_by("ends_on")[:MAX_OPTIONS]]
+
+
 def _residences(p):
     leased = [c.terms.get("lot") for c in Contract.objects.filter(type="rent", status="active", party_b_kind="player", party_b_id=p)]
     rented = [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index} (alugada)") for u in Unit.objects.filter(building__lot_id__in=[x for x in leased if x]).select_related("building")]
-    return [(None, "Moradia inicial")] + _my_units(p) + rented
+    homes = [(u.pk, f"Lote {u.building.lot_id}, unidade {u.index}") for u in Unit.objects.filter(building__family="residential", building__lot_id__in=[pk for pk, _ in _my_lots(p)]).select_related("building")]
+    return [(None, "Moradia inicial")] + homes + rented
 
 
 def _listings(mine):
@@ -643,6 +653,7 @@ FIELDS: Dict[str, Tuple[Field, ...]] = {
     "unlist_rent": (C("listing", "Anúncio", _rentals(True)), C("owner", "Dono", _me_or_companies)),
     "rent_unit": (C("listing", "Anúncio", _rentals(False)), C("tenant", "Inquilino", _me_or_companies),
                   Field("starts_on", "Começa em (dias a partir de hoje)", "day"), Field("ends_on", "Termina em (dias a partir de hoje)", "day")),
+    "renew_rent": (C("contract", "Aluguel", _rentals_to_renew), C("party", "Em nome de", _contract_parties), M("amount", "Novo aluguel (R$)"), Field("ends_on", "Novo fim (dias a partir de hoje)", "day")),
     "change_lot_use": (C("lot", "Lote", _my_lots), C("owner", "Dono", _me_or_companies), C("use", "Novo uso", USES)),
     "register_candidacy": (C("election", "Eleição", _elections("registration")),),
     "vote": (C("election", "Eleição", _elections("voting")), C("candidate", "Candidato", _candidates)),

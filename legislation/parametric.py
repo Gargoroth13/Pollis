@@ -75,6 +75,8 @@ def specs() -> List[LawSpec]:
         LawSpec("course_price", "Preço dos cursos universitários", (ParamSpec("floor_cents", "int", *schools.COURSE_PRICE_FLOOR_RANGE, schools.COURSE_PRICE_FLOOR_CENTS),
                                                                     ParamSpec("ceiling_cents", "int", *schools.COURSE_PRICE_CEILING_RANGE, schools.COURSE_PRICE_CEILING_CENTS)), source="GD 2026-12-27 (4.2)"),
         LawSpec("property_cap_player", "Teto de posse de imóveis: jogador", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
+        LawSpec("property_tax", "IPTU (por ano, sobre o valor do imóvel)", (ParamSpec("percent", "decimal", *map(str, properties.PROPERTY_TAX_RANGE), str(properties.PROPERTY_TAX_PERCENT)),), source="11 §11.3; R-04, GD 2026-12-30"),
+        LawSpec("rent_control", "Controle de aluguel (reajuste máximo na renovação)", (ParamSpec("percent", "decimal", *map(str, properties.RENT_ADJUSTMENT_RANGE), str(properties.RENT_ADJUSTMENT_PERCENT)),), source="11 §11.3; R-05, GD 2026-12-30"),
         LawSpec("property_cap_company", "Teto de posse de imóveis: empresa", (ParamSpec("max_properties", "int", 1, 50, properties.OWNERSHIP_CAP),), source="11 §11.3"),
         LawSpec("candidate_account_days", "Idade mínima da conta para candidatura", (ParamSpec("days", "int", 30, 300, politics.CANDIDATE_ACCOUNT_DAYS),), source="11 §11.4"),
         LawSpec("candidate_charisma", "Carisma mínimo para candidatura", (ParamSpec("level", "int", 0, 100, politics.CANDIDATE_CHARISMA),), source="11 §11.4"),
@@ -124,7 +126,9 @@ def _price_families() -> None:
 
 
 def register() -> None:
+    from . import campaigns
     for spec in specs():
         catalog.register_law(spec)
     _price_families()
+    campaigns.register_family()
     catalog.register_constitutional_floor("budget_floor_education", "percent", 5)          # 11 §11.5.1
