@@ -33,6 +33,7 @@ SECTIONS: List[Section] = [
                                    "set_militia_anonymity", "donate_militia", "leave_militia", "train", "militia_produce", "upgrade_militia", "open_requisition", "cancel_requisition", "fill_requisition",
                                    "declare_operation", "join_operation", "leave_operation", "withdraw_operation", "mobilize_soldiers", "request_reinforcements")),
     Section("contratos", "Contratos", ("propose_contract:supply", "propose_contract:loan", "propose_contract:government", "accept_contract", "decline_contract", "withdraw_contract", "break_contract")),
+    Section("mensagens", "Mensagens", ("send_message", "talk_requisition", "block_player", "unblock_player", "report_message")),
     Section("noticias", "Notícias"),
     Section("ajuda", "Ajuda"),
 ]

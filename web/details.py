@@ -32,6 +32,7 @@ from ledger import services as ledger
 from ledger.models import Account, Entry, Obligation
 from ledger.money import competence_day_of
 from market import pricing, stats, subsidy
+from messaging import services as messaging
 from market.models import Offer
 from market.rollup import day_bounds
 from military import operations
@@ -339,6 +340,17 @@ def contract(p: int, pk: int) -> Optional[Page]:
 
 # --- jogador e busca -------------------------------------------------------------------------------------------------------------------------------------------------
 
+def conversation(p: int, other: int, before: Optional[int]) -> Optional[Page]:
+    """A conversa de `p` com outro jogador; abrir marca como lida. Só entra quem é uma das duas pessoas, porque a consulta parte de quem está logado."""
+    if other == p or not Player.objects.filter(pk=other).exists():
+        return None
+    rows = messaging.history(p, other, before=before)
+    messaging.mark_read(p, other)
+    return {"title": f"Conversa com {player_name(other)}", "subtitle": "Só vocês dois leem esta conversa. Uma denúncia leva à administração a mensagem denunciada e as anteriores.", "blocks": {}, "charts": [],
+            "messages": [{"mine": m.sender_id == p, "who": "Você" if m.sender_id == p else player_name(other), "when": describe(m.at), "text": m.text, "id": m.pk, "context": f"sobre o contrato #{m.contract_id}" if m.contract_id else ""} for m in rows],
+            "older": rows[0].pk if rows and messaging.history(p, other, before=rows[0].pk, limit=1) else None, "links": [_link("Ver o jogador", "player", other), _link("Responder, bloquear ou denunciar", "section", "mensagens")]}
+
+
 def player(pk: int) -> Optional[Page]:
     if not Player.objects.filter(pk=pk).exists():
         return None
@@ -402,6 +414,8 @@ def section_links(p: int, slug: str) -> List[Dict[str, str]]:
             + [_link(f"Município de {c.name}", "government", "municipality", c.pk) for c in City.objects.order_by("name")[:40]]
     if slug == "militar":
         return [_link(f"Ação #{o.pk}: {o.militia.name} em {o.city.name}", "operation", o.pk) for o in Operation.objects.select_related("militia", "city").order_by("-pk")[:20]]
+    if slug == "mensagens":
+        return [_link("Conversa com " + player_name(c["player"]) + (f" ({c['unread']})" if c["unread"] else ""), "conversation", c["player"]) for c in messaging.conversations(p, 40)]
     if slug == "contratos":
         mine = [c.pk for c in my_companies(p)]
         rows = Contract.objects.filter(Q(party_a_kind="player", party_a_id=p) | Q(party_b_kind="player", party_b_id=p) | Q(party_a_kind="company", party_a_id__in=mine) | Q(party_b_kind="company", party_b_id__in=mine))

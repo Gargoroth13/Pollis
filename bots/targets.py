@@ -40,6 +40,8 @@ from legislation import catalog as laws_catalog, laws
 from legislation.models import Proposal, Suggestion
 from market import pricing, orders, search, subsidy
 from market.models import Offer
+from messaging import services as messaging
+from messaging.models import Block, Message
 from military import operations, params as military_params, services as military, supply
 from military.constants import Facility
 from military.models import Barracks, JoinRequest, Membership, Militia, Operation, Requisition, Soldier
@@ -1174,3 +1176,47 @@ def _mobilize_soldiers(v):
 @_for("request_reinforcements")
 def _request_reinforcements(v):
     return [{"operation": op.pk} for op in operations.active().values()]
+
+
+# --- comunicação (R-07) --------------------------------------------------------------------------------------------------------------------------
+# Frases prontas, sem modelo de linguagem. Ninguém interpreta o texto: quem decide preço e aceite são as ações de sempre. Um Bot fala UMA vez por assunto, e não puxa conversa à toa.
+
+@_for("send_message")
+def _send_message(v):
+    """Sobre uma proposta de contrato que ele fez e espera resposta há um dia: um lembrete ao outro lado."""
+    out, said = [], set(Message.objects.filter(sender_id=v.player_id, contract__isnull=False).values_list("contract_id", flat=True))
+    for p in v.parties():
+        for c in Contract.objects.filter(status="proposed", created_at__lt=v.now - 86_400).filter(Q(party_a_kind=p["kind"], party_a_id=p["id"], proposed_by="a") | Q(party_b_kind=p["kind"], party_b_id=p["id"], proposed_by="b")).exclude(pk__in=said)[:3]:
+            other = messaging.contract_sides(c)[1 if c.proposed_by == "a" else 0] - {v.player_id}
+            out += [{"recipient": who, "contract": c.pk, "text": f"Olá! A proposta do contrato #{c.pk} está esperando a sua resposta."} for who in sorted(other)[:1]]
+    return out
+
+
+@_for("talk_requisition")
+def _talk_requisition(v):
+    """O interessado que tem o produto pergunta se o pedido continua de pé; quem pediu responde a quem ainda não teve resposta."""
+    out = [{"requisition": t["requisition"], "talk": t["talk"], "text": "Sim, o pedido continua valendo nestas condições."} for t in messaging.talks(v.player_id) if t["open"] and t["leader"] and not any(m["mine"] for m in t["messages"])]
+    if messaging.can_supply(v.player_id):
+        have = {key for c in v.companies for key in StockItem.objects.filter(company=c, quantity__gt=0).values_list("product__key", flat=True)}
+        out += [{"requisition": r, "text": "Tenho o produto. O pedido ainda está valendo?"} for r in Requisition.objects.filter(status="open", product__key__in=have).exclude(talks__seller_id=v.player_id).values_list("pk", flat=True)[:3]]
+    return out
+
+
+@_for("block_player")
+def _block_player(v):
+    """Quem escreveu três ou mais vezes sem que ele tenha respondido uma só."""
+    from collections import Counter
+    wrote = Counter(Message.objects.filter(recipient_id=v.player_id, talk__isnull=True).values_list("sender_id", flat=True))
+    answered = set(Message.objects.filter(sender_id=v.player_id, talk__isnull=True).values_list("recipient_id", flat=True))
+    return [{"player": p} for p, n in wrote.items() if n >= 3 and p not in answered]
+
+
+@_for("unblock_player")
+def _unblock_player(v):
+    return [{"player": p} for p in Block.objects.filter(owner_id=v.player_id, at__lt=v.now - 30 * 86_400).values_list("blocked_id", flat=True)]
+
+
+@_for("report_message")
+def _report_message(v):
+    """Denunciar exige julgar um texto, e Bot não lê texto: nunca denuncia."""
+    return []
