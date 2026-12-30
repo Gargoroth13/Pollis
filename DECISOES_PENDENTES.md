@@ -37,7 +37,7 @@ O ensaio mostrou que estas quatro não se resolvem mudando um número. Mediçõe
 | Id | Decisão | Origem | Situação hoje | Recomendação do Dev |
 |---|---|---|---|---|
 | P-14 | Nutrição e Saúde: quem come só quando a Nutrição cai abaixo de 10 perde Saúde sempre | 04; ensaios | É balanceamento | manter 8 |
-| R-09 | Quem sanciona leis enquanto só há Presidente provisório | mandato 5.3; PV-29 | Ninguém: a proposta espera um Presidente eleito e, enquanto espera, bloqueia outra proposta da mesma lei. **Não trava para sempre**: a eleição seguinte sempre chega. Nos ensaios de 90 dias não aconteceu | manter; se incomodar no Bot Test, sanção tácita depois de um prazo |
+| R-09 | Quem sanciona leis enquanto só há Presidente provisório | mandato 5.3; PV-29 | Ninguém: a lei espera um Presidente eleito e, enquanto espera, bloqueia outra proposta da mesma lei. **Pode esperar sem fim** se ninguém cumprir os requisitos da Presidência (90 dias de conta e um mandato de Governador). Não aconteceu nos ensaios, nem no de 200 dias | sanção tácita depois de 7 dias sem Presidente |
 | R-10 | Estado dos documentos `03`, `06`, `11`, `19` e `25` (REVIEW) | `TASK.md` | As dependências de execução citadas neles foram implementadas | passar a FINAL — BOT TEST depois de R-01 |
 
 ## Divergências de documentação encontradas
