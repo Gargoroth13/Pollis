@@ -254,7 +254,7 @@ class TreasuryTests(RetailBase):
     def test_goods_promised_in_a_contract_are_not_locked_in_offers(self):
         """Ensaio de 2026-12-28: 40 internados, o Município com contrato e dinheiro, a padaria com 486 pães... todos presos nos próprios anúncios."""
         bread = Product.objects.get(key="bread")
-        offer = Offer.objects.create(company_id=self.shop, product=bread, unit_price_cents=1_500, quantity=300, remaining=300, created_by=self.boss.pk, created_at=0)
+        offer = Offer.objects.create(company_id=self.shop, product=bread, unit_price_cents=1_500, quantity=300, remaining=300, created_by=self.boss.pk, created_at=self.clk.now())
         self.assertEqual(business.blocking_offers([self.shop]), [])
         with mock.patch.object(business, "promised", return_value={(self.shop, "bread"): 100}):
             self.assertEqual(business.blocking_offers([self.shop]), [offer.pk])

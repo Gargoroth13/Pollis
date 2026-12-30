@@ -64,7 +64,7 @@ from travel.models import Journey, PlayerLocation
 from works import services as works
 from works.models import PublicWork
 
-from . import business, purpose, tuning
+from . import business, firm, purpose, tuning
 from .seeds import derive_seed, rng_for
 
 MAX_CANDIDATES = 6
@@ -400,6 +400,8 @@ def _own_company(v):
 
 @_for("open_position")
 def _open_position(v):
+    if firm.on():
+        return firm.vacancies(list(v.companies), v.now)
     out = []
     for c in v.companies:
         if Position.objects.filter(company=c, status=PositionStatus.OPEN.value).count() < 3:            # não inunda o próprio mural
@@ -413,6 +415,8 @@ def _open_position(v):
 
 @_for("close_position")
 def _close_position(v):
+    if firm.on():
+        return [{"position": p} for p in firm.stale_vacancies([c.pk for c in v.companies], v.now)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.OPEN.value).values_list("pk", flat=True)]
 
 
@@ -420,6 +424,8 @@ def _close_position(v):
 def _dismiss(v):
     """Empresa sem caixa para os salários: alguém da função repetida. Fora isso, qualquer um."""
     tight = business.needs([c.pk for c in v.owned]).trim
+    if firm.on():
+        return [{"position": p} for c in v.owned if c.pk in tight for p in firm.leaving(c)]             # dispensar alguém de quem se precisa não é uma opção que um Dono considere
     if tight:
         return [{"position": p} for p in Position.objects.filter(company_id__in=tight, status=PositionStatus.FILLED.value, kind__in=set(business.ESSENTIAL.values())).values_list("pk", flat=True)]
     return [{"position": p} for p in Position.objects.filter(company__in=v.companies, status=PositionStatus.FILLED.value)
@@ -493,6 +499,10 @@ def _create_offer(v):
             if item.product.key in inputs:
                 continue                                   # é o que a própria equipe vai usar
             free = item.quantity - stock.reserved_of(c.pk, item.product_id) - kept.get((c.pk, item.product.key), 0)
+            if firm.on() and free > 0:
+                price = firm.asking_price(c, item.product, firm.books(c, v.now), v.now, Decimal(v.rng.choice((98, 100, 102))) / 100)
+                out += [] if price is None else [{"company": c.pk, "product": item.product.key, "quantity": free, "unit_price_cents": price}]
+                continue
             price = _price(v, item.product, (-60, -30, -10, 0, 20, 50)) if free > 0 else None
             if price is not None:
                 floor = business.break_even(c.pk, item.product.key, v.now) if tuning.get("margin") else None
@@ -515,6 +525,8 @@ def _price(v, product, positions) -> Optional[int]:
 @_for("cancel_offer")
 def _cancel_offer(v):
     """Primeiro o anúncio que segura a mercadoria de um contrato; sem isso, qualquer um."""
+    if firm.on():
+        return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies])]                     # retirar um anúncio que vende não serve para nada
     return [{"offer": o} for o in business.blocking_offers([c.pk for c in v.companies]) or Offer.objects.filter(company__in=v.companies, status="open").values_list("pk", flat=True)]
 
 
