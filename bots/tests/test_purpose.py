@@ -190,3 +190,10 @@ class LandTests(CompanyTestCase):
         self.assertEqual(len(targets.ENUMERATORS["buy_property"](view(self.player, Goal.PROPERTIES.value))), 1)
         Listing.objects.filter(pk=listing.pk).update(price_cents=worth * 2)
         self.assertEqual(targets.ENUMERATORS["buy_property"](view(self.player, Goal.PROPERTIES.value)), [])
+
+    def test_a_bid_that_is_winning_counts_as_land(self):
+        with mock.patch.object(purpose.Auction.objects, "filter") as winning:
+            winning.return_value.count.return_value = 2
+            self.assertEqual(purpose.lots_of(1), 2)
+            self.assertEqual(purpose.land_budget(Goal.WEALTH.value, 1_000, purpose.lots_of(1)), 0)
+            self.assertEqual(winning.call_args.kwargs, {"status": "open", "top_bidder_kind": "player", "top_bidder_id": 1})
