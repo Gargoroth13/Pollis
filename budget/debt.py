@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 from django.db.models import Sum
 
 from core import clock as game_clock
+from core.readscope import memo
 from core.breakdown import Calc, Explained
 from ledger.constants import REMUNERATION_NATURES, Nature, ObligationStatus
 from ledger.models import Entry, Obligation
@@ -77,6 +78,7 @@ def limit_refusal(level: Level, ident: int, owed_cents: int) -> Optional[ActionR
 
 # --- inadimplência ---------------------------------------------------------------------------------------------------------------------
 
+@memo
 def default_since(level: Level, ident: int, at: Optional[int] = None) -> Optional[int]:
     """Desde quando o governo está inadimplente; None = em dia."""
     at = game_clock.now() if at is None else at

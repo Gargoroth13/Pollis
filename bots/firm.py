@@ -23,6 +23,7 @@ from companies import legal, params as company_params, production, stock
 from companies.constants import CompanyType, PositionKind, PositionStatus
 from companies.models import Application, Company, Position, StockItem, StockMovement, SupportWork, WorkWage
 from companies.services import company_account
+from core.readscope import memo
 from ledger import services as ledger
 from ledger.money import competence_day_of
 from market import pricing
@@ -60,6 +61,7 @@ class Books(NamedTuple):
 ESSENTIAL = {CompanyType.RETAIL.value: PositionKind.SALESPERSON.value, CompanyType.MATRIX.value: PositionKind.WORKER.value, CompanyType.INDUSTRIAL.value: PositionKind.WORKER.value, CompanyType.CONSTRUCTION.value: PositionKind.WORKER.value}
 
 
+@memo
 def books(company: Company, now: int) -> Books:
     today = competence_day_of(now)
     period = {"competence_day__gte": today - DAYS, "competence_day__lt": today}
@@ -153,6 +155,7 @@ def stale_vacancies(company_ids: List[int], now: int) -> List[int]:
 
 # --- preço --------------------------------------------------------------------------------------------------------------------------------------------------
 
+@memo
 def material_cost(company_id: int, product: str, days: int) -> Optional[Decimal]:
     """O que o material de uma unidade custou nas últimas compras da empresa; None quando ela não compra nada disto."""
     recipe = catalog.recipe_of(product)
@@ -169,10 +172,12 @@ def material_cost(company_id: int, product: str, days: int) -> Optional[Decimal]
     return None
 
 
+@memo
 def last_price(company_id: int, product: str) -> Optional[int]:
     return Offer.objects.filter(company_id=company_id, product__key=product).order_by("-pk").values_list("unit_price_cents", flat=True).first()
 
 
+@memo
 def priced_today(company_id: int, product: str, now: int) -> bool:
     """Já anunciou este produto há menos de um dia: o preço não muda a cada anúncio, ou em um dia de muito movimento ele subiria dez vezes."""
     return Offer.objects.filter(company_id=company_id, product__key=product, created_at__gt=now - 86_400).exists()
@@ -190,6 +195,7 @@ def costs(company: Company, product: str, b: Books) -> Dict[str, Decimal]:
     return {"variable": material / net, "full": (material + labour) / net}
 
 
+@memo
 def stock_days(company_id: int, product: str, now: int) -> float:
     """Para quantos dias dá o estoque, no ritmo das últimas vendas."""
     today = competence_day_of(now)
@@ -215,10 +221,13 @@ def asking_price(company: Company, product, b: Books, now: int, noise: Decimal =
 
 def stale_offers(company_ids: List[int], now: int) -> List[int]:
     """Anúncio velho de mercadoria encalhada: sai para voltar mais barato. Quem já está no piso do custo não ganha nada trocando."""
-    out = []
+    out, prices = [], {}
     for o in Offer.objects.filter(company_id__in=company_ids, status="open", created_at__lt=now - STALE_SECONDS).select_related("company", "product"):
         if stock_days(o.company_id, o.product.key, now) > SLOW:
-            new = asking_price(o.company, o.product, books(o.company, now), now)
+            key = (o.company_id, o.product_id)                      # vários anúncios do mesmo produto têm a mesma conta
+            if key not in prices:
+                prices[key] = asking_price(o.company, o.product, books(o.company, now), now)
+            new = prices[key]
             if new is not None and new < o.unit_price_cents:
                 out.append(o.pk)
     return out
