@@ -121,6 +121,9 @@ def _fit(weights, learn: List[Dict[str, Any]], rng: random.Random) -> List[float
             model.update(weights, s["goal"], s["action"], s["phi"], s["target"], error, rate)
             total += error * error
         losses.append(round(total / max(1, len(learn)), 6))
+    seen = weights.setdefault(model.SEEN, {})
+    for s in learn:
+        seen[s["action"]] = seen.get(s["action"], 0) + 1
     return losses
 
 
@@ -159,7 +162,7 @@ def _measure(weights, samples) -> Dict[str, Any]:
         if end["id"] not in tails:
             tails[end["id"]] = model.best_value(weights, end["goal"], end["next"], end["actions"])
         error = (s["return"] + s["tail"] * tails[end["id"]] - model.score(weights, s["goal"], s["action"], s["phi"], s["target"])) ** 2
-        choice = max(s["actions"], key=lambda a: (model.score(weights, s["goal"], a, s["phi"]), a))
+        choice = max(s["actions"], key=lambda a: (model.preference(weights, s["goal"], a, s["phi"], tuning.get("doubt")), a))
         invalid += choice not in s["actions"]
         for key in ("all", f"archetype:{s['archetype']}", f"system:{system_of(s['action'])}"):
             groups[key]["error"].append(error)
@@ -234,7 +237,7 @@ def replay(decision_id: int) -> Dict[str, Any]:
     version = ModelVersion.objects.get(number=int(d.model_version[3:]))
     targets = d.exploration["targets"]
     mask = {a: {"available": ok, "target_required": a in targets or a in d.exploration["targeted"], "code": ""} for a, ok in d.available_actions.items()}
-    again = HybridPolicy(version.weights, version.key).decide(d.observation, mask, rng_for(d.decision_seed), Context(d.goal, d.exploration["memory"], lambda a: targets.get(a, [])))
+    again = HybridPolicy(version.weights, version.key).decide(d.observation, mask, rng_for(d.decision_seed), Context(d.goal, d.exploration["memory"], lambda a: targets.get(a, []), lambda a: a not in d.exploration.get("unwanted", ())))
     same = again is not None and (again.action_id, again.target) == (d.chosen_action, d.chosen_target)
     return {"reproducible": True, "decision": decision_id, "same": same, "recorded": [d.chosen_action, d.chosen_target],
             "replayed": None if again is None else [again.action_id, again.target]}

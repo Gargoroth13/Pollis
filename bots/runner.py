@@ -19,7 +19,7 @@ from core.prepared import first, insert_row, prepared, update_row
 from core.readscope import pass_scope, read_scope, steady_scope
 from players import registry
 
-from . import memory as mem, observation, rewards, scheduler, targets
+from . import memory as mem, observation, purpose, rewards, scheduler, targets
 from .constants import BotStatus, WakeReason
 from .models import Bot, BotActionLog, BotDecisionLog, BotRun, BotTickMetric
 from .policy import Context, Decision, Policy
@@ -99,7 +99,7 @@ def evaluate(bot_id: int, policy: Policy) -> Optional[Dict[str, Any]]:
             args = (dict(before), {a: dict(m) for a, m in mask.items()}, rng)
             if getattr(policy, "uses_context", False):
                 view = targets.View(bot.player_id, rng_for(derive_seed(bot.seed, "targets", eval_no)), now, bot.personality, bot.goal)
-                args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view)),)
+                args += (Context(bot.goal, memory, lambda action_id: targets.candidates(bot.player_id, action_id, view.rng, view), lambda action_id: purpose.wants(bot.player_id, action_id)),)
             decision = policy.decide(*args)
         except Exception as exc:                                    # noqa: BLE001 - anomalia registrada, nunca escondida
             code, error = "POLICY_EXCEPTION", f"{type(exc).__name__}: {exc}"[:300]

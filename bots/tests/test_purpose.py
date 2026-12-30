@@ -7,6 +7,7 @@ from bots import purpose, rewards, targets, tuning
 from bots.constants import Goal, Personality
 from budget.constants import Level
 from budget.fiscal import account_of
+from companies.models import Company, Position
 from companies.tests.base import CompanyTestCase
 from django.test import SimpleTestCase
 from inventory.models import InventoryItem, Shipment
@@ -28,6 +29,23 @@ class DuesTests(CompanyTestCase):
             self.assertTrue(ledger.transfer(ledger.player_account(me).pk, bank.pk, 1_000, Nature.DONATION, key="d1", reference_kind="militia", reference_id=1).ok)
             self.assertEqual(purpose.dues(me, 1, 100_000, now), [])
             self.assertTrue(purpose.dues(me, 1, 100_000, now + 7 * purpose.DAY))
+
+
+class ResignTests(CompanyTestCase):
+    def test_a_job_is_left_for_a_better_one(self):
+        self.audit_companies_at_end = False
+        who = self.new_player("empregada").pk
+        self.assertTrue(purpose.wants(who, "resign"))                                                          # sem emprego, a máscara decide
+        firm = Company.objects.create(name="Padaria", type="industrial", founder=self.player, founded_at=0, founding_key="t", stars=1, founding_sequence=1)
+        Position.objects.create(company=firm, kind="worker", salary=1_000, status="filled", holder_id=who, created_at=0, hired_at=0)
+        self.assertFalse(purpose.wants(who, "resign"))
+        other = Position.objects.create(company=firm, kind="worker", salary=1_200, status="open", created_at=0)
+        self.assertFalse(purpose.wants(who, "resign"))
+        Position.objects.filter(pk=other.pk).update(salary=1_250)
+        self.assertTrue(purpose.wants(who, "resign"))
+        with tuning.override({"purpose": 0}):
+            Position.objects.filter(pk=other.pk).delete()
+            self.assertTrue(purpose.wants(who, "resign"))
 
 
 class ConvictionTests(CompanyTestCase):

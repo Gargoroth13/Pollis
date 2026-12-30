@@ -24,14 +24,16 @@ from django.db.models import Min, Sum
 from budget.constants import Level
 from budget.fiscal import account_of
 from catalog import services as catalog
+from companies.constants import PositionKind, PositionStatus
+from companies.models import Position
 from core import clock as game_clock
 from core.readscope import memo, per_pass
 from hospital.models import HospitalStay
 from inventory.basket import daily_nutrition_need
 from inventory.models import InventoryItem, Shipment
 from ledger import services as ledger
-from ledger.constants import AccountKind, Nature
-from ledger.models import Entry
+from ledger.constants import AccountKind, Nature, ObligationStatus
+from ledger.models import Entry, Obligation
 from ledger.money import competence_day_of
 from legislation import campaigns, catalog as laws_catalog, laws
 from legislation.constants import ACTIVE as OPEN_PROPOSALS
@@ -48,6 +50,7 @@ from .seeds import derive_seed, rng_for
 DAY = 86_400
 AGAIN_DAYS = 30                          # a mesma sugestão não se repete antes disto
 GIFT_DAYS, KEEP_FOOD = 7, 4              # um presente por amigo por semana; e só do que passa de um dia e pouco de comida
+BETTER = Decimal("1.25")                 # quanto a mais uma vaga precisa pagar para alguém trocar de emprego
 RICH_ENOUGH = 30                         # com menos dias de comida do que isto guardados, ninguém contribui para a milícia
 NEIGHBOUR_DAYS, OWN_DAYS = 30, 60        # quantos dias de gasto o governo de baixo deveria ter, e quantos o de cima guarda para si
 CURIOUS = {Personality.EXPLORER.value, Personality.CHAOTIC.value, Personality.ADVERSARIAL.value}
@@ -169,6 +172,19 @@ def dues(player_id: int, militia_id: int, spare: int, now: int) -> List[Dict[str
     if food_days(spare) < RICH_ENOUGH or Entry.objects.filter(from_account=ledger.player_account(player_id), nature=Nature.DONATION.value, to_account__kind=AccountKind.MILITIA_BANK.value, competence_day__gt=competence_day_of(now) - GIFT_DAYS).exists():
         return []
     return [{"militia": militia_id, "amount_cents": spare * share // 100} for share in (1, 3) if spare * share >= 100]
+
+
+# --- largar o que se tem ----------------------------------------------------------------------------------------------------------------------------------------
+
+def wants(player_id: int, action: str) -> bool:
+    """Há motivo para desfazer isto? Pedir demissão: salário atrasado, ou uma vaga aberta que pague ao menos um quarto a mais. As outras ações ficam com a cautela de `policy`."""
+    if action != "resign" or not on():
+        return True
+    job = Position.objects.filter(holder_id=player_id, status=PositionStatus.FILLED.value).exclude(kind=PositionKind.OWNER.value).values_list("salary", flat=True).first()
+    if job is None:
+        return True
+    return (Position.objects.filter(status=PositionStatus.OPEN.value, salary__gte=job * BETTER).exists()
+            or Obligation.objects.filter(creditor=ledger.player_account(player_id), nature=Nature.WAGE.value, status=ObligationStatus.OPEN.value).exists())
 
 
 # --- repasses entre governos ------------------------------------------------------------------------------------------------------------------------------

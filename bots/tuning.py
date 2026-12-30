@@ -7,6 +7,7 @@ Um ensaio troca valores com `override({...})` (comando: `--agent`), e o relatór
   learning_rate   passo do treino
   realised        quanto do alvo do treino é o retorno que de fato veio (1) e quanto é a previsão de um passo (0). Medido com as decisões de 12 dias de um ensaio: com 0 e passo 0,4, nenhum
                   modelo novo passou na avaliação; com 1 e passo 0,1, todos passaram e o erro ao prever o dia seguinte caiu de 0,97 para 0,20
+  doubt           com quantas experiências de uma ação o modelo confia metade no que aprendeu sobre ela; 0 = confia inteiro desde a primeira
   hunger          heurística auxiliar: com Nutrição baixa, comer (ou comprar comida, se não tem) parte de uma nota maior. É só o ponto de partida: o aprendizado soma por cima
   survival        peso da sobrevivência somado ao de TODA personalidade. Com 0, o reward ensinava o especialista a estudar até ser hospitalizado: cada Estudar valia mais do que a fome custava
   business        heurística auxiliar: o Dono que vê mercadoria parada pensa em anunciar; o que vê a equipe sem insumo (ou a loja vazia) pensa em comprar; o que não tem quem produza ou
@@ -29,7 +30,7 @@ from __future__ import annotations
 import contextlib
 from typing import Any, Dict, Iterator, Mapping
 
-DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.1, "realised": 1.0, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0, "purpose": 1.0, "management": 1.0}
+DEFAULTS: Dict[str, float] = {"discount": 0.98, "learning_rate": 0.1, "realised": 1.0, "doubt": 200.0, "hunger": 1.0, "survival": 1.5, "business": 0.6, "job": 0.3, "provision": 0.4, "rescue": 0.5, "answer": 0.5, "waste": 0.3, "margin": 1.0, "purpose": 1.0, "management": 1.0}
 _values: Dict[str, float] = dict(DEFAULTS)
 HUNGRY_BELOW = 60.0
 FULL_ABOVE = 80.0                          # comer daqui para cima joga fora parte da refeição (a Nutrição para em 100)
