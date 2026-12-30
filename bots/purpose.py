@@ -23,17 +23,22 @@ from django.db.models import Sum
 
 from budget.constants import Level
 from budget.fiscal import account_of
+from catalog import services as catalog
 from core import clock as game_clock
+from core.readscope import memo
+from hospital.models import HospitalStay
+from inventory.basket import daily_nutrition_need
 from inventory.models import InventoryItem, Shipment
 from ledger import services as ledger
 from ledger.constants import AccountKind, Nature
 from ledger.models import Entry
 from ledger.money import competence_day_of
-from hospital.models import HospitalStay
 from legislation import campaigns, catalog as laws_catalog, laws
 from legislation.constants import ACTIVE as OPEN_PROPOSALS
 from legislation.models import Proposal, Suggestion, VoteRecord, VoteRound
+from market import search
 from players.models import Player
+from properties import valuation
 
 from . import tuning
 from .constants import Goal, Personality
@@ -196,6 +201,28 @@ def favourite_course(player_id: int, courses: List[str]) -> Optional[str]:
 def land_budget(goal: Optional[str], spare: int, owned: int) -> int:
     """Até quanto vai o lance da pessoa por um terreno para si. Quem já tem dois e não vive de imóveis não procura outro."""
     return 0 if owned >= 2 and goal != Goal.PROPERTIES.value else spare * LANDED.get(goal or "", 10) // 100
+
+
+WEALTHY_DAYS = 30                        # com tantos dias de comida guardados, trabalhar deixa de ser urgência
+TRIP_DAYS = 3                            # um passeio de curiosidade a cada tantos dias
+
+
+@memo
+def day_of_food() -> int:
+    """O que custa um dia da comida mais barata à venda, já com o subsídio; 0 quando não há comida à venda."""
+    rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
+    return int(min((r["net_unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows), default=0) * float(daily_nutrition_need().value))
+
+
+def food_days(money_cents: int) -> int:
+    """Quantos dias de comida o dinheiro livre compra (até 99). É a conta de quem decide entre trabalhar e estudar."""
+    day = day_of_food()
+    return min(99, max(0, money_cents) // day) if day else 99
+
+
+def fair_price(lot_id: int, now: int) -> int:
+    """Quanto o lote vale pela avaliação pública dele, a mesma que a página do imóvel mostra."""
+    return int(valuation.value_of(lot_id, now)[0])
 
 
 def curious(personality: Optional[str], goal: Optional[str]) -> bool:

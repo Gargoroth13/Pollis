@@ -31,7 +31,7 @@ from core import clock as game_clock
 from geography.models import City, Lot
 from insolvency import services as insolvency
 from inventory.auto import settings_of
-from inventory.basket import daily_nutrition_need, edible_keys
+from inventory.basket import edible_keys
 from inventory.models import InventoryItem
 from ledger import services as ledger
 from ledger.money import competence_day_of
@@ -65,6 +65,7 @@ from works import services as works
 from works.models import PublicWork
 
 from . import business, firm, purpose, tuning
+from .constants import Goal
 from .seeds import derive_seed, rng_for
 
 MAX_CANDIDATES = 6
@@ -100,9 +101,7 @@ class View:
     @functools.cached_property
     def spare(self) -> int:
         """O que sobra depois de guardar `RESERVE_DAYS` dias da comida mais barata à venda: é com isto que se compra o que pode esperar. Planejamento de qualquer jogador prudente."""
-        rows = search.cheapest_per_product(search.Query(purpose="food", audience="player"), 20)
-        costs = [r["net_unit_price_cents"] / float(catalog.food_of(r["product"]).nutrition_amount) for r in rows]
-        return max(0, self.money - int(min(costs, default=0) * float(daily_nutrition_need().value) * tuning.RESERVE_DAYS))
+        return max(0, self.money - purpose.day_of_food() * tuning.RESERVE_DAYS)
 
     @property
     def boss(self) -> bool:
@@ -155,7 +154,7 @@ def _travel(v):
 
 
 def _useful_trips(v) -> List[int]:
-    """A sede onde só falta a presença para a pessoa se candidatar; e, para quem é curioso, um bairro aonde nunca foi, se a passagem é troco (até 2% do que sobra)."""
+    """A sede onde só falta a presença para a pessoa se candidatar; e, para quem é curioso, um bairro aonde nunca foi, de vez em quando, se a passagem é troco (até 1% do que sobra)."""
     out = set()
     if politics_rules.open_candidacy(v.player_id) is None and v.mandate is None:
         for pk, office, territory in Election.objects.filter(status="registration", registration_ends_at__gt=v.now).values_list("pk", "office", "territory"):
@@ -163,12 +162,12 @@ def _useful_trips(v) -> List[int]:
             if refusal is not None and refusal.code == "NOT_AT_GOVERNMENT_SEAT":
                 out.add(politics_seats.seat_of(Office(office), territory))
     trips = sorted(out - {None})
-    if not trips and purpose.curious(v.personality, v.goal):
+    if not trips and purpose.curious(v.personality, v.goal) and not Journey.objects.filter(player_id=v.player_id, departed_at__gt=v.now - purpose.TRIP_DAYS * 86_400).exists():
         been = set(Journey.objects.filter(player_id=v.player_id).values_list("destination__neighborhood_id", flat=True))
         new = Lot.objects.exclude(neighborhood_id__in=been).order_by("pk")
         here = PlayerLocation.objects.select_related("lot").filter(player_id=v.player_id).first()
         if here is not None:
-            trips = [lot.pk for lot in v.pick(new.exclude(neighborhood_id=here.lot.neighborhood_id), 3) if travel.quote_travel(here.lot, lot).amount * 50 <= v.spare]
+            trips = [lot.pk for lot in v.pick(new.exclude(neighborhood_id=here.lot.neighborhood_id), 3) if travel.quote_travel(here.lot, lot).amount * 100 <= v.spare]
     return trips
 
 
@@ -740,6 +739,13 @@ def _bid_auction(v):
 @_for("list_property")
 def _list_property(v):
     from properties.services import last_paid_price
+    if purpose.on():                                           # vende quem precisa do dinheiro, pelo que o lote vale; quem vive de imóveis, com 20% de ganho sobre o que pagou
+        needy, trader = v.spare == 0, v.goal == Goal.PROPERTIES.value
+        out = []
+        for t in _spare_titles(v) if needy or trader else []:
+            worth, paid = purpose.fair_price(t["lot"], v.now), last_paid_price(t["lot"]) or 0
+            out.append({**t, "price": worth if needy else max(worth, paid * 6 // 5)})
+        return out
     return [{**t, "price": (last_paid_price(t["lot"]) or 100_000) * v.rng.choice((100, 120, 150)) // 100} for t in _spare_titles(v)]
 
 
@@ -751,6 +757,9 @@ def _unlist(v):
 @_for("buy_property")
 def _buy_property(v):
     rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.spare).values_list("pk", flat=True), 3)
+    if purpose.on():                                           # até o que o lote vale (e 10% a mais), dentro do que ele separa para terra: comprar caro para revender mais caro ao próximo é uma bolha, não um plano
+        budget = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count())
+        rows = [pk for pk, lot, price in Listing.objects.filter(pk__in=rows, price_cents__lte=budget).exclude(seller_kind="player", seller_id=v.player_id).values_list("pk", "lot_id", "price_cents") if price * 10 <= purpose.fair_price(lot, v.now) * 11]
     farms = [{"listing": li, "party": {"kind": "company", "id": c.pk}} for c in _landless(v)[:1]
              for li in v.pick(Listing.objects.filter(status="open", lot__category="rural", price_cents__lte=v.cash(c)).values_list("pk", flat=True), 2)]
     return farms + [{"listing": li, "party": {"kind": "player", "id": v.player_id}} for li in rows]

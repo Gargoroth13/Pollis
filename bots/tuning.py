@@ -33,6 +33,7 @@ HUNGRY_BELOW = 60.0
 FULL_ABOVE = 80.0                          # comer daqui para cima joga fora parte da refeição (a Nutrição para em 100)
 PROVISION_BELOW = 90.0
 RESERVE_DAYS = 5
+RICH_DAYS = 30
 ANSWERS = ("accept_contract", "decline_contract")
 OWNER_CUES = {"cancel_order": "orders_to_drop", "take_public_work": "works_to_take", "dismiss_employee": "companies_to_trim", "cancel_offer": "offers_to_drop", "create_offer": "companies_to_sell", "open_position": "companies_to_hire", "approve_application": "companies_to_choose"}      # e buy_offer, junto com a fome
 
@@ -62,7 +63,8 @@ def override(values: Mapping[str, Any]) -> Iterator[None]:
 def instinct(observation: Mapping[str, Any], action: str) -> float:
     """Heurísticas auxiliares, pela observação do próprio Bot. Fome: 0 bem alimentado; cresce até `hunger` com a Nutrição em zero. Negócio: `business` enquanto a empresa pedir. Emprego: `job` para quem tem um."""
     if action == "work":
-        return get("job") * bool(observation.get("employed"))
+        poor = max(0.0, 1.0 - float(observation.get("food_days", RICH_DAYS)) / RICH_DAYS) if get("purpose") else 0.0         # quanto menos comida o dinheiro compra, mais o salário vale
+        return get("job") * (1.0 + 2.0 * poor) * bool(observation.get("employed"))
     if action in OWNER_CUES:
         return get("business") * bool(observation.get(OWNER_CUES[action]))
     if action == "fund_company":

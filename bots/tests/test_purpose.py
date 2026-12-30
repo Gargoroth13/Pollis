@@ -130,3 +130,29 @@ class SlowSpendingTests(SimpleTestCase):
         self.assertEqual({purpose.favourite_course(7, courses) for _ in range(5)}, {purpose.favourite_course(7, courses)})
         self.assertGreater(len({purpose.favourite_course(p, courses) for p in range(30)}), 1)
         self.assertEqual((purpose.land_budget(Goal.PROPERTIES.value, 1_000, 5), purpose.land_budget(Goal.WEALTH.value, 1_000, 0), purpose.land_budget(Goal.WEALTH.value, 1_000, 2)), (600, 250, 0))
+
+
+class NeedTests(SimpleTestCase):
+    def test_who_has_little_put_aside_goes_to_work_first(self):
+        push = lambda days, **o: tuning.instinct({"employed": True, "food_days": days, **o}, "work")                                           # noqa: E731
+        self.assertGreater(push(0), push(15))
+        self.assertGreater(push(15), push(30))
+        self.assertEqual(push(30), push(90))
+        self.assertEqual(tuning.instinct({"employed": False, "food_days": 0}, "work"), 0)
+        with tuning.override({"purpose": 0}):
+            self.assertEqual(push(0), push(90))
+
+
+class LandTests(CompanyTestCase):
+    def test_a_lot_is_bought_for_what_it_is_worth_not_for_what_the_next_buyer_may_pay(self):
+        from geography.models import Lot
+        from properties.models import Listing, LotTitle
+        lot, seller = Lot.objects.order_by("pk").first(), self.new_player("dono do lote")
+        LotTitle.objects.create(lot=lot, owner_kind="player", owner_id=seller.pk, since=0) if not LotTitle.objects.filter(lot=lot).exists() else LotTitle.objects.filter(lot=lot).update(owner_kind="player", owner_id=seller.pk)
+        fund_account(ledger.player_account(self.player.pk), 100_000_000)
+        worth = purpose.fair_price(lot.pk, self.clk.now())
+        view = lambda who, goal: targets.View(who.pk, random.Random(1), self.clk.now(), None, goal)                                              # noqa: E731
+        listing = Listing.objects.create(lot=lot, seller_kind="player", seller_id=seller.pk, price_cents=worth, listed_at=0)
+        self.assertEqual(len(targets.ENUMERATORS["buy_property"](view(self.player, Goal.PROPERTIES.value))), 1)
+        Listing.objects.filter(pk=listing.pk).update(price_cents=worth * 2)
+        self.assertEqual(targets.ENUMERATORS["buy_property"](view(self.player, Goal.PROPERTIES.value)), [])

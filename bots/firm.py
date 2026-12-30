@@ -7,7 +7,7 @@ Aqui estão as contas que qualquer Dono faz olhando a própria empresa e o que o
   contratar   sem ninguém na função essencial; ou quando a gente que há já não dá conta e o que se faz se vende
   salário     o menor que ainda atrai: parte do que se paga por aí e sobe 25% quando a vaga encalha; nunca acima do que um Trabalhar rende
   dispensar   gente demais: a loja usa menos de 40% da capacidade que os vendedores produzem, ou o armazém de quem produz está cheio. Sai primeiro quem custa mais
-  preço       encalhou, baixa 8% (até o custo do material: salário já pago não volta); voou da prateleira, sobe 5%; no meio, fica. A partida é o custo de uma equipe em uso normal, mais 15%
+  preço       uma mudança por dia: encalhou, baixa 8% (até o custo do material: salário já pago não volta); voou da prateleira, sobe 5%; no meio, fica. A partida é o custo de uma equipe em uso normal, mais 15%
 
 Desligado com `--agent '{"management": 0}'` (grupo de comparação).
 """
@@ -173,6 +173,11 @@ def last_price(company_id: int, product: str) -> Optional[int]:
     return Offer.objects.filter(company_id=company_id, product__key=product).order_by("-pk").values_list("unit_price_cents", flat=True).first()
 
 
+def priced_today(company_id: int, product: str, now: int) -> bool:
+    """Já anunciou este produto há menos de um dia: o preço não muda a cada anúncio, ou em um dia de muito movimento ele subiria dez vezes."""
+    return Offer.objects.filter(company_id=company_id, product__key=product, created_at__gt=now - 86_400).exists()
+
+
 def costs(company: Company, product: str, b: Books) -> Dict[str, Decimal]:
     """
     `variable`: material e imposto, o mínimo para vender sem perder com a própria venda. `full`: mais o salário de uma equipe em uso NORMAL. Capacidade parada não entra no custo da unidade: é o erro que
@@ -202,7 +207,8 @@ def asking_price(company: Company, product, b: Books, now: int, noise: Decimal =
     if before is None:
         price = max(cost["full"] * MARKUP, limits.reference if cost["full"] == 0 else Decimal(0))
     else:
-        price = Decimal(before) * (Decimal("0.92") if piled else Decimal("1.05") if days < FAST else 1)
+        move = Decimal("0.92") if piled else Decimal("1.05") if days < FAST else Decimal(1)
+        price = Decimal(before) * (1 if priced_today(company.pk, product.key, now) else move)
     price = max(price * noise, cost["variable"] if piled else cost["full"])
     return min(limits.highest, max(limits.lowest, int(price.to_integral_value(rounding=ROUND_CEILING))))
 
