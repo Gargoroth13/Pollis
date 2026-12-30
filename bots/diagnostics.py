@@ -18,8 +18,8 @@ from django.db.models import Count, F, Min, Sum
 from budget.models import Bond, BudgetPlan, BudgetPlanLine, GovernmentDecision
 from catalog import services as catalog
 from catalog.models import Product
-from companies.constants import CompanyStatus, PositionKind
-from companies.models import Company, Position, StockItem, StockMovement
+from companies.constants import CompanyStatus, CompanyType, PositionKind
+from companies.models import Company, Position, StockItem, StockMovement, WorkWage
 from contracts.models import Contract
 from core import clock as game_clock
 from insolvency.models import Bankruptcy
@@ -451,6 +451,31 @@ def bread(first_day: int, last_day: int, step: int = 7) -> List[Dict[str, Any]]:
     return out
 
 
+# --- trabalho ----------------------------------------------------------------------------------------------------------------------------------------------------
+
+def labour(first_day: int, last_day: int, step: int = 7) -> List[Dict[str, Any]]:
+    """
+    Quanto trabalho o mundo pede e quanto ele paga, por semana. `units_per_work` é a produtividade medida (unidades feitas ou, na loja, vendidas, por Trabalhar); `wages_to_food` é a folha das empresas
+    dividida pelo que as pessoas gastaram nas lojas: perto de 1, quem trabalha consegue comprar o que se produz; perto de 0, o dinheiro da comida fica com os Donos.
+    """
+    out, people = [], Player.objects.count()
+    for day in range(first_day, last_day, step):
+        until, sectors_ = min(day + step, last_day), {}
+        pay = WorkWage.objects.filter(at__gte=_instant(day), at__lt=_instant(until)).order_by()
+        works = {t: (n, int(c or 0)) for t, n, c in pay.values_list("company__type").annotate(n=Count("pk"), c=Sum("due"))}
+        made = dict(StockMovement.objects.filter(operation="production", at__gte=_instant(day), at__lt=_instant(until)).order_by().values_list("company__type").annotate(n=Sum("delta")))
+        trades = MarketTransaction.objects.filter(competence_day__gte=day, competence_day__lt=until).order_by()
+        shops = trades.filter(buyer_kind="player").aggregate(n=Sum("quantity"), c=Sum("total_cents"))
+        for kind, (n, cents) in sorted(works.items()):
+            units = int(shops["n"] or 0) if kind == CompanyType.RETAIL.value else made.get(kind)
+            sectors_[kind] = {"works": n, "wages_cents": cents, "units": units, "units_per_work": None if units is None else _ratio(units, n, 2)}
+        by_person = sorted(pay.values_list("player").annotate(c=Sum("due")).values_list("c", flat=True), reverse=True)
+        total, days = sum(c for _, c in works.values()), until - day
+        out.append({"from_day": day - first_day + 1, "to_day": until - first_day, "sectors": sectors_, "works": sum(n for n, _ in works.values()), "works_per_person_day": _ratio(sum(n for n, _ in works.values()), people * days, 3),
+                    "paid_people": len(by_person), "top3_share": _ratio(sum(by_person[:3]), total), "wages_cents": total, "wages_per_person_day_cents": _ratio(total, people * days, 0), "food_spending_cents": int(shops["c"] or 0), "wages_to_food": _ratio(total, shops["c"])})
+    return out
+
+
 # --- tudo ------------------------------------------------------------------------------------------------------------------------------------------------------
 
 def full(series: List[Dict[str, Any]]) -> Dict[str, Any]:
@@ -461,4 +486,5 @@ def full(series: List[Dict[str, Any]]) -> Dict[str, Any]:
     first = next((s["_wealth"] for s in series if s.get("_wealth") and len(s["_wealth"]) == everyone), None)
     start = competence_day_of(series[0]["at"])
     return {"reconciliation": circulation.reconcile(series), "money_by_sector": circulation.by_sector(circulation.flows()), "money_by_purpose": circulation.by_purpose(circulation.flows()), "companies": firms, "sectors": sectors(firms), "players": people, "roles": roles(people), "cohorts": cohorts(people, series[0]["at"]),
-            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "living": living(series), "bread": bread(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}
+            "concentration": concentration(people), "mobility": mobility(first, series[-1].get("_wealth"), people), "governments": governments(), "politics": politics(), "living": living(series), "bread": bread(start, competence_day_of(game_clock.now()) + 1),
+            "labour": labour(start, competence_day_of(game_clock.now()) + 1), "bankruptcies": Bankruptcy.objects.count()}

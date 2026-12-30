@@ -18,7 +18,8 @@ from market import params as market
 
 NUMBERS = {"automatic_sales_per_star": companies.AUTOMATIC_SALES_PER_STAR, "admin_capacity_per_star": companies.ADMIN_CAPACITY_PER_STAR}
 
-SCALARS = {"reference_ceiling": (market, "REFERENCE_CEILING"), "max_daily_move": (market, "MAX_DAILY_MOVE")}
+SCALARS = {"reference_ceiling": (market, "REFERENCE_CEILING"), "max_daily_move": (market, "MAX_DAILY_MOVE"),
+           "skill_production_per_level": (companies, "SKILL_PRODUCTION_PER_LEVEL"), "specialization_production_per_point": (companies, "SPECIALIZATION_PRODUCTION_PER_POINT")}
 
 
 MARKET = "market"                       # {"market": {"food": {"reference_ceiling": 2.5, "window_days": 14}}}: regras de `market.params.CATEGORY_RULES`

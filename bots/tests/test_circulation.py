@@ -84,6 +84,10 @@ class SmallWorldTests(PlayerTestCase):
             self.assertEqual(p["official_net_worth"], p["balance"] + p["receivables"] - p["debts"])                  # a definição oficial não muda
             self.assertEqual(p["available"] + p["committed"], p["balance"])
         self.assertEqual(sum(r["people"] for r in d["roles"].values()), len(d["players"]))
+        self.assertEqual(d["labour"][0]["from_day"], 1)
+        for w in d["labour"]:
+            self.assertEqual(w["works"], sum(s["works"] for s in w["sectors"].values()))
+            self.assertLessEqual(w["top3_share"] or 0, 1)
         for w in d["bread"]:
             if w["final"]["complete"]:
                 parts = ("tax", "wages", "owner_salary", "margin", "timing")

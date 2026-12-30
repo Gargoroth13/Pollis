@@ -49,6 +49,15 @@ class VariantTests(TestCase):
         with self.assertRaises(ValueError), variants.override({}, {"reference_ceiling": 0}):
             pass
 
+    def test_productivity_can_be_tried_without_touching_the_game(self):
+        from decimal import Decimal
+        from companies import params, production
+        before = production.skill_factor(Decimal(300)).value
+        with variants.override({}, {"skill_production_per_level": 0.005, "specialization_production_per_point": 0.0025}):
+            self.assertEqual(production.skill_factor(Decimal(300)).value, Decimal("2.5"))
+            self.assertEqual(params.SPECIALIZATION_PRODUCTION_PER_POINT, Decimal("0.0025"))
+        self.assertEqual(production.skill_factor(Decimal(300)).value, before)
+
     def test_what_the_law_would_refuse_is_refused(self):
         for bad in ({"sales_tax": {"percent": 51}}, {"sales_tax": {"cents": 5}}, {"nothing": {"percent": 5}}, {"sales_tax": {}}, {"sales_tax": 5}):
             with self.assertRaises(ValueError), variants.override(bad, {}):
