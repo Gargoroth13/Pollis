@@ -1,7 +1,8 @@
 """
 Variações de um ensaio comparativo (GD 2026-12-27, seção 9): outras leis no dia zero e outros números provisórios, SÓ enquanto o ensaio roda. Nada aqui é decisão nem muda o jogo normal.
 
-  laws      {"sales_tax": {"percent": 5}}: o padrão da lei passa a ser este. Uma lei que a Câmara do ensaio aprove continua valendo por cima
+  laws      {"sales_tax": {"percent": 5}}: o padrão da lei passa a ser este. Uma lei que a Câmara do ensaio aprove continua valendo por cima, a não ser com `"_pinned": 1`: num ensaio com 50% de
+            subsídio, a Câmara aprovou outra porcentagem na segunda semana, e o que se mediu depois já não era a configuração pedida
             Três chaves opcionais dizem QUANDO ela vale, em dias desde o começo do ensaio: `_from_day`, `_until_day` (exclusive) e `_while_union_reais` (só enquanto a União tiver ao menos isto livre).
             É assim que se testa um subsídio que começa, acaba ou depende do caixa
   numbers   {"automatic_sales_per_star": {"1": 0, ...}}: tabelas de `NUMBERS`, trocadas por inteiro; ou um número de `SCALARS`, ex. {"reference_ceiling": 1.5}
@@ -31,7 +32,7 @@ def _market(rows: Any) -> List[str]:
     return [p for category, rules in rows.items() for name, value in rules.items() if (p := market.rule_problem(category, name, value) if isinstance(value, (int, float)) and not isinstance(value, bool) else f"número inválido: {category}.{name} {value!r}")]
 
 
-WHEN = ("_from_day", "_until_day", "_while_union_reais")
+WHEN = ("_from_day", "_until_day", "_while_union_reais", "_pinned")
 
 
 def _split(values: Any):
@@ -93,7 +94,12 @@ def override(laws: Mapping[str, Any], numbers: Mapping[str, Any]) -> Iterator[No
 
     def with_variation(key):
         rows = stored(key)
-        return rows if rows or key not in params or not _applies(split[key][1]) else [(params[key],)]
+        if key not in params:
+            return rows
+        when = split[key][1]
+        if when.get("_pinned"):
+            return [(params[key],)] if _applies(when) else []                # fora do prazo vale o padrão da lei, nunca a que a Câmara aprovou
+        return rows if rows or not _applies(when) else [(params[key],)]
 
     try:
         in_force._params_in_force = with_variation if params else stored
