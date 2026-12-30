@@ -78,6 +78,10 @@ def needs(owned: List[int]) -> Needs:
     have: Dict[int, Dict[str, Tuple[int, int]]] = defaultdict(dict)
     for pk, key, product_id, quantity in StockItem.objects.filter(company_id__in=owned, quantity__gt=0).values_list("company_id", "product__key", "product_id", "quantity"):
         have[pk][key] = (product_id, quantity)
+    from . import firm
+    now, low = game_clock.now(), dict.fromkeys(owned, LOW_STOCK)
+    if firm.on():
+        low = {c.pk: firm.reorder(c, now)[0] for c in Company.objects.filter(pk__in=owned) if ESSENTIAL.get(c.type) in staff[c.pk]} | {pk: LOW_STOCK for pk in owned if ESSENTIAL.get(kinds[pk]) not in staff[pk]}
     idle, short, hire, choose = set(), set(), set(), set()
     for pk in owned:
         inputs, essential = inputs_of(pk), ESSENTIAL.get(kinds[pk])
@@ -86,9 +90,9 @@ def needs(owned: List[int]) -> Needs:
         if any(q >= TO_SELL and q - stock.reserved_of(pk, product_id) >= TO_SELL for key, (product_id, q) in have[pk].items() if key not in inputs):
             idle.add(pk)
         if kinds[pk] == CompanyType.RETAIL.value:
-            if PositionKind.SALESPERSON.value in staff[pk] and sum(q for _, q in have[pk].values()) < LOW_STOCK:
+            if PositionKind.SALESPERSON.value in staff[pk] and sum(q for _, q in have[pk].values()) < low[pk]:
                 short.add(pk)
-        elif inputs and PositionKind.WORKER.value in staff[pk] and any(have[pk].get(k, (0, 0))[1] < LOW_STOCK for k in inputs):
+        elif inputs and PositionKind.WORKER.value in staff[pk] and any(have[pk].get(k, (0, 0))[1] < low[pk] for k in inputs):
             short.add(pk)
     if choose:
         waiting = set(Application.objects.filter(position__company_id__in=choose, position__status=PositionStatus.OPEN.value, status=ApplicationStatus.PENDING.value).values_list("position__company_id", flat=True))
@@ -96,9 +100,7 @@ def needs(owned: List[int]) -> Needs:
     builders = {pk for pk in owned if kinds[pk] == CompanyType.CONSTRUCTION.value and construction.active_job(pk) is None}
     build = builders if builders and PublicWork.objects.filter(status="open").exists() else set()
     trim = {pk for pk in owned if essential_staff[pk] > 1 and _bleeding(pk)}
-    from . import firm
     if firm.on():
-        now = game_clock.now()
         for c in Company.objects.filter(pk__in=owned):
             if essential_staff[c.pk] > 1 and firm.overstaffed(c, firm.books(c, now)):
                 trim.add(c.pk)

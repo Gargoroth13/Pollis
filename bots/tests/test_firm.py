@@ -61,6 +61,20 @@ class FirmTests(OfferBase):
             self.assertFalse(firm.overstaffed(bakery, b._replace(essential=3, sold=10, shelf=12.0)))      # uma pessoa de cada vez
             gone.delete()
 
+    def test_the_shelf_is_filled_for_three_days_of_sales(self):
+        now = self.clk.now()
+        with mock.patch.object(firm, "books", return_value=self.books(sold=360)):
+            self.assertEqual(firm.reorder(self.store, now), (180, 360))                                     # 120 por dia
+            self.assertEqual(firm.purchase(self.store, "bread", now), 360)
+            self.give(self.shop, "bread", 200)
+            self.assertEqual(firm.purchase(self.store, "bread", now), 160)
+            self.give(self.shop, "bread", 200)
+            self.assertEqual(firm.purchase(self.store, "bread", now), 0)
+        with mock.patch.object(firm, "books", return_value=self.books(sold=900)):
+            self.assertEqual(firm.purchase(self.store, "bread", now), 100)                                   # não passa do armazém de uma estrela
+        with mock.patch.object(firm, "books", return_value=self.books(sold=0)):
+            self.assertEqual(firm.reorder(self.store, now), (20, 50))
+
     def test_the_offer_starts_low_and_rises_when_nobody_comes(self):
         self.audit_companies_at_end = False                                                              # vagas fechadas à mão, sem a trilha de eventos
         Position.objects.exclude(kind="owner").update(status="closed", holder=None, closed_at=0)

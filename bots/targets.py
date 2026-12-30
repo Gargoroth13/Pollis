@@ -619,7 +619,10 @@ def _buy_offer(v):
             if not inputs:
                 continue
             rows = search.cheapest_per_product(replace(query, products=frozenset(inputs)))
-        out += [{"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), 50)), "buyer": {"kind": "company", "id": c.pk}} for r in rows]
+        for r in rows:
+            most = firm.purchase(c, r["product"], v.now) if firm.on() else 50
+            if most:
+                out.append({"offer": r["offer"], "quantity": max(1, min(r["remaining"], cash // (2 * r["unit_price_cents"]), most)), "buyer": {"kind": "company", "id": c.pk}})
     return out
 
 

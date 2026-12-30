@@ -8,6 +8,7 @@ Aqui estão as contas que qualquer Dono faz olhando a própria empresa e o que o
   salário     o menor que ainda atrai: parte do que se paga por aí e sobe 25% quando a vaga encalha; nunca acima do que um Trabalhar rende
   dispensar   gente demais: a loja usa menos de 40% da capacidade que os vendedores produzem, ou o que está pronto dá para mais de dez dias. Só depois da primeira semana, uma pessoa a cada três
               dias, e insumo guardado não conta: no ensaio de 100 Bots as padarias dispensaram seis de sete no primeiro dia, porque o armazém começava cheio de farinha, e faltou pão no quinto
+  repor       quando há menos de um dia e meio do que se vende ou gasta, comprar até três dias
   preço       uma mudança por dia: encalhou, baixa 8% (até o custo do material: salário já pago não volta); voou da prateleira, sobe 5%; no meio, fica. A partida é o custo de uma equipe em uso normal, mais 15%
 
 Desligado com `--agent '{"management": 0}'` (grupo de comparação).
@@ -15,7 +16,7 @@ Desligado com `--agent '{"management": 0}'` (grupo de comparação).
 from __future__ import annotations
 
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from django.db.models import Count, Sum
 
@@ -44,6 +45,7 @@ RAISE, WORKER_SHARE = Decimal("1.25"), Decimal("0.7")
 WORKS_PER_DAY = 8                            # quantas vezes alguém trabalha por dia, para calcular a folha de uma vaga nova
 FIRST_WAGE_WORKS = 10                        # o salário mínimo por dia dividido por estes trabalhos é a oferta de quem não vê nenhuma outra
 MARKUP = Decimal("1.15")
+BATCH = 50                                   # a menor reposição que se planeja
 
 
 def on() -> bool:
@@ -80,6 +82,24 @@ def books(company: Company, now: int) -> Books:
 
 
 # --- gente ---------------------------------------------------------------------------------------------------------------------------------------------
+
+def reorder(company: Company, now: int) -> Tuple[int, int]:
+    """
+    (com quanto repor, até quanto): um dia e meio e três dias do que a empresa vende ou gasta, por insumo. Com o aviso fixo em 20 unidades e compras de no máximo 50, uma loja que vendia 120 pães por dia
+    ficava vazia com mil pães parados na padaria: foi assim que cem Bots passaram fome no oitavo dia.
+    """
+    from .business import LOW_STOCK
+    b = books(company, now)
+    daily = Decimal(b.sold if company.type == CompanyType.RETAIL.value else max(b.made, b.sold)) / DAYS
+    return max(LOW_STOCK, int(daily * Decimal("1.5"))), max(BATCH, int(daily * 3))
+
+
+def purchase(company: Company, product: str, now: int) -> int:
+    """Quantas unidades comprar agora: o que falta para três dias, no espaço que há no armazém."""
+    have = stock.used_of(company.pk) if company.type == CompanyType.RETAIL.value else stock.quantity_of(company.pk, product)
+    space = int(stock.capacity_of(company.stars).value) - stock.used_of(company.pk)
+    return max(0, min(reorder(company, now)[1] - have, space))
+
 
 def wanted(company: Company) -> bool:
     """O que ela produz falta no Mercado, e há insumo para mais gente trabalhar."""
