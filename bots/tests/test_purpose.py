@@ -7,6 +7,7 @@ from bots import purpose, rewards, targets, tuning
 from bots.constants import Goal, Personality
 from budget.constants import Level
 from budget.fiscal import account_of
+from companies import services as companies
 from companies.models import Company, Position
 from companies.tests.base import CompanyTestCase
 from django.test import SimpleTestCase
@@ -36,7 +37,8 @@ class ResignTests(CompanyTestCase):
         self.audit_companies_at_end = False
         who = self.new_player("empregada").pk
         self.assertTrue(purpose.wants(who, "resign"))                                                          # sem emprego, a máscara decide
-        firm = Company.objects.create(name="Padaria", type="industrial", founder=self.player, founded_at=0, founding_key="t", stars=1, founding_sequence=1)
+        fund_account(ledger.player_account(self.player.pk), 10_000_000)
+        firm = Company.objects.get(pk=companies.found_company(self.player.pk, "industrial", "Padaria", 0).detail["company"])
         Position.objects.create(company=firm, kind="worker", salary=1_000, status="filled", holder_id=who, created_at=0, hired_at=0)
         self.assertFalse(purpose.wants(who, "resign"))
         other = Position.objects.create(company=firm, kind="worker", salary=1_200, status="open", created_at=0)
