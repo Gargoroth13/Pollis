@@ -73,6 +73,10 @@ def rehearse(run: BotRun, *, days: float, step_seconds: int = 900, per_step: int
         if max_seconds is not None and time.perf_counter() - began > max_seconds:                  # para inteiro, com as auditorias, e diz que parou
             interrupted = f"limite de {max_seconds:.0f} s reais no dia {(clock.now() - run.started_game_at) / 86_400:.2f}"
             break
+        if persist is not None and end - clock.now() < step_seconds:          # o último passo sai mais curto: quem retomar daqui para ir mais longe tem de dar o passo inteiro, como um ensaio contínuo daria
+            state["seconds"] = elapsed()
+            persist(state, True)
+            persist = None
         applied += shocks.due(run, planned, applied, (clock.now() - run.started_game_at) / 86_400)
         clock.advance(seconds=min(step_seconds, end - clock.now()))
         ticks.advance_world()

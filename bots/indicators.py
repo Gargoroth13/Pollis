@@ -42,6 +42,8 @@ from players.models import Player
 from politics.models import Candidacy, Mandate, Vote
 from travel.models import PlayerLocation
 
+from . import circulation
+
 DAY, MOBILITY_DAYS = 86_400, 7
 GOVERNMENTS = (AccountKind.UNION.value, AccountKind.STATE.value, AccountKind.MUNICIPALITY.value)
 
@@ -184,8 +186,9 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     wages: Dict[int, int] = defaultdict(int)
     remuneration = {x.value for x in REMUNERATION_NATURES}
     taxes = {x.value for x in TAX_NATURES}
-    volume = 0
-    for nature, src, dst, dst_owner, amount in Entry.objects.filter(at__gt=since, at__lte=now).values_list("nature", "from_account__kind", "to_account__kind", "to_account__owner_id").annotate(v=Sum("amount")):
+    volume, seq = 0, circulation.last_seq()
+    window_entries = Entry.objects.filter(seq__gt=previous[-1]["ledger_seq"], seq__lte=seq) if previous else Entry.objects.filter(at__gt=since, at__lte=now)      # pela ordem do registro: o que acontece no mesmo segundo da foto não se perde
+    for nature, src, dst, dst_owner, amount in window_entries.values_list("nature", "from_account__kind", "to_account__kind", "to_account__owner_id").annotate(v=Sum("amount")):
         if nature == Nature.SCENARIO_GRANT.value:
             continue
         volume += amount
@@ -248,6 +251,7 @@ def snapshot(previous: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         "day_production": made, "stock": {k: int(v) for k, v in StockItem.objects.filter(company__status=CompanyStatus.OPERATING.value).values_list("product__key").annotate(v=Sum("quantity")).order_by()},
         "day_trade": {"units": sum(s["units"] for s in sales), "cents": sum(s["cents"] for s in sales), "by_product": {f"{s['product__key']}:{s['channel']}": [int(s["units"]), int(s["cents"])] for s in sales}},
         "day_money_moved": volume, "money_by_kind": {k: int(v or 0) for k, v in Account.objects.values_list("kind").annotate(v=Sum("balance"))}, "day_public": dict(flows),
+        "ledger_seq": seq, "flows": circulation.flows(previous[-1]["ledger_seq"], seq) if previous else [], "committed_by_kind": circulation.committed(),
         "debt": {"open_cents": int(open_debt.aggregate(v=Sum(F("amount_due") - F("amount_paid")))["v"] or 0), "open": open_debt.count()},
         "politics": {"votes_total": Vote.objects.count(), "voters": Vote.objects.values("voter_id").distinct().count(), "candidacies": Candidacy.objects.count(), "office_holders": len(offices),
                      "office_holders_with_company": len(set(offices) & owners), "distinct_people_in_office": Mandate.objects.values("holder_id").distinct().count()},
