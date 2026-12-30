@@ -15,7 +15,12 @@ Mandato: `docs/mandatos/2026-12-30-quarto-mandato.md`. Escolhas do Dev: PV-42 a 
 - **Bots (#77):** agem quando a ação serve para algo, e o Dono administra: contrata quando falta gente, oferece o salário que atrai e acerta o preço pelo estoque.
 - **Sistemas provisórios (#77):** IPTU, reajuste de aluguel na renovação, campanha de saúde, mensagens, empresa inquilina e regras de mercado por categoria.
 - **Defeito corrigido, aprendizado dos Bots:** nenhum modelo novo era aprovado depois das primeiras semanas, porque o alvo do treino só subia (PV-48). **Os ensaios anteriores a 2026-12-30 mediram Bots que quase não aprendiam.**
-- **Bots:** quem abre empresa procura onde há lugar (PV-49).
+- **Defeitos de comportamento dos Bots, achados pelos ensaios e corrigidos (PV-49):**
+  - Padarias dispensavam seis de sete padeiros no primeiro dia, porque o armazém começava cheio de farinha. Com 100 Bots, 89 estavam internados no sétimo dia.
+  - Um modelo novo mandou 46 de 62 empregados se demitirem no mesmo dia: tinha visto quatro demissões, todas de gente que ia bem.
+  - Lojas que vendiam 120 pães por dia só repunham abaixo de 20 unidades, e ficavam vazias com mil pães parados na padaria.
+  - 5.263 doações à milícia em 60 dias tiraram R$ 154 mil do bolso de trabalhadores.
+  - Quem abria empresa sorteava o ramo: seis lojas para quarenta pessoas e um moinho só.
 - **Diagnóstico:** `economy_report` mede empresas, patrimônio, mobilidade, governos, a formação do preço do pão e, por semana, quanto trabalho o mundo pede e paga. A equipe vê até quatro ensaios lado a lado em `/bots/ensaios/`.
 
 ---

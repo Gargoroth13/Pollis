@@ -264,8 +264,13 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Como voltar:** `--agent '{"realised": 0, "learning_rate": 0.4}'`.
 - **Onde muda:** `bots/tuning.py`, `bots/learning.py`.
 
-### PV-49 · O Bot abre empresa onde há lugar — TÉCNICA
-- **Origem:** seções 7 e 11 do mandato de 2026-12-30. Três lojas abriram num varejo que já perdia dinheiro, enquanto o único moinho vendia pelo dobro do custo.
-- **Escolha:** quem abre empresa ou escolhe o que produzir calcula o que um Trabalhar renderia, com as referências, os anúncios e as vendas dos últimos 7 dias, que o Mercado mostra a todos. Uma vez em dez, tenta outra coisa.
-- **Como voltar:** `--agent '{"management": 0}'` desliga este e os outros hábitos de gestão.
-- **Onde muda:** `bots/ventures.py`.
+### PV-49 · O Bot administra a empresa como quem depende dela — TÉCNICA
+- **Origem:** seções 7 e 11 do mandato de 2026-12-30. Cada hábito abaixo corrige algo que os ensaios mostraram; nenhum é trava, e um jogador humano pode fazer o contrário.
+- **Abrir empresa onde há lugar:** conta o que um Trabalhar renderia, com as referências, os anúncios e as vendas dos últimos 7 dias, e quantos vendedores já dividem os clientes. Uma vez em dez, tenta outra coisa.
+- **Contratar e dispensar pela mercadoria pronta:** insumo guardado não é encalhe. Ninguém é dispensado na primeira semana, e no máximo uma pessoa sai a cada três dias.
+- **Repor pelo ritmo das vendas:** com um dia e meio de estoque, compra até três dias.
+- **Largar o emprego só com motivo:** salário atrasado, ou vaga aberta que pague um quarto a mais.
+- **Contribuir para a milícia uma vez por semana,** e só com um mês de comida guardado.
+- **Pouca experiência pesa pouco:** com 200 experiências de uma ação, o modelo confia metade no que aprendeu sobre ela (`doubt`).
+- **Como voltar:** `--agent '{"purpose": 0, "management": 0, "doubt": 0}'`.
+- **Onde muda:** `bots/ventures.py`, `bots/firm.py`, `bots/purpose.py`, `bots/model.py`.
