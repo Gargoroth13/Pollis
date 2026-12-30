@@ -50,8 +50,9 @@ def parse(value: Any) -> List[Dict[str, Any]]:
 
 
 def due(run, planned, applied, day: float) -> List[Dict[str, Any]]:
-    done = {id(a["shock"]) for a in applied}
-    return [{"shock": s, "result": {**s, "applied_at": game_clock.now(), **apply(run, s)}} for s in planned if s["day"] <= day and id(s) not in done]
+    """Os que venceram e ainda não foram aplicados. `applied` guarda a POSIÇÃO de cada um na lista planejada: sobrevive a uma retomada."""
+    done = {a["index"] for a in applied}
+    return [{"index": i, "result": {**s, "applied_at": game_clock.now(), **apply(run, s)}} for i, s in enumerate(planned) if s["day"] <= day and i not in done]
 
 
 def apply(run, shock: Dict[str, Any]) -> Dict[str, Any]:

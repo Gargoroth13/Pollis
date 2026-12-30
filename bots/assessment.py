@@ -107,7 +107,8 @@ def sustainability(days: List[Dict[str, Any]], kind: str) -> Dict[str, Any]:
 
 def public_costs(series: List[Dict[str, Any]]) -> Dict[str, Any]:
     """5.4: o que os governos gastaram com gente e empresas, o que voltou (pacientes e ressarcimento entre governos) e o líquido. O ressarcimento entre governos não é custo do conjunto: aparece à parte."""
-    rows = [d["day_public"] for d in daily(series)]
+    # TODAS as janelas entram: `daily` guarda uma foto por dia, e um ensaio que termina perto da virada tem duas no último. A que ficava de fora sumia com R$ 7.546,20 do ensaio de 90 dias (auditoria do GD, 2026-12-30).
+    rows = [s["day_public"] for s in series[1:]]
     total = lambda key: sum(int(r.get(key, 0)) for r in rows)                                                                                                            # noqa: E731
     gross, paid_back = total("public_spending"), total("patient_payments")
     return {"gross_cents": gross, "refunds_from_people_cents": paid_back, "net_cents": gross - paid_back, "between_governments_cents": total("reimbursements"), "tax_cents": total("tax"), "revenue_cents": total("public_revenue"),
