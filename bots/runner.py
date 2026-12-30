@@ -16,7 +16,7 @@ from django.db import connection, transaction
 from catalog import services as catalog
 from core import clock as game_clock
 from core.prepared import first, insert_row, prepared, update_row
-from core.readscope import read_scope, steady_scope
+from core.readscope import pass_scope, read_scope, steady_scope
 from players import registry
 
 from . import memory as mem, observation, rewards, scheduler, targets
@@ -180,7 +180,7 @@ def run_due(run: BotRun, policy: Policy, *, limit: Optional[int] = None, created
             db["n"] += 1
             db["seconds"] += time.perf_counter() - t0
 
-    with connection.execute_wrapper(timed), catalog.static_catalog():
+    with connection.execute_wrapper(timed), catalog.static_catalog(), pass_scope():
         for bot_id in scheduler.due(now, limit=limit, run_id=run.pk, shard=shard):
             began = time.perf_counter()
             try:

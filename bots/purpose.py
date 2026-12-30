@@ -25,7 +25,7 @@ from budget.constants import Level
 from budget.fiscal import account_of
 from catalog import services as catalog
 from core import clock as game_clock
-from core.readscope import memo
+from core.readscope import memo, per_pass
 from hospital.models import HospitalStay
 from inventory.basket import daily_nutrition_need
 from inventory.models import InventoryItem, Shipment
@@ -208,6 +208,7 @@ WEALTHY_DAYS = 30                        # com tantos dias de comida guardados, 
 TRIP_DAYS = 3                            # um passeio de curiosidade a cada tantos dias
 
 
+@per_pass
 @memo
 def day_of_food() -> int:
     """

@@ -4,6 +4,22 @@ Registro das decisões importantes de design e desenvolvimento que precisam perm
 
 ---
 
+## 2026-12-30 — Quarto mandato autônomo: auditoria econômica, Bots e ensaios retomáveis
+
+Mandato: `docs/mandatos/2026-12-30-quarto-mandato.md`. Escolhas do Dev: PV-42 a PV-49, provisórias. Pendências: `DECISOES_PENDENTES.md` (E-01 a E-04 são novas). Relatório: `docs/relatorios/2026-12-30-quarto-mandato.md`.
+
+- **Contas (#76):** todo centavo que muda de mão tem setor e finalidade; as fotos do ensaio fecham com o registro monetário, sem diferença e sem parte não classificada. A auditoria do ensaio que esvaziou a União está em `docs/auditoria/2026-12-30-economia.md`.
+- **Defeito corrigido (#76):** o custo público dos ensaios ignorava parte das janelas. Relatórios anteriores subestimam esse número entre 0,5% e 10%.
+- **Ensaios retomáveis (#76):** `bot_rehearsal --keep PASTA` e `bot_resume PASTA --days N`. Interromper e retomar dá o mesmo resultado que rodar direto, nas 172 tabelas.
+- **Defeito corrigido (#77):** com subsídio, a pesquisa pelo bolso comparava o preço cheio e escondia de quem tem pouco justamente o que o subsídio põe ao alcance.
+- **Bots (#77):** agem quando a ação serve para algo, e o Dono administra: contrata quando falta gente, oferece o salário que atrai e acerta o preço pelo estoque.
+- **Sistemas provisórios (#77):** IPTU, reajuste de aluguel na renovação, campanha de saúde, mensagens, empresa inquilina e regras de mercado por categoria.
+- **Defeito corrigido, aprendizado dos Bots:** nenhum modelo novo era aprovado depois das primeiras semanas, porque o alvo do treino só subia (PV-48). **Os ensaios anteriores a 2026-12-30 mediram Bots que quase não aprendiam.**
+- **Bots:** quem abre empresa procura onde há lugar (PV-49).
+- **Diagnóstico:** `economy_report` mede empresas, patrimônio, mobilidade, governos, a formação do preço do pão e, por semana, quanto trabalho o mundo pede e paga. A equipe vê até quatro ensaios lado a lado em `/bots/ensaios/`.
+
+---
+
 ## 2026-12-27 — Terceiro mandato autônomo: o que foi implementado
 
 Mandato: `docs/mandatos/2026-12-27-terceiro-mandato.md`. **As escolhas do Dev são provisórias** e estão uma a uma em `DECISOES_PROVISORIAS.md` (PV-01 a PV-41). Pendências: `DECISOES_PENDENTES.md`. Relatório: `docs/relatorios/2026-12-27-terceiro-mandato.md`.
