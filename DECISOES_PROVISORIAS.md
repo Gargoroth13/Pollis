@@ -216,3 +216,42 @@ Como ler: **regra do GD** é o que o mandato aprovou (não está em discussão a
 - **Escolha do Dev:** uma lei por categoria (alimentos, materiais, equipamentos, duráveis). Vale só na compra de um jogador no Varejo: a União transfere a parte dela ao comprador, e a loja vende pelo preço cheio. Não vale para o Dono comprando da própria loja, nem acima do preço de referência, nem sem caixa livre, nem com a União inadimplente. Encomendas (ordens de compra) ficam de fora.
 - **Onde muda:** `market/subsidy.py`. **Alternativa:** estender a compras entre empresas.
 - **Medido (2026-12-28):** com 50% nos alimentos desde o começo, 40 Bots passaram 29 dias sem ninguém internado, com o pão a R$ 20 no 20º dia (R$ 25 a R$ 29 sem subsídio) e dinheiro mediano de R$ 3.794 (R$ 688 a R$ 2.739 sem subsídio). Uma semente só.
+
+## L. Quarto mandato (2026-12-30): sistemas que faltavam
+
+### PV-42 · IPTU — PROVISÓRIA, DESLIGADO
+- **Origem:** R-04; 11 §11.3 (0% a 50% ao ano, padrão 1%); 09 §45 (a receita é da cidade do imóvel).
+- **Escolha do Dev:** cobrança a cada 30 dias de jogo, no mesmo dia para o país inteiro, sobre a avaliação pública do lote com o que há nele (a do leilão e da tela), pro rata de 365 dias. Paga quem é dono no dia, jogador ou empresa; imóvel de governo não paga. Sem caixa, vira dívida com o Município: a empresa entra em inadimplência pelas regras do 25, e ninguém perde o imóvel por isso.
+- **Situação:** a lei está no catálogo e pode ser votada, mas nada é cobrado no jogo (`PROPERTY_TAX_ENABLED = False`). Um ensaio liga com `--experiment '{"properties.property_tax": true}'`.
+- **Alternativa:** cobrar só de quem tem mais de um imóvel; ou perda do imóvel depois de muito tempo devendo.
+- **Onde muda:** `properties/tax.py`, `properties/params.py`.
+
+### PV-43 · Controle de aluguel: o reajuste acontece na renovação — PROVISÓRIA
+- **Origem:** R-05; 11 §11.3 (0% a 30%, padrão 10%): "regula reajustes de contratos existentes; não determina o preço inicial de um novo contrato".
+- **Escolha do Dev:** nova ação "Propor renovação do aluguel", de qualquer das partes, nos últimos 15 dias do contrato. Mantém partes, unidade e periodicidade, e começa no dia seguinte ao fim: quem mora ou opera ali não sai. O valor sobe no máximo o que a lei permite, e só se o contrato durou 30 dias; baixar pode sempre. A outra parte aceita ou recusa como em qualquer contrato.
+- **Consequência:** o locador que não quer o teto pode deixar o contrato acabar e anunciar de novo a preço livre. O 11 permite; se isto for um furo, a alternativa é proibir contrato novo com o mesmo inquilino acima do teto por alguns dias.
+- **Onde muda:** `properties/rent.py`, `properties/params.py`.
+
+### PV-44 · Campanha de saúde pública — PROVISÓRIA, DESLIGADA
+- **Origem:** R-06; 11 §11.6; 09 §36. **Correção:** a pendência R-06 dizia que o design não definia o efeito. O 11 §11.6.2 define: reduz o tempo de internação em X% (5% a 100%, padrão 10%).
+- **Escolha do Dev:** segue o 11 à risca: Presidente escolhe um Estado, Deputado faz campanha nacional; processo legislativo igual ao das leis; custo de R$ 10.000 por Estado a cada 30 dias × 2^(X/50); a reserva é feita ao entrar em vigor, e sem caixa livre a campanha não começa; no fim, o dinheiro vai ao sumidouro. Duas do mesmo tipo e território não se sobrepõem. Vale para internações que começam durante a campanha, em qualquer hospital do território; a de 100% ainda dura 10 minutos.
+- **Situação:** só o tipo saúde existe; as campanhas educacional e de investimento ficam para depois. Desligada no jogo (`legislation.campaigns`).
+- **Onde muda:** `legislation/campaigns.py`.
+
+### PV-45 · Mensagens entre jogadores — PROVISÓRIA
+- **Origem:** R-07; 19 §19.11. **Escolha do Dev:** mensagens privadas com histórico, conversa ligada a um contrato (só entre quem representa as duas partes), bloqueio, denúncia e limites: 30 mensagens por hora de jogo, 5 seguidas sem resposta, 20 conversas novas por dia, sem repetir o mesmo texto.
+- **Requisição Especial:** a conversa é anônima dos dois lados, como o 19 manda: "quem pediu" e "interessado nº N". Um bloqueio entre as duas pessoas não a impede, porque a recusa revelaria quem está do outro lado.
+- **Privacidade:** só as duas pessoas leem. A administração vê apenas a mensagem denunciada e as 10 anteriores. A decisão de uma denúncia só fica registrada: **punição a jogador não existe no jogo** e não foi inventada.
+- **Bots:** frases prontas, uma por assunto; não leem texto e nunca denunciam.
+- **Onde muda:** `messaging/`.
+
+### PV-46 · Empresa inquilina — PROVISÓRIA
+- **Origem:** R-08; 10 §29. **Escolha do Dev:** prédio comercial ou industrial tem uma unidade alugável, o prédio inteiro. Só aluga a empresa que caberia nele se fosse dona: mesmo tipo de prédio e nível ≥ estrelas. Moradia continua só de pessoas, e ninguém mora em prédio comercial.
+- **Fim:** no término, na quebra, na inadimplência além da tolerância ou na falência de qualquer das partes, a empresa deixa o prédio. Se o prédio é vendido, o contrato segue com o novo dono e a inquilina fica.
+- **Consequência:** quem perde o prédio continua operando, porque `REQUIRE_LOCATION_TO_OPERATE` está desligado; mas não sobe de estrela sem outro.
+- **Onde muda:** `properties/rent.py`, `properties/sites.py`.
+
+### PV-47 · Regras de mercado por categoria — ESTRUTURA PRONTA, SEM VALOR PRÓPRIO
+- **Origem:** seção 9 do mandato de 2026-12-30. Cada categoria pode ter o seu corredor da referência, variação diária, janela de vendas e sensibilidade à procura; as margens mínima e máxima já eram por categoria e continuam sendo da lei.
+- **Situação:** nenhuma categoria tem número próprio: no jogo, tudo segue igual. Os ensaios testam com `--numbers '{"market": {"food": {"reference_ceiling": 2.5}}}'`.
+- **Onde muda:** `market/params.py` → `CATEGORY_RULES`.
