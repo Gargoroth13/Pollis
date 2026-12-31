@@ -42,6 +42,7 @@ from market import subsidy
 from market.models import Offer
 from players.models import Player
 from properties import valuation
+from properties.models import Auction, LotTitle
 
 from . import tuning
 from .constants import Goal, Personality
@@ -224,6 +225,12 @@ def afford_course(goal: Optional[str], spare: int, price: int) -> bool:
 def favourite_course(player_id: int, courses: List[str]) -> Optional[str]:
     """O curso que esta pessoa quer fazer, sempre o mesmo: ninguém se matricula em Direito porque a porta estava aberta."""
     return min(courses, key=lambda c: derive_seed("course", player_id, c), default=None)
+
+
+def lots_of(player_id: int) -> int:
+    """Os lotes da pessoa e os leilões que ela está ganhando agora. Sem contar os lances, um Bot arrematou nove terrenos no primeiro dia, gastou R$ 4.701 dos R$ 5.000 e passou fome dono de tudo aquilo."""
+    return (LotTitle.objects.filter(owner_kind="player", owner_id=player_id).count()
+            + Auction.objects.filter(status="open", top_bidder_kind="player", top_bidder_id=player_id).count())
 
 
 def land_budget(goal: Optional[str], spare: int, owned: int) -> int:

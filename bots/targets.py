@@ -731,7 +731,7 @@ def _landless(v) -> List[Company]:
 @_for("bid_auction")
 def _bid_auction(v):
     out = []
-    mine = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count()) if purpose.on() else 0
+    mine = purpose.land_budget(v.goal, v.spare, purpose.lots_of(v.player_id)) if purpose.on() else 0
     for c in _landless(v)[:1]:
         for a in v.pick(Auction.objects.filter(status="open", ends_at__gt=v.now, lot__category="rural"), 2):
             price = a.min_bid_cents if a.top_bid_cents is None else a.top_bid_cents * 105 // 100 + 1
@@ -767,7 +767,7 @@ def _unlist(v):
 def _buy_property(v):
     rows = v.pick(Listing.objects.filter(status="open", price_cents__lte=v.spare).values_list("pk", flat=True), 3)
     if purpose.on():                                           # até o que o lote vale (e 10% a mais), dentro do que ele separa para terra: comprar caro para revender mais caro ao próximo é uma bolha, não um plano
-        budget = purpose.land_budget(v.goal, v.spare, LotTitle.objects.filter(owner_kind="player", owner_id=v.player_id).count())
+        budget = purpose.land_budget(v.goal, v.spare, purpose.lots_of(v.player_id))
         rows = [pk for pk, lot, price in Listing.objects.filter(pk__in=rows, price_cents__lte=budget).exclude(seller_kind="player", seller_id=v.player_id).values_list("pk", "lot_id", "price_cents") if price * 10 <= purpose.fair_price(lot, v.now) * 11]
     farms = [{"listing": li, "party": {"kind": "company", "id": c.pk}} for c in _landless(v)[:1]
              for li in v.pick(Listing.objects.filter(status="open", lot__category="rural", price_cents__lte=v.cash(c)).values_list("pk", flat=True), 2)]

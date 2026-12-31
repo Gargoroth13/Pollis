@@ -4,7 +4,7 @@
 >
 > **What this is not:** it is **subordinate to `CLAUDE.md` and to the `design/` documents**. It is **not a source of gameplay rules**, not a task queue (`TASK.md` / `TASK_QUEUE.md`), and not a decision log (`CHANGELOG_DEV.md`). Whenever this guide mentions a mechanic, it only *points* to where the rule lives; the rule itself is whatever `CLAUDE.md`, the design document or an explicit GD decision says. If this guide ever disagrees with any of them, **they win and this guide must be corrected**.
 >
-> **Last reconciled:** 2026-12-28 (third extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
+> **Last reconciled:** 2026-12-31 (fourth extended autonomous mandate). The snapshot in §4 is dated; always recheck the live repository and open PRs before relying on it.
 
 ## 1. Order of authority and how to use this guide
 
@@ -71,19 +71,21 @@ Genuine questions are collected in a final section titled **"Decisões necessár
 - **Design 25 is binding where the GD approved it.** `design/25-Insolvencia-Recuperacao-Falencia-REVIEW.md` (PR #34) stays in `REVIEW` for integration details, but its explicitly approved decisions (administrative capacity, financial states, wage protection, creditor priority, bankruptcy, liquidation, ownership transfer, cumulative cooldown; F1–F10) are binding and are not reopened. Its open points are listed in its §25.8 and must be proposed to the GD before the affected parts are implemented. Do not build temporary mechanisms that conflict with it (audit findings A-01 and A-06 wait for it).
 - **Locking protocol.** Lock order is player → company → (stock / work) → ledger; PostgreSQL guarantees (`SELECT … FOR UPDATE`) are tested on PostgreSQL, because SQLite serializes writes differently and some tests are PostgreSQL-only.
 
-## 4. Repository snapshot (2026-12-27, third autonomous mandate)
+## 4. Repository snapshot (2026-12-31, fourth autonomous mandate)
 
 This is a **dated snapshot**, not a substitute for checking GitHub live.
 
 Every system planned for the first Bot Test is implemented: economy (companies, dynamic prices, orders, subsidy, public debt), health, education (public and private), politics (including provisional government and inactivity), legislation, public works with materials, military (actions, combat, command, supply), properties, contracts, rankings, world history, bots and the player UI. Many numbers and some rules are **provisional**: `DECISOES_PROVISORIAS.md` explains each, `manage.py provisional_values` lists the numbers.
 
-**Still absent, on purpose:** property tax, rent control, public campaigns, player messages, commercial rent (R-04 to R-08 in `DECISOES_PENDENTES.md`).
+**Implemented but off:** property tax and the public health campaign (PV-42, PV-44); rehearsals turn them on with `--experiment`. Rent renewal with a legal limit, player messages and commercial tenants are on, under provisional rules (PV-43, PV-45, PV-46).
 
 **Experimental keys** (`core/experimental.py`) are only for rehearsals: `schools.phase_days`, `schools.learning_model`.
 
-**Latest evidence (2026-12-28):** 40 bots survive 90 days and 100 bots 70, but food prices climb without limit (PV-03) and money pools in governments: `docs/simulacoes/2026-12-28-ensaios-finais.md`. Compare options with `bot_rehearsal --disk --laws/--numbers`; run long ones in SQLite on disk (twice as fast as local PostgreSQL).
+**Latest evidence (2026-12-31):** `docs/simulacoes/2026-12-30-ensaios.md`. The price spirals and collapses reported before 2026-12-30 came mostly from Bot defects, not from the rules: do not use those reports for balancing. With the corrected Bots nothing collapses from 40 to 1,000 Bots, and what remains is an income problem that shows up after about day 110 (E-01 and E-02 in `DECISOES_PENDENTES.md`).
 
-**Reading a rehearsal.** `bots/assessment.py` decides days, crisis type, sustainability, public costs and run integrity. "No technical error" is never "sustainable". Reports from before 2026-12-27 counted the collapse day one too high.
+**Reading a rehearsal.** `bots/assessment.py` decides days, crisis type, sustainability, public costs and run integrity. "No technical error" is never "sustainable". Reports from before 2026-12-27 counted the collapse day one too high. `manage.py economy_report FOLDER` explains where money went. When comparing laws, pin them with `"_pinned": 1`, or the Bots' own Chamber will change them mid-run. An injury from a militia fight also counts as hospitalised: check `malnutrition_total` before calling it a food crisis.
+
+**Long rehearsals.** `bot_rehearsal --keep FOLDER` and `bot_resume FOLDER --days N`; resuming gives the same result as running straight through. When a run collapses, look at what the Bots did first: every collapse seen in this mandate traced back to a behaviour bug.
 
 **Performance traps.** `core.readscope.steady` memoises only reads no action changes midway; do not mark anything a Work, Study or Leisure can change. `core.prepared` uses server-side `PREPARE` on PostgreSQL, so a transaction-level pooler does not work.
 

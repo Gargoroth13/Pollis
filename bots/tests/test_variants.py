@@ -1,4 +1,6 @@
 """Variações de um ensaio: valem só dentro dele, e só o que a lei permitiria."""
+from unittest import mock
+
 from bots import variants
 from companies import params
 from django.test import TestCase
@@ -48,6 +50,16 @@ class VariantTests(TestCase):
         self.assertEqual(market.REFERENCE_CEILING, before)
         with self.assertRaises(ValueError), variants.override({}, {"reference_ceiling": 0}):
             pass
+
+    def test_a_pinned_law_is_the_one_measured_even_if_the_chamber_votes_another(self):
+        from core import clock
+        key = "sector_subsidy:food"
+        voted = lambda k: [({"percent": "2"},)] if k == key else []                                      # noqa: E731
+
+        def read(**when):
+            with mock.patch.object(laws, "_params_in_force", voted), clock.use_clock(clock.ManualClock(1_750_000_000)), variants.override({key: {"percent": 50, **when}}, {}):
+                return str(laws.in_force_value(key, "percent", "0"))
+        self.assertEqual([read(), read(_pinned=1), read(_pinned=1, _from_day=5)], ["2", "50", "0"])
 
     def test_productivity_can_be_tried_without_touching_the_game(self):
         from decimal import Decimal
