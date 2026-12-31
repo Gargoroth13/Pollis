@@ -8,9 +8,9 @@ O que ainda depende do GD. O que já funciona com valor ou regra provisória **n
 
 | Id | Decisão | Situação hoje | Recomendação do Dev |
 |---|---|---|---|
-| R-01 | Aprovar, modificar ou rejeitar PV-01 a PV-49 | Todas em vigor, provisórias | começar pela PV-03, PV-05 e PV-41 (preço e subsídio): os ensaios mostraram que o preço da comida sobe sem parar. Depois PV-06 (dívida), PV-18 (escolas), PV-30 (perda de mandato), PV-33 (materiais), PV-34 e PV-35 (combate) |
-| D-05 | Valores do cenário oficial: dinheiro por jogador, empresas, estoques, governos, tamanho do mundo | R$ 5.000 por jogador nos ensaios; o resto sai de `bots/experiments.py` | manter R$ 5.000; incluir uma Construtora e a cadeia de materiais; duas empresas por etapa da comida, no mínimo; Dono com salário. Medições em `docs/simulacoes/2026-12-28-ensaios-finais.md` |
-| R-02 | Máquina do Bot Test | 1.000 Bots ficam no limite em 2 núcleos: de 81 a 108 decisões por segundo conforme o dia, para cerca de 90 necessárias | 4 núcleos; repetir `bot_benchmark` nela |
+| R-01 | Aprovar, modificar ou rejeitar PV-01 a PV-49 | Todas em vigor, provisórias | começar pela PV-03 e PV-41 (preço e subsídio): com os Bots corrigidos o preço não dispara mais. Depois PV-06 (dívida), PV-18 (escolas), PV-30 (perda de mandato), PV-33 (materiais), PV-34 e PV-35 (combate) |
+| D-05 | Valores do cenário oficial: dinheiro por jogador, empresas, estoques, governos, tamanho do mundo | R$ 5.000 por jogador nos ensaios; o resto sai de `bots/experiments.py` | manter R$ 5.000; incluir uma Construtora e a cadeia de materiais; duas empresas por etapa da comida, no mínimo; Dono com salário. Recomendações item a item na seção E de `docs/relatorios/2026-12-30-quarto-mandato.md` |
+| R-02 | Máquina do Bot Test | 1.000 Bots ficam no limite em 2 núcleos: de 77 a 108 decisões por segundo conforme a hora, para cerca de 92 necessárias | 4 núcleos; repetir `bot_benchmark` nela |
 | R-03 | Autorizar o início do Bot Test | Não autorizado | depois de R-01 e D-05 |
 
 ## B. Regras que faltam, com parte do sistema parada
@@ -27,9 +27,9 @@ O ensaio mostrou que estas quatro não se resolvem mudando um número. Mediçõe
 
 | Id | Decisão | O que foi medido | Recomendação do Dev |
 |---|---|---|---|
-| E-01 | De onde vem a renda de quem não tem empresa nem cargo | Alimentar uma pessoa pede cerca de 3 Trabalhar por dia, a R$ 5 cada: R$ 13 de salário por dia, contra R$ 38 a R$ 55 de comida. Num mundo que só produz comida, de 5 a 9 pessoas em cada 40 recebem salário numa semana | mais trabalho pago desde o primeiro dia (obras, escola, hospital, quartel), com folha pública paga pela dotação; não aumentar o capital inicial, que só adia |
-| E-02 | Produtividade: quanto a skill e a especialização multiplicam a produção | Um Trabalhar na Matriz passou de 3,4 para 13 a 19 unidades em 60 dias, com o salário parado. Cada ganho de skill tira emprego | reduzir o ganho por nível, ou fazer o salário acompanhar a skill. Os números do ensaio de comparação estão no documento |
-| E-03 | Uma referência de preço só, para atacado e varejo | O pão da fábrica e o da loja têm a mesma referência e a mesma margem máxima: a fábrica única cobra o preço da loja, e a loja trabalha com prejuízo | referências separadas para o que se vende a empresas e o que se vende a pessoas |
+| E-01 | De onde vem a renda de quem não tem empresa nem cargo | Produzir a comida de um país pede de 1 a 4 Trabalhar por pessoa por dia, e poucos fazem a maior parte. Em 200 dias o trabalhador mediano ganhou R$ 1.731 e gastou R$ 5.429 em comida: a diferença saiu dos R$ 5.000 iniciais. Com pão a R$ 6 e comida sobrando, 24 de 64 pessoas foram internadas por fome mais de uma vez | mais trabalho pago desde o primeiro dia (obras, escola, hospital, quartel), com folha pública: 98% da dotação da União continua parada depois de 200 dias. Não aumentar o capital inicial, que só adia |
+| E-02 | Produtividade: quanto a skill e a especialização multiplicam a produção | Um Trabalhar na Matriz passou de 3 para até 25 unidades em 60 dias, com o salário parado: cada ganho de skill tira trabalho pago. Com o ganho a um quarto, a comida pede o dobro de trabalho e o pão para de cair | reduzir o ganho a cerca de um quarto, ou fazer o salário acompanhar a skill |
+| E-03 | Uma referência de preço só, para atacado e varejo | O pão da fábrica e o da loja têm a mesma referência e a mesma margem máxima: a fábrica única cobra o preço da loja, e a loja trabalha com prejuízo em 9 de 11 ensaios da matriz | referências separadas para o que se vende a empresas e o que se vende a pessoas |
 | E-04 | Mudar o salário de quem já está empregado | Não existe ação: o Dono só pode demitir e abrir outra vaga | uma ação de reajuste, com aceite do empregado quando for para baixo |
 
 ## C. Sem urgência

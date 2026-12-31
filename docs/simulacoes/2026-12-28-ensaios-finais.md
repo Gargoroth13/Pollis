@@ -1,5 +1,7 @@
 # Ensaios finais do terceiro mandato (28 de dezembro de 2026)
 
+> **Errata de 2026-12-31:** estes ensaios mediram Bots com defeitos de comportamento que sozinhos causavam alta de preço e colapso, e o custo público está subestimado em 0,5% a 10%. Ficam como registro; não servem de base para balanceamento. Ver `2026-12-30-ensaios.md`.
+
 São **experimentos**: nenhum valor daqui foi aprovado e nada disto é o Bot Test. Pedido: mandato de 2026-12-27, seção 9. Código: `36ae3a5`, salvo onde indicado. Dados de cada ensaio: `dados/ensaios-2026-12-28.json`.
 
 ## O que ficou claro
