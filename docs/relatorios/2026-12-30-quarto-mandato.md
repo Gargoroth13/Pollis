@@ -6,7 +6,7 @@ Mandato: `docs/mandatos/2026-12-30-quarto-mandato.md`. Auditoria: `docs/auditori
 
 1. **A contabilidade fecha.** Em todos os ensaios, as fotos batem com o registro monetário ao centavo. A diferença de R$ 7.546,20 era um erro do relatório, não do jogo.
 2. **A crise econômica dos relatórios anteriores era, em grande parte, defeito dos Bots.** Corrigidos, com as mesmas regras, o pão deixa de ir de R$ 19 a R$ 95 e passa a cair.
-3. **O problema que resta é de renda, e aparece tarde.** Depois de uns 110 dias há comida barata e gente sem dinheiro para comprá-la: em 200 dias, o trabalhador mediano ganhou R$ 1.731 e gastou R$ 5.429 em comida. Isso é estrutura, não preço: ver E-01 e E-02.
+3. **O problema que resta é de renda, e aparece tarde.** Depois de uns 100 dias há comida barata e gente sem dinheiro para comprá-la: em dois ensaios de 200 dias, o trabalhador mediano ganhou cerca de R$ 1.700 e R$ 2.100 e gastou de R$ 4.600 a R$ 5.400 em comida. Isso é estrutura, não preço: ver E-01 e E-02.
 4. **O Bot Test não foi iniciado** e nenhuma regra aprovada mudou.
 
 ## A. Desenvolvimento
@@ -16,7 +16,7 @@ Mandato: `docs/mandatos/2026-12-30-quarto-mandato.md`. Auditoria: `docs/auditori
 | #76 | contas por setor e finalidade, ensaios retomáveis, diagnóstico econômico, auditoria |
 | #77 | compra subsidiada corrigida, Bots com propósito, IPTU, reajuste de aluguel, campanha de saúde, mensagens, empresa inquilina, mercado por categoria, painel econômico |
 | #78 | aprendizado e gestão dos Bots corrigidos pelos ensaios longos |
-| #79 | ensaios finais, leis fixadas nas comparações, este relatório |
+| #79 e #80 | ensaios finais, leis fixadas nas comparações, este relatório |
 
 - **Testes:** 2.707 testes. PostgreSQL: OK, 1 pulado. SQLite: OK, 29 pulados. Rodados sobre `ca1c8be`; depois dele só mudaram documentos.
 - **Migrações novas:** `properties` 0008, `legislation` 0002, `players` 0002 e o app `messaging`.
@@ -50,7 +50,7 @@ Mandato: `docs/mandatos/2026-12-30-quarto-mandato.md`. Auditoria: `docs/auditori
 
 **Aprendizado contra nenhum aprendizado.** Empate, em duas sementes de 60 dias: mesma ausência de crise, mesma faixa de fome, dinheiro e reward. O que melhorou os Bots foram os hábitos de gestão, não o modelo.
 
-**O que ainda está errado nos Bots:** abrem lojas demais (até 10 para 56 pessoas), quase não usam mensagens, e 17 das 25 eleições do ensaio de 200 dias não tiveram candidato.
+**O que ainda está errado nos Bots:** abrem lojas demais (até 10 para 56 pessoas), quase não usam mensagens, e num dos ensaios de 200 dias 17 de 25 eleições não tiveram candidato.
 
 ## D. Simulações
 
@@ -58,16 +58,15 @@ Detalhes, sementes e tabelas em `docs/simulacoes/2026-12-30-ensaios.md`. Com os 
 
 | Cenário | Pedido | Feito | Resultado |
 |---|---|---|---|
-| 40 Bots | 90, 180 e 365 dias | 60 dias (2 sementes) e **200 dias** (1 semente) | sem crise até o 134º dia; depois, falta de renda |
+| 40 Bots | 90, 180 e 365 dias | 60 dias (2 sementes) e **200 dias** (2 sementes) | uma sem crise; na outra, crise passageira a partir do 134º dia, por falta de renda |
 | 100 Bots, cenário completo | 90 e 180 dias | 45 dias, e 30 com renúncias e cidades esvaziadas | sem crise |
 | 250 Bots | 90 e 180 dias | 12 dias | sem crise |
 | 500 e 1.000 Bots | o mais longo possível | 1.000 por 6 dias; 500 não rodou | sem crise |
 | Matriz A a G | cinco sementes | 45 dias; A, D, F e G com 2 sementes, B, C e E com 1 | nenhuma diferença em fome ou crise |
 
-**Nenhuma configuração foi escolhida.** A mais promissora não está na matriz: é a produtividade menor (E-02).
+**Nenhuma configuração foi escolhida.** A que parecia mais promissora em 45 dias, reduzir a produtividade a um quarto, deu **crise sistêmica** no ensaio de 200 dias.
 
-
-- **Probabilidade de crise com os Bots finais:** em 25 ensaios, nenhum colapso e nenhuma crise de comida nos primeiros 60 dias. No único de 200 dias, crise passageira de renda no 134º. Um outro ensaio aparece como crise por seis feridos de uma ação de milícia. É uma contagem, não uma estimativa: são poucas sementes e a maioria dos ensaios dura 45 dias.
+- **Probabilidade de crise com os Bots finais:** com as regras de hoje ou variações delas, 30 ensaios, nenhuma crise de comida nos primeiros 60 dias. Nos de 200 dias com as regras de hoje, uma crise passageira em dois ensaios; com produtividade menor, crise sistêmica no único feito. Um outro ensaio aparece como crise por seis feridos de uma ação de milícia. É uma contagem, não uma estimativa: são poucas sementes e a maioria dos ensaios dura 45 dias.
 - **Limites:** os maiores foram 250 Bots por 12 dias e 1.000 Bots por 6. Não houve 90, 180 e 365 dias para todos os tamanhos pedidos, nem cinco sementes em toda comparação: a máquina tem 2 núcleos.
 
 ## E. Recomendações de balanceamento
@@ -77,12 +76,12 @@ Detalhes, sementes e tabelas em `docs/simulacoes/2026-12-30-ensaios.md`. Com os 
 | Item | Recomendação | Base |
 |---|---|---|
 | Capital inicial | manter R$ 5.000 | medido: basta para começar com qualquer tamanho testado. Mais dinheiro só adia a falta de renda (hipótese) |
-| Salários | subir a referência inicial de R$ 5 por Trabalhar, junto com a E-03 | medido: com R$ 25 a folha cobre a comida, mas a loja perde R$ 23 mil em 45 dias |
-| Produtividade | reduzir o ganho por skill e especialização; um quarto do atual é um bom começo | medido em 1 semente: dobra o trabalho e o pão para de cair. É a mudança que mais ataca a causa |
+| Salários | subir com a skill, junto com a E-03 | medido: a R$ 25 por Trabalhar a folha cobre a comida em 45 dias, mas a loja perde R$ 23 mil. Hipótese: ligado à skill, sobe conforme a empresa pode pagar |
+| Produtividade | **não reduzir** | medido: a um quarto, melhora 45 dias e leva a crise sistêmica em 200 |
 | Preços e margens | não mexer no teto (4×) nem na margem (80%) agora | medido: 2,5× e 25% não mudaram nada com os Bots atuais |
 | Subsídio de alimentos | deixar em 0% e guardar como socorro | medido: 50% custa cerca de R$ 19 por pessoa por dia e não era necessário para evitar crise |
 | Impostos | manter; IPTU desligado | medido: a 1% ao ano, o IPTU rendeu R$ 43 a duas cidades na primeira cobrança |
-| Dotação dos governos | reduzir a da União ou dar a ela em que gastar | medido: 98% dos R$ 5 milhões continuavam parados depois de 200 dias, com gente internada por fome |
+| Dotação dos governos | reduzir a da União ou dar a ela em que gastar | medido: de 94% a 98% dos R$ 5 milhões continuavam parados depois de 200 dias, com gente internada por fome |
 | População inicial | 100 a 250, com o resto chegando aos poucos | medido: 100 e 250 passaram pela primeira semana. A entrada de 24 pessoas ao longo de 200 dias não desestabilizou nada |
 | Empresas por etapa | duas de cada, com materiais e uma Construtora | medido: as obras públicas só saem com a Construtora. O efeito de duas contra uma no preço não foi medido |
 | Estoque inicial | manter 2 dias na cadeia e a cesta de 8 pães | medido: a comida em reserva chega ao ponto mais baixo entre o 4º e o 6º dia, na maioria dos ensaios; não diminuir |
@@ -92,7 +91,7 @@ Detalhes, sementes e tabelas em `docs/simulacoes/2026-12-30-ensaios.md`. Com os 
 Estrutura (sem elas, nenhum número resolve):
 
 1. **E-01:** de onde vem a renda de quem não tem empresa nem cargo.
-2. **E-02:** quanto a skill multiplica a produção, e se o salário acompanha.
+2. **E-02:** se o salário acompanha a skill.
 3. **E-03:** uma referência de preço só para atacado e varejo.
 4. **E-04:** não existe ação para mudar o salário de quem já está empregado.
 5. **R-09:** uma lei aprovada pode esperar sem fim por um Presidente.
@@ -101,12 +100,12 @@ Balanceamento: D-05 (cenário oficial) e R-01 (confirmar PV-01 a PV-49). Máquin
 
 ## G. Próxima sessão
 
-- **Continuar os ensaios:** `bash` local não é necessário; em qualquer máquina com o repositório, `python manage.py bot_rehearsal --keep PASTA …` começa e `python manage.py bot_resume PASTA --days N` continua.
+- **Continuar os ensaios:** em qualquer máquina com o repositório, `python manage.py bot_rehearsal --keep PASTA …` começa e `python manage.py bot_resume PASTA --days N` continua.
 - **Mundos guardados:** os pontos de retomada dos ensaios desta sessão ficam só no ambiente de trabalho, que é temporário. O que fica no GitHub são os números (`docs/simulacoes/dados/ensaios-2026-12-30.json`) e os parâmetros exatos de cada ensaio, que o refazem.
 - **Trabalho que resta, em ordem:**
-  1. Depois da resposta à E-01 e à E-02, medir de novo por 200 dias.
-  2. Mais sementes na configuração escolhida (hoje são uma ou duas por configuração).
+  1. Depois da resposta à E-01 e à E-02, medir de novo por **200 dias**: em 45 a pior opção pareceu a melhor.
+  2. Mais sementes na configuração escolhida (hoje são uma ou duas por configuração). Ficaram na fila, sem rodar: A nas sementes 3 a 5, D na 3, histórico de 14 dias, variação diária de 2%, subsídio condicionado ao caixa da União, salário de R$ 25 na semente 2 e 500 Bots.
   3. 250 e 1.000 Bots por 30 dias ou mais, na máquina do Bot Test.
   4. Bots: abrir menos lojas, candidatar-se a eleições sem candidato, vender terreno quando falta comida.
 - **Branches:** `main` tem tudo. Não há PR aberto.
-- **Por que a sessão terminou:** ver abaixo: a sessão ainda roda os dois últimos ensaios de 200 dias.
+- **Por que a sessão terminou:** o que falta medir depende das respostas à E-01, à E-02 e à E-03, ou de uma máquina maior. Os ensaios que ficaram na fila repetem configurações que já não mostraram diferença.

@@ -81,7 +81,7 @@ Every system planned for the first Bot Test is implemented: economy (companies, 
 
 **Experimental keys** (`core/experimental.py`) are only for rehearsals: `schools.phase_days`, `schools.learning_model`.
 
-**Latest evidence (2026-12-31):** `docs/simulacoes/2026-12-30-ensaios.md`. The price spirals and collapses reported before 2026-12-30 came mostly from Bot defects, not from the rules: do not use those reports for balancing. With the corrected Bots nothing collapses from 40 to 1,000 Bots, and what remains is an income problem that shows up after about day 110 (E-01 and E-02 in `DECISOES_PENDENTES.md`).
+**Latest evidence (2026-12-31):** `docs/simulacoes/2026-12-30-ensaios.md`. The price spirals and collapses reported before 2026-12-30 came mostly from Bot defects, not from the rules: do not use those reports for balancing. With the corrected Bots nothing collapses from 40 to 1,000 Bots, and what remains is an income problem that shows up after about day 100 (E-01 and E-02 in `DECISOES_PENDENTES.md`). Judge a rule change by 200-day runs: cutting productivity looked best at 45 days and caused a systemic crisis at 200.
 
 **Reading a rehearsal.** `bots/assessment.py` decides days, crisis type, sustainability, public costs and run integrity. "No technical error" is never "sustainable". Reports from before 2026-12-27 counted the collapse day one too high. `manage.py economy_report FOLDER` explains where money went. When comparing laws, pin them with `"_pinned": 1`, or the Bots' own Chamber will change them mid-run. An injury from a militia fight also counts as hospitalised: check `malnutrition_total` before calling it a food crisis.
 
